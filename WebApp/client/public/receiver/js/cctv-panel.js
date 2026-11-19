@@ -58,6 +58,10 @@ export class CCTVPanel {
       if (this.channel !== channel) return;
       let state;
       try { state = JSON.parse(event.data); } catch { return; }
+      if (state?.type === 'chat-state' || state?.type === 'chat-message' || state?.type === 'chat-result') {
+        this.onChat?.(state);
+        return;
+      }
       if (state?.type === 'mission-status') {
         const text = formatMissionStatus(state);
         if (text !== null && this.mission) this.mission.textContent = text;

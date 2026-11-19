@@ -128,16 +128,16 @@
       </div>
 
       <aside class="right-rail">
-        <section id="community" class="chat-panel" aria-label="Live chat">
+        <section id="community" class="chat-panel" data-chat-panel aria-labelledby="chatTitle">
           <div class="chat-header">
-            <div><span class="eyebrow">COMMUNITY</span><h2>Live Chat</h2></div>
-            <span class="chat-online">● ONLINE</span>
+            <h2 id="chatTitle">情報聊天室</h2>
+            <span class="chat-notice" data-chat-status role="status">連上監視器後即可聊天。</span>
           </div>
-          <div id="chatMessages" class="chat-messages" aria-live="polite"></div>
+          <div class="chat-messages" role="log" aria-labelledby="chatTitle"></div>
           <form id="chatForm" class="chat-form">
-            <label class="sr-only" for="chatInput">Send a chat message</label>
-            <input id="chatInput" type="text" maxlength="160" autocomplete="off" placeholder="Send a message…">
-            <button type="submit" aria-label="Send message">➤</button>
+            <label class="sr-only" for="chatInput">聊天訊息</label>
+            <input id="chatInput" type="text" maxlength="160" autocomplete="off" placeholder="輸入情報…" disabled>
+            <button type="submit" aria-label="送出訊息" disabled>➤</button>
           </form>
         </section>
 
@@ -158,7 +158,6 @@
   <script src="https://webrtc.github.io/adapter/adapter-latest.js"></script>
   <script src="https://unpkg.com/event-target@latest/min.js"></script>
   <script src="https://unpkg.com/resize-observer-polyfill@1.5.0/dist/ResizeObserver.global.js"></script>
-  <script type="module" src="js/demo-ui.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

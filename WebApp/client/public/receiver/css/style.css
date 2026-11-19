@@ -150,3 +150,11 @@ body {
 .round-mode:not([hidden]) { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; padding: 0.75rem; margin: 1rem 0; border: 2px solid #bc4a22; }
 .round-mode[hidden] { display: none; }
 .cctv-screen.is-crazy video { touch-action: none; }
+
+.chat-panel { margin: 1rem 0; padding: 0.75rem; border: 1px solid currentColor; }
+.chat-panel h2 { margin: 0; font-size: 18px; }
+.chat-messages { max-height: 14rem; overflow-y: auto; }
+.chat-message { padding: 0.35rem 0; overflow-wrap: anywhere; }
+.chat-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.chat-form input { flex: 1; min-width: 8rem; }
+.chat-form button { width: auto; margin: 0; }

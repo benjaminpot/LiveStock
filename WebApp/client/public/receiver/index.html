@@ -71,6 +71,17 @@
       <p data-item-use-hint>操作方式：連線成功後，直接點擊監視器影片內的羊；系統會在「＋」準星位置立即發射。命中羊會造成擊殺，約 3 秒後重生。</p>
     </section>
 
+    <section class="chat-panel" data-chat-panel aria-labelledby="chatTitle">
+      <h2 id="chatTitle">情報聊天室</h2>
+      <p data-chat-status role="status">連上監視器後即可聊天。</p>
+      <div class="chat-messages" role="log" aria-labelledby="chatTitle"></div>
+      <form class="chat-form">
+        <label for="chatInput">聊天訊息</label>
+        <input id="chatInput" type="text" maxlength="160" autocomplete="off" placeholder="輸入情報…" disabled>
+        <button type="submit" disabled>送出</button>
+      </form>
+    </section>
+
     <section class="shop-panel" data-shop-panel aria-label="商店與個人庫存">
       <h2>商店與庫存</h2>
       <div class="shop-grid">

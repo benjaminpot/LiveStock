@@ -71,3 +71,5 @@ body{background:radial-gradient(circle at 50% -15%,rgba(45,83,88,.26),transparen
 .round-mode:not([hidden]){display:flex;flex-wrap:wrap;gap:8px 16px;margin:12px;padding:12px;border:1px solid var(--accent);border-radius:4px;color:var(--text);background:var(--panel)}
 .round-mode[hidden]{display:none}
 .cctv-screen.is-crazy video{touch-action:none}
+.chat-message{overflow-wrap:anywhere}
+.chat-form :disabled{opacity:.55;cursor:not-allowed}

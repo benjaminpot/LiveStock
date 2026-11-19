@@ -55,6 +55,10 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     private readonly Dictionary<Camera, CameraOutput> cameraOutputs = new Dictionary<Camera, CameraOutput>();
     private readonly HashSet<Camera> blackedOutCameras = new HashSet<Camera>();
     private float nextStatusTime;
+    private int nextChatPlayerNumber;
+
+    private const int ChatMessageLimit = 160;
+    private const double ChatSendInterval = 0.5;
 
     public SignalingManager ManagedSignalingManager => signalingManager != null
         ? signalingManager
@@ -85,6 +89,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public int kills;
         public int missionCollected = -1;
         public bool missionRunning;
+        public int chatPlayerNumber;
+        public double nextChatSendTime;
     }
 
     private sealed class ViewOutput
@@ -119,6 +125,28 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     {
         public string type = "money-state";
         public int balance;
+    }
+
+    [Serializable]
+    private sealed class ChatStateMessage
+    {
+        public string type = "chat-state";
+        public int playerNumber;
+    }
+
+    [Serializable]
+    private sealed class ChatMessage
+    {
+        public string type = "chat-message";
+        public int playerNumber;
+        public string text;
+    }
+
+    [Serializable]
+    private sealed class ChatResult
+    {
+        public string type = "chat-result";
+        public string status;
     }
 
     [Serializable]
@@ -199,6 +227,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public float y;
         public string itemId;
         public int requestId;
+        public string text;
     }
 
     [Serializable]
@@ -542,6 +571,11 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         if (command.type == "cctv-ready")
         {
             session.missionCollected = -1;
+            if (session.chatPlayerNumber == 0)
+            {
+                session.chatPlayerNumber = ++nextChatPlayerNumber;
+                session.channel.Send(JsonUtility.ToJson(new ChatStateMessage { playerNumber = session.chatPlayerNumber }));
+            }
             // Data-channel open can precede the peer's Connected notification.
             // The open, session-owned channel is sufficient for this handshake.
             if (moneyManager != null && moneyManager.isActiveAndEnabled)
@@ -561,6 +595,11 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
                 SendItemStatus(connectionId, session, session.channel);
             }
         }
+        else if (command.type == "chat-send")
+        {
+            BroadcastChat(session, command.text);
+            return;
+        }
         else if (!IsConnected(connectionId)) return;
         else if (command.type == "cctv-select") SwitchFor(connectionId, command.index, command.slot);
         else if (command.type == "cctv-next") SwitchNextFor(connectionId, command.slot);
@@ -568,6 +607,36 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         else if (command.type == "shop-buy") Purchase(connectionId, session, command);
         else if (command.type == "item-use") UseItem(connectionId, session, command);
         SendStatus();
+    }
+
+    private void BroadcastChat(Session sender, string text)
+    {
+        if (sender.chatPlayerNumber == 0) return;
+        text = text?.Trim();
+        bool valid = !string.IsNullOrEmpty(text) && text.Length <= ChatMessageLimit;
+        if (valid)
+        {
+            foreach (char c in text)
+            {
+                if (!char.IsControl(c)) continue;
+                valid = false;
+                break;
+            }
+        }
+        double now = Time.unscaledTimeAsDouble;
+        if (!valid || now < sender.nextChatSendTime)
+        {
+            sender.channel.Send(JsonUtility.ToJson(new ChatResult { status = valid ? "slow-down" : "invalid" }));
+            return;
+        }
+
+        sender.nextChatSendTime = now + ChatSendInterval;
+        string message = JsonUtility.ToJson(new ChatMessage { playerNumber = sender.chatPlayerNumber, text = text });
+        foreach (var recipient in sessions.Values)
+        {
+            if (recipient.chatPlayerNumber != 0 && recipient.channel?.ReadyState == RTCDataChannelState.Open)
+                recipient.channel.Send(message);
+        }
     }
 
     private void Fire(string connectionId, Command command)
@@ -825,6 +894,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         entry.channel.OnMessage -= entry.onMessage;
         entry.channel.OnClose -= entry.onClose;
         entry.channel = null;
+        entry.chatPlayerNumber = 0;
+        entry.nextChatSendTime = 0;
     }
 
     private void RemoveSession(string connectionId, bool removeSender = true)

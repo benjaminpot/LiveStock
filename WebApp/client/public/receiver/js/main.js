@@ -10,6 +10,7 @@ import { MoneyPanel } from "./money-panel.js";
 import { ShopPanel } from "./shop-panel.js";
 import { InventoryPanel } from "./inventory-panel.js";
 import { ItemUseController } from "./item-use-controller.js";
+import { ChatPanel } from "./chat-panel.js";
 import { sfx } from "./sfx.js";
 
 /** @type {Element} */
@@ -29,6 +30,7 @@ const playerDiv = document.getElementById('player');
 const lockMouseCheck = document.getElementById('lockMouseCheck');
 const videoPlayer = new VideoPlayer();
 const cctvPanel = new CCTVPanel(document.getElementById('cctvPanel'), document.getElementById('cctvBlackout'));
+const chatPanel = new ChatPanel(document.querySelector('[data-chat-panel]'), command => cctvPanel.send(command));
 const cctvVideo = new CCTVVideo(videoPlayer, document.getElementById('secondaryVideo'));
 const moneyPanel = new MoneyPanel(document.querySelector('[data-money-panel]'));
 const shopPanel = new ShopPanel(document.querySelector('[data-shop-panel]'),
@@ -80,6 +82,7 @@ cctvPanel.onShopState = state => {
   inventoryPanel.setState(state);
 };
 cctvPanel.onShopResult = result => shopPanel.showResult(result);
+cctvPanel.onChat = message => chatPanel.receive(message);
 cctvPanel.onViewChange = () => cctvAim.stopFiring();
 cctvPanel.onReset = () => {
   cctvAim.reset();
@@ -87,6 +90,7 @@ cctvPanel.onReset = () => {
   moneyPanel.reset();
   shopPanel.reset();
   inventoryPanel.reset();
+  chatPanel.reset();
 };
 cctvPanel.onState = state => {
   cctvVideo.setState(state);
