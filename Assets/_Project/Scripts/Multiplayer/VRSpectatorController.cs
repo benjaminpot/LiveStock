@@ -1,23 +1,29 @@
 using System.Collections.Generic;
 using System.Linq;
+using LiveStock.VR;
 using Oculus.Interaction.Locomotion;
 using UnityEngine;
 
 /// <summary>Moves the eliminated VR client's local camera behind living VR avatars.</summary>
+[DefaultExecutionOrder(-50)]
 [DisallowMultipleComponent]
 [RequireComponent(typeof(ConnectionManager))]
 public sealed class VRSpectatorController : MonoBehaviour
 {
     [SerializeField, Min(0f)] private float followDistance = 2.5f;
-    [SerializeField, Min(0f)] private float followHeight = 1.6f;
+    [SerializeField, Min(0f), Tooltip("Eye height above the followed sheep's root at the start of spectating.")]
+    private float followHeight = 1.6f;
 
     private ConnectionManager owner;
     private VRClientPoseSource poseSource;
     private FirstPersonLocomotor[] locomotors;
     private bool[] locomotorDefaults;
+    private SheepArmSwingLocomotion armSwing;
+    private bool armSwingWasEnabled;
     private readonly List<VRNetworkAvatar> candidates = new();
     private VRNetworkAvatar target;
     private bool spectating;
+    private float initialEyeHeight;
     private float nextRefresh;
 
     public string TargetLabel => IsValid(target) ? $"玩家 {target.Player}" : "等待存活玩家";
@@ -26,26 +32,47 @@ public sealed class VRSpectatorController : MonoBehaviour
     {
         owner = GetComponent<ConnectionManager>();
         poseSource = GetComponent<VRClientPoseSource>();
-        locomotors = GetComponentsInChildren<FirstPersonLocomotor>(true);
-        locomotorDefaults = locomotors.Select(item => item != null && item.enabled).ToArray();
+        // The scene's rig can still be a separate root before ConnectionManager.Awake reparents it.
+        var rig = poseSource != null ? poseSource.RigRoot : null;
+        locomotors = rig != null ? rig.GetComponentsInChildren<FirstPersonLocomotor>(true)
+            : System.Array.Empty<FirstPersonLocomotor>();
+        locomotorDefaults = new bool[locomotors.Length];
+        if (rig != null) armSwing = rig.GetComponentInChildren<SheepArmSwingLocomotion>(true);
     }
 
+    /// <summary>Suspends local locomotion and selects a living avatar after elimination.</summary>
     public void BeginSpectating()
     {
-        if (owner == null || owner.IsDesktop) return;
+        if (spectating || owner.IsDesktop) return;
         spectating = true;
+        if (poseSource != null && poseSource.RigRoot != null && poseSource.HeadAnchor != null)
+            initialEyeHeight = poseSource.HeadAnchor.position.y - poseSource.RigRoot.position.y;
+        if (armSwing != null)
+        {
+            armSwingWasEnabled = armSwing.enabled;
+            armSwing.ClearDestination();
+            armSwing.enabled = false;
+        }
         for (int i = 0; i < locomotors.Length; i++)
-            if (locomotors[i] != null) locomotors[i].enabled = false;
+        {
+            var locomotor = locomotors[i];
+            if (locomotor == null) continue;
+            locomotorDefaults[i] = locomotor.enabled;
+            locomotor.enabled = false;
+        }
         RefreshCandidates();
         target = candidates.Count > 0 ? candidates[0] : null;
     }
 
+    /// <summary>Restores the locomotion settings saved when this client started spectating.</summary>
     public void EndSpectating()
     {
+        if (!spectating) return;
         spectating = false;
         target = null;
         for (int i = 0; i < locomotors.Length; i++)
             if (locomotors[i] != null) locomotors[i].enabled = locomotorDefaults[i];
+        if (armSwing != null) armSwing.enabled = armSwingWasEnabled;
     }
 
     private void Update()
@@ -67,7 +94,9 @@ public sealed class VRSpectatorController : MonoBehaviour
         if (!spectating || !IsValid(target) || poseSource == null || poseSource.RigRoot == null) return;
         var root = poseSource.RigRoot;
         Quaternion heading = Quaternion.Euler(0f, target.transform.eulerAngles.y, 0f);
-        root.SetPositionAndRotation(target.transform.position + heading * new Vector3(0f, followHeight, -followDistance), heading);
+        // Compensate for the eye offset once so subsequent physical head movement stays tracked.
+        root.SetPositionAndRotation(
+            target.transform.position + heading * new Vector3(0f, followHeight - initialEyeHeight, -followDistance), heading);
     }
 
     private void Cycle(int direction)

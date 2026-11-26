@@ -263,7 +263,13 @@ public class ConnectionManager : MonoBehaviour
     {
         if (IsBusy || Runner == null) return;
         IsBusy = true;
-        try { await session.ShutdownAsync(); SetStatus("Disconnected. Return to Menu to join again."); }
+        try
+        {
+            await session.ShutdownAsync();
+            GetComponent<PlayerGameplay>()?.ResetEliminated();
+            GetComponent<VRSpectatorController>()?.EndSpectating();
+            SetStatus("Disconnected. Return to Menu to join again.");
+        }
         finally { IsBusy = false; }
     }
 
