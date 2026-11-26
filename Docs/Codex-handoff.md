@@ -49,7 +49,7 @@
 - Economy Prefab：`Assets/_Project/Prefabs/Economy/`。
 - 道具 Prefab：`Assets/_Project/Prefabs/Items/`，含 CaptureBall、BowProjectile、SniperProjectile、BombProjectile 及 ItemUseManager。
 - 移植需包含程式、assembly、Prefab、場景與 `.meta`，不是只拖走 Hierarchy 的物件。
-- 不把場景引用 Apply 回共用 CCTV Prefab；原 MainGame 尚未回填新管理器，保留既有行為。
+- 不把場景引用 Apply 回共用 CCTV Prefab。交接當時原 MainGame 尚未回填新管理器；2026-11-27 依使用者後續要求，已在 `_flow test/MainGame` 的 `ServerOnly` 接入三個管理器及 CCTV 引用，未改共用 Prefab。
 
 ### 目前測試數值
 
