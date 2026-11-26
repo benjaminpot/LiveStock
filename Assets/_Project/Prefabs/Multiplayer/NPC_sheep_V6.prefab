@@ -3936,7 +3936,7 @@ GameObject:
   - component: {fileID: 7588439718428319273}
   - component: {fileID: 990763997813038764}
   m_Layer: 0
-  m_Name: NPC_sheep
+  m_Name: NPC_sheep_V6
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -3950,8 +3950,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8113692632351386186}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.62533337, z: -0, w: 0.7803577}
-  m_LocalPosition: {x: -5.674, y: 1.250002, z: 13.927}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -4672,7 +4672,7 @@ MonoBehaviour:
   m_Script: {fileID: -1552182283, guid: e725a070cec140c4caffb81624c8c787, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkObject
-  SortKey: 2297464898
+  SortKey: 1912832917
   SendPriority: 1
   EnableInterpolation: 1
   Flags: 262402
