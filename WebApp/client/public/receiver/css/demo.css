@@ -13,7 +13,6 @@ button,input,select{font:inherit}button{width:auto;margin:0}.app-shell{min-heigh
 .video-meta{min-height:67px;padding:13px 17px;display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid var(--line)}.eyebrow{display:block;margin-bottom:4px;color:var(--accent);font-size:9px;font-weight:900;letter-spacing:.18em}
 .video-meta h1,.section-heading h2,.chat-header h2{margin:0;padding:0;border:0;color:var(--text);font-weight:750}.video-meta h1{font-size:clamp(17px,2vw,23px)}.viewer-count{padding:7px 10px;border:1px solid var(--line);border-radius:7px;color:var(--muted);font-size:10px;letter-spacing:.08em;white-space:nowrap}.viewer-count>span{color:var(--danger)}
 .cctv-screen{position:relative;min-width:0;overflow:hidden;background:#030406}.main-screen{aspect-ratio:16/9}#player{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle,#20242d,#080a0e 70%)}#player:before{display:none}
-#playButton{width:86px;height:86px;padding:26px;border:1px solid rgba(255,255,255,.15);border-radius:50%;background:rgba(12,14,20,.76);cursor:pointer;transition:transform .2s,background .2s}#playButton:hover{transform:scale(1.06);background:rgba(255,186,46,.2)}
 #Video{position:absolute;inset:0;width:100%;height:100%;margin:0;object-fit:contain;object-position:center;background:#030406}#secondaryVideo{width:100%;height:100%;margin:0;object-fit:contain;object-position:center;touch-action:manipulation}.cctv-screens{display:grid;gap:0}#secondaryScreen{aspect-ratio:16/9}.cctv-screens:has(#secondaryScreen:not([hidden])){grid-template-columns:minmax(0,1fr)}
 .feed-overlay{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:1rem;text-align:center;pointer-events:none}.blackout,.cctv-blackout{background:rgba(5,6,9,.94);color:var(--danger);font-weight:800;letter-spacing:.08em}.switching{overflow:hidden;background:rgba(5,7,10,.88);backdrop-filter:blur(7px)}.switching:before{content:"";position:absolute;inset:0;opacity:.18;background:repeating-linear-gradient(0deg,transparent 0 3px,#b7ffdf 4px)}
 .scanner{position:absolute;left:0;right:0;height:2px;top:0;background:var(--good);box-shadow:0 0 26px 6px rgba(75,227,155,.55);animation:scan 1.7s linear infinite}.switching-copy{position:relative;display:grid;justify-items:center;gap:9px}.switching-copy strong{color:var(--good);font-size:14px;letter-spacing:.2em}.switching-copy small{color:#c8d1d0;letter-spacing:.08em}.spinner{width:38px;height:38px;border:2px solid rgba(75,227,155,.2);border-top-color:var(--good);border-radius:50%;animation:spin .85s linear infinite}
@@ -71,3 +70,24 @@ body{background:radial-gradient(circle at 50% -15%,rgba(45,83,88,.26),transparen
 .round-mode:not([hidden]){display:flex;flex-wrap:wrap;gap:8px 16px;margin:12px;padding:12px;border:1px solid var(--accent);border-radius:4px;color:var(--text);background:var(--panel)}
 .round-mode[hidden]{display:none}
 .cctv-screen.is-crazy video{touch-action:none}
+.chat-message{overflow-wrap:anywhere}
+.chat-form :disabled{opacity:.55;cursor:not-allowed}
+.chat-message.chat-system strong{color:var(--good)}
+.room-bar{margin-bottom:12px;padding:10px 12px;border:1px solid var(--line);border-radius:5px;color:var(--text)}
+.studio-layout:has([data-room-form]:not([hidden])){display:block;max-width:480px}
+.room-bar h1{margin:0 0 12px;font-size:20px;color:var(--text)}
+.room-bar fieldset{min-width:0;margin:0;padding:0;border:0}
+.room-bar label{display:grid;gap:5px}
+.room-bar input,.room-bar button{min-height:44px;max-width:100%;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:7px 12px}
+.room-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.room-actions button:first-child{background:var(--accent);color:#fff}
+.room-bar button:disabled{opacity:.55}
+.room-bar dialog{width:min(360px,calc(100% - 32px));color:var(--text);background:var(--panel);border:1px solid var(--danger);border-radius:6px;padding:16px}
+.room-bar dialog::backdrop{background:#0009}
+.room-bar dialog h2{margin:0;color:var(--text);font-size:18px}
+.room-bar dialog button{margin-top:12px}
+.room-bar p{margin:6px 0 0;color:var(--text);font-size:13px;overflow-wrap:anywhere}
+.spectator-views h2{margin:12px 0 6px;font-size:15px}
+.spectator-options{display:flex;flex-wrap:wrap;gap:8px}
+.spectator-options button{overflow-wrap:anywhere}
+.spectator-options button[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}

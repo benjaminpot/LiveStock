@@ -10,14 +10,29 @@ import { MoneyPanel } from "./money-panel.js";
 import { ShopPanel } from "./shop-panel.js";
 import { InventoryPanel } from "./inventory-panel.js";
 import { ItemUseController } from "./item-use-controller.js";
+import { ChatPanel } from "./chat-panel.js";
 import { sfx } from "./sfx.js";
 
-/** @type {Element} */
-let playButton;
 /** @type {RenderStreaming} */
 let renderstreaming;
 /** @type {boolean} */
 let useWebSocket;
+let roomRole = null;
+
+const roomForm = document.querySelector('[data-room-form]');
+const roomFields = roomForm.querySelector('fieldset');
+const roomName = roomForm.elements.displayName;
+const roomStatus = document.querySelector('[data-room-status]');
+const leaveRoom = document.querySelector('[data-room-leave]');
+const fullDialog = document.querySelector('[data-room-full]');
+const liveControls = document.querySelectorAll('[data-room-live]');
+const playerControls = document.querySelectorAll('[data-player-only]');
+const spectatorViews = document.querySelector('[data-spectator-views]');
+const hunterButtons = [...spectatorViews.querySelectorAll('[data-hunter-choice]')];
+const hunterStatus = spectatorViews.querySelector('[data-hunter-status]');
+roomForm.addEventListener('submit', joinRoom);
+roomName.addEventListener('input', () => roomName.setCustomValidity(''));
+leaveRoom.addEventListener('click', () => closeRoom('已離開房間。'));
 
 const codecPreferences = document.getElementById('codecPreferences');
 const supportsSetCodecPreferences = window.RTCRtpTransceiver &&
@@ -29,6 +44,14 @@ const playerDiv = document.getElementById('player');
 const lockMouseCheck = document.getElementById('lockMouseCheck');
 const videoPlayer = new VideoPlayer();
 const cctvPanel = new CCTVPanel(document.getElementById('cctvPanel'), document.getElementById('cctvBlackout'));
+const chatPanel = new ChatPanel(document.querySelector('[data-chat-panel]'), command => cctvPanel.send(command));
+for (const button of hunterButtons) {
+  button.addEventListener('click', () => {
+    const hunterId = Number(button.value);
+    if (roomRole === 'spectator' && hunterId > 0 && button.getAttribute('aria-pressed') !== 'true')
+      cctvPanel.send({ type: 'spectator-follow', hunterId });
+  });
+}
 const cctvVideo = new CCTVVideo(videoPlayer, document.getElementById('secondaryVideo'));
 const moneyPanel = new MoneyPanel(document.querySelector('[data-money-panel]'));
 const shopPanel = new ShopPanel(document.querySelector('[data-shop-panel]'),
@@ -80,6 +103,26 @@ cctvPanel.onShopState = state => {
   inventoryPanel.setState(state);
 };
 cctvPanel.onShopResult = result => shopPanel.showResult(result);
+cctvPanel.onChat = message => chatPanel.receive(message);
+cctvPanel.onRoomState = ({ status, displayName }) => {
+  if (roomRole || !renderstreaming) return;
+  if (status !== 'player' && status !== 'spectator') {
+    if (status === 'full') fullDialog.showModal();
+    closeRoom(status === 'full' ? '玩家房已滿（2 人）。請改當觀眾或稍後再試。'
+      : status === 'invalid-name' ? '請輸入有效的暱稱（最多 24 字）。' : '房號無效，請重新加入。');
+    return;
+  }
+  roomRole = status;
+  const isPlayer = status === 'player';
+  roomForm.hidden = true;
+  for (const control of liveControls) control.hidden = false;
+  for (const control of playerControls) control.hidden = !isPlayer;
+  if (isPlayer) videoPlayer.setupInput(renderstreaming.createDataChannel('input'));
+  spectatorViews.hidden = isPlayer;
+  if (!isPlayer) renderSpectatorViews(null);
+  roomStatus.textContent = isPlayer ? `${displayName} · 農場・玩家`
+    : `${displayName} · 農場・觀眾`;
+};
 cctvPanel.onViewChange = () => cctvAim.stopFiring();
 cctvPanel.onReset = () => {
   cctvAim.reset();
@@ -87,12 +130,31 @@ cctvPanel.onReset = () => {
   moneyPanel.reset();
   shopPanel.reset();
   inventoryPanel.reset();
+  chatPanel.reset();
 };
 cctvPanel.onState = state => {
   cctvVideo.setState(state);
   videoPlayer.resizeVideo();
-  cctvAim.setState(state);
+  if (roomRole === 'player') cctvAim.setState(state);
+  if (roomRole === 'spectator') renderSpectatorViews(state);
 };
+
+function renderSpectatorViews(state) {
+  let following = '';
+  hunterButtons.forEach((button, index) => {
+    const hunter = state?.hunters?.[index];
+    const available = Number.isSafeInteger(hunter?.id) && hunter.id > 0;
+    const selected = available && hunter.id === state.spectatedHunterId;
+    const label = `獵人 ${index + 1} · ${available ? hunter.displayName : '未加入'}`;
+    if (button.textContent !== label) button.textContent = label;
+    button.disabled = !available;
+    button.value = available ? String(hunter.id) : '';
+    button.setAttribute('aria-pressed', String(selected));
+    if (selected) following = label;
+  });
+  const status = following ? `目前跟拍：${following}` : state ? '目前沒有獵人，播放主鏡頭。' : '正在等候獵人名單…';
+  if (hunterStatus.textContent !== status) hunterStatus.textContent = status;
+}
 
 setup();
 
@@ -115,7 +177,7 @@ async function setup() {
   useWebSocket = res.useWebSocket;
   showWarningIfNeeded(res.startupMode);
   showCodecSelect();
-  showPlayButton();
+  roomFields.disabled = false;
 }
 
 function showWarningIfNeeded(startupMode) {
@@ -126,69 +188,71 @@ function showWarningIfNeeded(startupMode) {
   }
 }
 
-function showPlayButton() {
-  if (!document.getElementById('playButton')) {
-    const elementPlayButton = document.createElement('img');
-    elementPlayButton.id = 'playButton';
-    elementPlayButton.src = '../../images/Play.png';
-    elementPlayButton.alt = 'Start Streaming';
-    playButton = document.getElementById('player').appendChild(elementPlayButton);
-    playButton.addEventListener('click', onClickPlayButton);
+async function joinRoom(event) {
+  event.preventDefault();
+  if (renderstreaming || roomFields.disabled || !event.submitter) return;
+  const displayName = roomName.value.trim();
+  if (!displayName) {
+    roomName.setCustomValidity('請輸入暱稱。');
+    roomName.reportValidity();
+    return;
+  }
+  const roomCode = event.submitter.value;
+  sfx.unlock();
+  roomFields.disabled = true;
+  leaveRoom.hidden = false;
+  roomStatus.textContent = '正在連接 Unity 主機…';
+  cctvPanel.setConnection('CONNECTING');
+  videoPlayer.createPlayer(playerDiv, lockMouseCheck);
+  try {
+    await setupRenderStreaming(roomCode, displayName);
+  } catch {
+    await closeRoom('連線失敗，請確認主機已啟動。');
   }
 }
 
-function onClickPlayButton() {
-  sfx.unlock();
-  playButton.style.display = 'none';
-  cctvPanel.setConnection('CONNECTING');
-
-  // add video player
-  videoPlayer.createPlayer(playerDiv, lockMouseCheck);
-  setupRenderStreaming();
-}
-
-async function setupRenderStreaming() {
+async function setupRenderStreaming(roomCode, displayName) {
   codecPreferences.disabled = true;
 
   const signaling = useWebSocket ? new WebSocketSignaling() : new Signaling();
   const config = getRTCConfiguration();
-  renderstreaming = new RenderStreaming(signaling, config);
-  renderstreaming.onConnect = onConnect;
-  renderstreaming.onDisconnect = onDisconnect;
-  renderstreaming.onTrackEvent = (data) => cctvVideo.addTrack(data);
-  renderstreaming.onGotOffer = setCodecPreferences;
+  const connection = new RenderStreaming(signaling, config);
+  renderstreaming = connection;
+  connection.onConnect = () => {
+    if (renderstreaming !== connection) return;
+    cctvPanel.attach(connection.createDataChannel('cctv'), roomCode, displayName);
+    showStatsMessage();
+  };
+  connection.onDisconnect = () => {
+    if (renderstreaming === connection) closeRoom('已與主機斷線，可以重新加入。');
+  };
+  connection.onTrackEvent = data => cctvVideo.addTrack(data);
+  connection.onGotOffer = setCodecPreferences;
 
-  await renderstreaming.start();
-  await renderstreaming.createConnection();
+  await connection.start();
+  if (renderstreaming === connection) await connection.createConnection();
 }
 
-function onConnect() {
-  const channel = renderstreaming.createDataChannel("input");
-  videoPlayer.setupInput(channel);
+async function closeRoom(status) {
   const connection = renderstreaming;
-  // Unity routes input and game commands by this connection's identity.
-  // Keep input ready before starting the status/command channel.
-  channel.addEventListener('open', () => {
-    if (renderstreaming === connection)
-      cctvPanel.attach(connection.createDataChannel('cctv'));
-  }, { once: true });
-  showStatsMessage();
-}
-
-async function onDisconnect(connectionId) {
+  if (!connection) return;
+  renderstreaming = null;
+  roomRole = null;
+  roomStatus.textContent = status;
+  leaveRoom.hidden = true;
+  for (const control of liveControls) control.hidden = true;
+  for (const control of playerControls) control.hidden = true;
+  spectatorViews.hidden = true;
   cctvPanel.reset();
   cctvVideo.reset();
   clearStatsMessage();
-  messageDiv.style.display = 'block';
-  messageDiv.innerText = `Disconnect peer on ${connectionId}.`;
-
-  await renderstreaming.stop();
-  renderstreaming = null;
+  await connection.stop();
   videoPlayer.deletePlayer();
   if (supportsSetCodecPreferences) {
     codecPreferences.disabled = false;
   }
-  showPlayButton();
+  roomForm.hidden = false;
+  roomFields.disabled = false;
 }
 
 function setCodecPreferences() {

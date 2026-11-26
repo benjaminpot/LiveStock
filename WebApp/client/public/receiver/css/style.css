@@ -20,12 +20,6 @@ body {
   padding-top: 66%;
 }
 
-#playButton {
-  width: 15%;
-  max-width: 200px;
-  cursor: pointer;
-}
-
 #Video {
   position: absolute;
   top: 0;
@@ -150,3 +144,24 @@ body {
 .round-mode:not([hidden]) { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; padding: 0.75rem; margin: 1rem 0; border: 2px solid #bc4a22; }
 .round-mode[hidden] { display: none; }
 .cctv-screen.is-crazy video { touch-action: none; }
+
+.chat-panel { margin: 1rem 0; padding: 0.75rem; border: 1px solid currentColor; }
+.chat-panel h2 { margin: 0; font-size: 18px; }
+.chat-messages { max-height: 14rem; overflow-y: auto; }
+.chat-message { padding: 0.35rem 0; overflow-wrap: anywhere; }
+.chat-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.chat-form input { flex: 1; min-width: 8rem; }
+.chat-form button { width: auto; margin: 0; }
+.chat-system { border-inline-start: 3px solid #bc4a22; padding-inline-start: 0.5rem; }
+.room-bar { margin-bottom: 1rem; }
+.room-bar fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.room-bar label { display: grid; gap: 0.35rem; }
+.room-bar input { min-height: 44px; min-width: 0; max-width: 24rem; }
+.room-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.room-bar dialog { max-width: calc(100% - 2rem); }
+.room-bar p { overflow-wrap: anywhere; }
+.room-bar button { min-height: 44px; width: auto; margin: 0.25rem 0; }
+[data-room-live][hidden], [data-player-only][hidden], [data-room-leave][hidden] { display: none !important; }
+.spectator-options { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.spectator-options button { overflow-wrap: anywhere; }
+.spectator-options button[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -3px; font-weight: bold; }

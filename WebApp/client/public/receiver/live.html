@@ -26,13 +26,13 @@
     </header>
 
     <main class="studio-layout">
-      <nav class="side-nav" aria-label="Primary navigation">
+      <nav class="side-nav" aria-label="Primary navigation" data-room-live hidden>
         <span class="side-label">WATCH</span>
         <a class="active" href="#watch"><b>⌂</b> Live Hunt</a>
-        <a href="#cameras"><b>◉</b> Camera Grid</a>
-        <a href="#interaction"><b>⌖</b> Interactive Hunt</a>
+        <a href="#cameras" data-player-only hidden><b>◉</b> Camera Grid</a>
+        <a href="#interaction" data-player-only hidden><b>⌖</b> Interactive Hunt</a>
         <span class="side-label">EXPLORE</span>
-        <a href="#store"><b>◆</b> Hunting Gear</a>
+        <a href="#store" data-player-only hidden><b>◆</b> Hunting Gear</a>
         <a href="#community"><b>♟</b> Community</a>
         <div class="season-card">
           <span>LIVE SEASON</span>
@@ -42,7 +42,36 @@
       </nav>
       <div class="broadcast-column">
         <div id="warning" hidden></div>
-        <section id="watch" class="video-card" aria-label="Live CCTV feed">
+        <section class="room-bar" aria-labelledby="room-title">
+          <h1 id="room-title">加入農場</h1>
+          <form data-room-form>
+            <fieldset disabled>
+              <label>你的暱稱
+                <input name="displayName" type="text" required maxlength="24" autocomplete="nickname">
+              </label>
+              <div class="room-actions">
+                <button type="submit" value="FARM-PLAY">加入玩家</button>
+                <button type="submit" value="FARM-WATCH">當觀眾</button>
+              </div>
+            </fieldset>
+          </form>
+          <button type="button" data-room-leave hidden>離開房間</button>
+          <p data-room-status role="status">先填暱稱，再選擇要當玩家或觀眾。</p>
+          <section class="spectator-views" data-spectator-views aria-labelledby="hunter-views-title" hidden>
+            <h2 id="hunter-views-title">獵人視角</h2>
+            <div class="spectator-options">
+              <button type="button" data-hunter-choice aria-pressed="false" disabled>獵人 1 · 未加入</button>
+              <button type="button" data-hunter-choice aria-pressed="false" disabled>獵人 2 · 未加入</button>
+            </div>
+            <p data-hunter-status role="status"></p>
+          </section>
+          <dialog data-room-full aria-labelledby="room-full-title">
+            <h2 id="room-full-title">玩家房已滿</h2>
+            <p>同時最多 2 位玩家。你可以當觀眾，或等有人離開再試。</p>
+            <form method="dialog"><button>知道了</button></form>
+          </dialog>
+        </section>
+        <section id="watch" class="video-card" aria-label="Live CCTV feed" data-room-live hidden>
           <div class="video-meta">
             <div><span class="eyebrow">PRIMARY FEED</span><h1 data-current>Waiting for signal</h1></div>
             <div class="viewer-count"><span aria-hidden="true">●</span> <b>1</b> WATCHING</div>
@@ -72,7 +101,7 @@
           </div>
         </section>
 
-        <section id="cctvPanel" class="control-deck" aria-label="CCTV controls">
+        <section id="cctvPanel" class="control-deck" aria-label="CCTV controls" data-room-live hidden>
           <p data-mission-status role="status" aria-live="polite">等待任務資料</p>
           <div class="money-panel" data-money-panel role="status" aria-live="polite" hidden>
             <span>餘額</span>
@@ -93,7 +122,7 @@
             <p class="inventory-status" data-inventory-status role="status" aria-live="polite">等待伺服器物品資料</p>
             <p class="inventory-hint">道具數量以伺服器資料為準；選取不會消耗道具。</p>
           </section>
-          <div class="section-heading">
+          <div class="section-heading" data-player-only hidden>
             <div><span class="eyebrow">CAMERA NETWORK</span><h2 id="cameras">Select a feed</h2></div>
             <div class="cooldown-card" data-cooldown-card>
               <div><small>CAMERA SWITCH</small><strong data-cooldown>READY</strong></div>
@@ -101,13 +130,13 @@
               <span data-cooldown-hint>Switch available</span>
             </div>
           </div>
-          <button type="button" data-next class="sr-only" disabled>Next camera</button>
+          <button type="button" data-next data-player-only class="sr-only" hidden disabled>Next camera</button>
           <label data-slot-control class="sr-only" hidden>Target screen
             <select data-slot aria-label="Target screen"><option value="0">Primary</option><option value="1">Secondary</option></select>
           </label>
           <p data-secondary-current class="sr-only" hidden></p>
-          <div data-monitors class="camera-grid" aria-live="polite"></div>
-          <div id="interaction" class="interaction-bar">
+          <div data-monitors data-player-only class="camera-grid" aria-live="polite" hidden></div>
+          <div id="interaction" class="interaction-bar" data-player-only hidden>
             <div class="interaction-copy">
               <span class="eyebrow">LIVE INTERACTION</span>
               <strong id="fireResult" role="status">點擊影片即可發射</strong>
@@ -117,31 +146,31 @@
           </div>
         </section>
 
-        <details class="technical-panel">
+        <details class="technical-panel" data-room-live hidden>
           <summary>Stream diagnostics</summary>
           <div class="technical-grid">
             <label>Codec <select id="codecPreferences" autocomplete="off" disabled><option selected value="">Default</option></select></label>
-            <label><input type="checkbox" id="lockMouseCheck" autocomplete="off"> Lock cursor to player</label>
+            <label data-player-only hidden><input type="checkbox" id="lockMouseCheck" autocomplete="off"> Lock cursor to player</label>
           </div>
           <div id="message"></div>
         </details>
       </div>
 
-      <aside class="right-rail">
-        <section id="community" class="chat-panel" aria-label="Live chat">
+      <aside class="right-rail" data-room-live hidden>
+        <section id="community" class="chat-panel" data-chat-panel aria-labelledby="chatTitle">
           <div class="chat-header">
-            <div><span class="eyebrow">COMMUNITY</span><h2>Live Chat</h2></div>
-            <span class="chat-online">● ONLINE</span>
+            <h2 id="chatTitle">情報聊天室</h2>
+            <span class="chat-notice" data-chat-status role="status">連上監視器後即可聊天。</span>
           </div>
-          <div id="chatMessages" class="chat-messages" aria-live="polite"></div>
+          <div class="chat-messages" role="log" aria-labelledby="chatTitle"></div>
           <form id="chatForm" class="chat-form">
-            <label class="sr-only" for="chatInput">Send a chat message</label>
-            <input id="chatInput" type="text" maxlength="160" autocomplete="off" placeholder="Send a message…">
-            <button type="submit" aria-label="Send message">➤</button>
+            <label class="sr-only" for="chatInput">聊天訊息</label>
+            <input id="chatInput" type="text" maxlength="160" autocomplete="off" placeholder="輸入情報…" disabled>
+            <button type="submit" aria-label="送出訊息" disabled>➤</button>
           </form>
         </section>
 
-        <section id="store" class="store-panel" data-shop-panel aria-label="Hunting gear store and inventory">
+        <section id="store" class="store-panel" data-shop-panel data-player-only aria-label="Hunting gear store and inventory" hidden>
           <div class="store-header"><div><span class="eyebrow">ARSENAL</span><h2>Hunting Gear</h2></div><span>4 ITEMS</span></div>
           <div class="store-grid">
             <article class="store-item" data-shop-item="capture-ball"><span class="item-icon">◉</span><div><h3 data-shop-name>—</h3><p>持有 <span data-shop-quantity>—</span></p></div><strong>價格 <span data-shop-price>—</span></strong><button type="button" data-shop-buy disabled>尚未開放</button></article>
@@ -158,7 +187,6 @@
   <script src="https://webrtc.github.io/adapter/adapter-latest.js"></script>
   <script src="https://unpkg.com/event-target@latest/min.js"></script>
   <script src="https://unpkg.com/resize-observer-polyfill@1.5.0/dist/ResizeObserver.global.js"></script>
-  <script type="module" src="js/demo-ui.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
