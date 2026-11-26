@@ -22,22 +22,33 @@ namespace LiveStock.VR
         [Tooltip("Both controllers must be at least this far below the headset, in meters.")]
         [SerializeField, Min(0f)] private float handsBelowHead = 0.25f;
 
+        [Header("Swing Smoothing")]
+        [Tooltip("Time constant in seconds for building movement from stronger swings. Higher values make starting gentler.")]
+        [SerializeField, Min(0.01f)] private float swingBuildTime = 0.15f;
+        [Tooltip("Brief time in seconds to keep the current effort when the hands pass through zero speed or lose their alternating rhythm.")]
+        [SerializeField, Min(0f)] private float swingHoldTime = 0.12f;
+        [Tooltip("Time constant in seconds for reducing swing effort. Higher values carry more momentum between swings and after stopping.")]
+        [SerializeField, Min(0.01f)] private float swingReleaseTime = 0.35f;
+
         [Header("Movement")]
         [SerializeField, Min(0f)] private float maxSpeed = 2f;
+        [Tooltip("Maximum rate of increase in movement speed, in meters per second squared.")]
         [SerializeField, Min(0.01f)] private float acceleration = 2.8f;
+        [Tooltip("Maximum rate of decrease in movement speed, in meters per second squared. Also controls braking near the destination.")]
         [SerializeField, Min(0.01f)] private float deceleration = 3.8f;
         [Tooltip("Maximum rotation of the sheep and tracking origin in degrees per second.")]
         [SerializeField, Min(1f)] private float turnSpeed = 55f;
         [Tooltip("Horizontal distance from the destination at which to stop walking.")]
         [SerializeField, Min(0.05f)] private float arrivalRadius = 0.25f;
 
-        private const float SwingResponseTime = 0.15f;
+        private const float MinimumCoastEffort = 0.025f;
         private Vector3 destination;
         private bool hasDestination;
         private bool hasHandSample;
         private float previousLeftZ;
         private float previousRightZ;
         private float swing;
+        private float swingHoldRemaining;
         private float speed;
 
         /// <summary>Provides the confirmed ground point for the destination marker.</summary>
@@ -59,7 +70,7 @@ namespace LiveStock.VR
                 interactor.WhenLocomotionPerformed -= SelectDestination;
 
             hasHandSample = false;
-            swing = speed = 0f;
+            swing = swingHoldRemaining = speed = 0f;
         }
 
         /// <summary>Uses Meta's confirmed ground hit as a destination for walking.</summary>
@@ -81,15 +92,14 @@ namespace LiveStock.VR
             Vector3 toTarget = Vector3.ProjectOnPlane(destination - cameraRig.centerEyeAnchor.position, Vector3.up);
             float distance = toTarget.magnitude;
             float effort = SampleSwing(deltaTime);
-            swing = Mathf.Lerp(swing, effort, 1f - Mathf.Exp(-deltaTime / SwingResponseTime));
 
             if (distance <= arrivalRadius || locomotor.IgnoringVelocity)
             {
-                speed = 0f;
-                if (distance <= arrivalRadius)
-                    swing = 0f;
+                swing = swingHoldRemaining = speed = 0f;
                 return;
             }
+
+            UpdateSwingEffort(effort, deltaTime);
 
             Vector3 forward = Vector3.ProjectOnPlane(cameraRig.transform.forward, Vector3.up).normalized;
             float yaw = Vector3.SignedAngle(forward, toTarget, Vector3.up);
@@ -110,6 +120,27 @@ namespace LiveStock.VR
                 LocomotionEvent.RotationType.Relative);
             if (step > 0.0001f || Mathf.Abs(turn) > 0.001f)
                 locomotor.HandleLocomotionEvent(move);
+        }
+
+        /// <summary>Bridges brief gaps at arm reversals, then smoothly lets the swing effort fall to zero.</summary>
+        private void UpdateSwingEffort(float effort, float deltaTime)
+        {
+            if (effort > 0f)
+            {
+                swingHoldRemaining = swingHoldTime;
+            }
+            else
+            {
+                // Only the portion of this frame after the hold expires contributes to the release.
+                float heldTime = Mathf.Min(deltaTime, swingHoldRemaining);
+                swingHoldRemaining -= heldTime;
+                deltaTime -= heldTime;
+            }
+
+            float responseTime = effort > swing ? swingBuildTime : swingReleaseTime;
+            swing = Mathf.Lerp(swing, effort, 1f - Mathf.Exp(-deltaTime / responseTime));
+            if (effort <= 0f && swingHoldRemaining <= 0f && swing < MinimumCoastEffort)
+                swing = 0f;
         }
 
         /// <summary>Measures alternating fore-aft hand motion in tracking space, independent of the headset yaw.</summary>
