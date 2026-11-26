@@ -40,13 +40,16 @@ export class CCTVPanel {
     this.lastMonitorStatuses = null;
     this.slot.value = '0';
     this.slot.addEventListener('change', () => this.render());
-    this.next.addEventListener('click', () => this.send({ type: 'cctv-next', slot: Number(this.slot.value) }));
+    this.next.addEventListener('click', () => {
+      this.onViewChange?.();
+      this.send({ type: 'cctv-next', slot: Number(this.slot.value) });
+    });
     this.createRows(8);
     this.renderRows([]);
     this.setConnection('OFFLINE');
   }
 
-  attach(channel) {
+  attach(channel, roomCode, displayName) {
     this.reset();
     this.channel = channel;
     this.setConnection('WAITING FOR FEED');
@@ -55,6 +58,15 @@ export class CCTVPanel {
       if (this.channel !== channel) return;
       let state;
       try { state = JSON.parse(event.data); } catch { return; }
+      if (state?.type === 'room-state') {
+        this.onRoomState?.(state);
+        return;
+      }
+      if (state?.type === 'chat-state' || state?.type === 'chat-message' ||
+          state?.type === 'chat-system' || state?.type === 'chat-result') {
+        this.onChat?.(state);
+        return;
+      }
       if (state?.type === 'mission-status') {
         const text = formatMissionStatus(state);
         if (text !== null && this.mission) this.mission.textContent = text;
@@ -89,7 +101,7 @@ export class CCTVPanel {
         // A server snapshot proves its channel callbacks are installed.
         // Send the existing handshake once, not before Unity can receive it.
         readySent = true;
-        this.send({ type: 'cctv-ready' });
+        this.send({ type: 'cctv-ready', roomCode, displayName });
       }
       this.state = state;
       this.render();
@@ -226,6 +238,7 @@ export class CCTVPanel {
       this.showDeniedSwitch();
       return;
     }
+    this.onViewChange?.();
     this.pendingIndex = index;
     this.pendingSlot = Number(this.slot.value);
     if (this.switching) this.switching.hidden = false;

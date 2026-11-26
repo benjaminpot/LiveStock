@@ -95,6 +95,12 @@
 
 沒有在本次確認的細節，例如果實是否全隊共享、時間耗盡如何判定，不要自行補成既定規則。
 
+### 在 Unity 看圍欄與四座逃生門
+
+開 `Assets/_Project/Scenes/Haohao_test_scene/Haohao_MainGame.unity`，在 Hierarchy 搜尋 `Map_Perimeter_Fence`，展開底下的 `EscapeGates`。`EXIT 01／02` 在森林兩側，`EXIT 03` 在草地側，`EXIT 04` 在農場側。全高鐵網約 10 個 Unity 單位，沿乾地外緣走；河口不跨水接欄。
+
+選一座門，開 **Window → Animation → Animation**，選 `EscapeGate_Opening` 預覽 2 秒開門。門已放好，還沒接瘋狂模式或逃生判定。正式 `MainGame.unity` 未掛這套 Prefab。
+
 ## 企畫與流程圖在哪裡
 
 - 功能樹：`C:\Users\User\Unity_Project\for-material\live-stock\livestock-功能拆解樹.png`。

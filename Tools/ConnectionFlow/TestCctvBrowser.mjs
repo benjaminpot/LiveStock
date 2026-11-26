@@ -84,7 +84,8 @@ async function snapshot(page) {
 
 async function connect(page, cameraIndex = 0) {
   await page.goto('http://127.0.0.1/receiver/live.html');
-  await page.locator('#playButton').click();
+  await page.getByLabel('你的暱稱').fill(`驗證玩家 ${cameraIndex + 1}`);
+  await page.getByRole('button', { name: '加入玩家', exact: true }).click();
   if (cameraIndex === 1) {
     // A reconnect can restore this view; its selected button is intentionally aria-disabled.
     await page.waitForFunction(() => {
