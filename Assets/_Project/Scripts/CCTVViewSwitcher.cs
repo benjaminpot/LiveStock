@@ -56,6 +56,14 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     private readonly HashSet<Camera> blackedOutCameras = new HashSet<Camera>();
     private float nextStatusTime;
     private int nextChatPlayerNumber;
+    private readonly Session[] hunters = new Session[PlayerRoomCapacity];
+    private readonly HunterMessage[] hunterRoster = new HunterMessage[PlayerRoomCapacity];
+
+    private const string SpectatorRoomCode = "FARM-WATCH";
+    private const string PlayerRoomCode = "FARM-PLAY";
+    private const int PlayerRoomCapacity = 2;
+    private const int DisplayNameLimit = 24;
+    private enum WebRoom { None, Spectator, Player }
 
     private const int ChatMessageLimit = 160;
     private const double ChatSendInterval = 0.5;
@@ -82,6 +90,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         // 第二串流繼續渲染及累積過熱；正式恢復雙畫面時將長度改回 2。
         public ViewOutput[] views = new ViewOutput[1];
         public InputReceiver input;
+        public CCTVMonitorState.Viewer viewer;
         public InputActionAsset actions;
         public RTCDataChannel channel;
         public DelegateOnMessage onMessage;
@@ -91,6 +100,9 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public bool missionRunning;
         public int chatPlayerNumber;
         public double nextChatSendTime;
+        public WebRoom room;
+        public string displayName;
+        public int spectatedHunterId;
     }
 
     private sealed class ViewOutput
@@ -118,6 +130,15 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public float cooldownDuration;
         public float heatLimit;
         public MonitorMessage[] monitors;
+        public int spectatedHunterId;
+        public HunterMessage[] hunters;
+    }
+
+    [Serializable]
+    private sealed class HunterMessage
+    {
+        public int id;
+        public string displayName;
     }
 
     [Serializable]
@@ -128,10 +149,19 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     }
 
     [Serializable]
+    private sealed class RoomStatusMessage
+    {
+        public string type = "room-state";
+        public string status;
+        public string displayName;
+    }
+
+    [Serializable]
     private sealed class ChatStateMessage
     {
         public string type = "chat-state";
         public int playerNumber;
+        public string displayName;
     }
 
     [Serializable]
@@ -139,6 +169,14 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     {
         public string type = "chat-message";
         public int playerNumber;
+        public string displayName;
+        public string text;
+    }
+
+    [Serializable]
+    private sealed class ChatSystemMessage
+    {
+        public string type = "chat-system";
         public string text;
     }
 
@@ -228,6 +266,9 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public string itemId;
         public int requestId;
         public string text;
+        public string roomCode;
+        public string displayName;
+        public int hunterId;
     }
 
     [Serializable]
@@ -366,10 +407,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     {
         if (state == null) return;
         state.Tick(Time.unscaledDeltaTime, ConnectedViewers());
-        foreach (var entry in sessions)
-        {
-            ApplySessionViews(entry.Key, entry.Value);
-        }
+        foreach (var session in sessions.Values) ApplySessionViews(session);
         ApplyPreview();
         if (Time.unscaledTime >= nextStatusTime)
         {
@@ -381,7 +419,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     private IEnumerable<string> ConnectedViewers()
     {
         foreach (var entry in sessions)
-            if (entry.Value.views[0].sender.Transceivers.ContainsKey(entry.Key) && IsConnected(entry.Key))
+            if (entry.Value.room == WebRoom.Player &&
+                entry.Value.views[0].sender.Transceivers.ContainsKey(entry.Key) && IsConnected(entry.Key))
                 yield return entry.Key;
     }
 
@@ -404,7 +443,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         if (!isActiveAndEnabled || !sessions.TryGetValue(connectionId, out var session) ||
             !IsConnected(connectionId) || !state.TrySwitch(connectionId, index, slot)) return;
         state.Tick(0, ConnectedViewers());
-        ApplySessionViews(connectionId, session);
+        ApplySessionViews(session);
         previewIndex = index;
         ApplyPreview();
         SendStatus();
@@ -419,17 +458,30 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         }
     }
 
-    private void ApplySessionViews(string connectionId, Session session)
+    private void ApplySessionViews(Session session)
     {
-        var viewer = state.Viewers[connectionId];
+        if (session.room == WebRoom.Spectator)
+        {
+            Session target = null;
+            foreach (var hunter in hunters)
+            {
+                if (hunter == null) continue;
+                target ??= hunter;
+                if (hunter.chatPlayerNumber != session.spectatedHunterId) continue;
+                target = hunter;
+                break;
+            }
+            session.spectatedHunterId = target?.chatPlayerNumber ?? 0;
+            ApplySessionView(session.views[0], target?.viewer.SelectedIndex ?? 0);
+            return;
+        }
         for (int slot = 0; slot < session.views.Length; slot++)
-            ApplySessionView(session.views[slot], viewer.IndexAt(slot));
+            ApplySessionView(session.views[slot], session.viewer.IndexAt(slot), session.room == WebRoom.Player);
     }
 
-    private void ApplySessionView(ViewOutput session, int index)
+    private void ApplySessionView(ViewOutput session, int index, bool admitted = true)
     {
         bool active = index >= 0;
-        session.sender.enabled = active;
         if (session.sender.Track != null && session.sender.Track.Enabled != active)
             session.sender.Track.Enabled = active;
         if (!active)
@@ -459,7 +511,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         session.camera.enabled = true;
         session.camera.transform.SetPositionAndRotation(views[index].streamCamera.transform.position,
             views[index].streamCamera.transform.rotation);
-        SetBlackout(session.camera, state.Monitors[index].Overheated);
+        SetBlackout(session.camera, !admitted || state.Monitors[index].Overheated);
     }
 
     private void LateUpdate()
@@ -477,11 +529,12 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     public void OnOffer(SignalingEventData data)
     {
         if (!isActiveAndEnabled || sessions.ContainsKey(data.connectionId)) return;
-        state.AddViewer(data.connectionId);
         var output = new GameObject("CCTV Viewer " + data.connectionId);
         output.SetActive(false);
         output.transform.SetParent(transform, false);
-        var session = new Session { output = output, input = output.AddComponent<InputReceiver>() };
+        var session = new Session {
+            output = output, input = output.AddComponent<InputReceiver>(), viewer = state.AddViewer(data.connectionId)
+        };
         // Copy component settings only. Instantiating the template GameObject
         // would duplicate its Signaling Manager, Broadcast and AudioListener.
         for (int slot = 0; slot < session.views.Length; slot++)
@@ -495,7 +548,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             view.sender.source = VideoStreamSource.Camera;
             view.sender.sourceCamera = view.camera;
             // Even an initially hidden slot needs a valid capture source.
-            ApplySessionView(view, state.Viewers[data.connectionId].SelectedIndex);
+            ApplySessionView(view, session.viewer.SelectedIndex, false);
         }
         session.input.actions = inputActions;
         session.input.defaultActionMap = inputTemplate.defaultActionMap;
@@ -504,13 +557,13 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             if (switchAction == null || actionEvent.actionId != switchAction.id.ToString()) events.Add(actionEvent);
         session.input.actionEvents = new ReadOnlyArray<PlayerInput.ActionEvent>(events.ToArray());
         sessions.Add(data.connectionId, session);
-        ApplySessionViews(data.connectionId, session);
+        ApplySessionViews(session);
         output.SetActive(true);
         session.actions = session.input.actions;
         // Both views are available in the initial answer without another
         // connection or an extra UI switch. Audio remains a single shared track.
         foreach (var view in session.views) AddSender(data.connectionId, view.sender);
-        ApplySessionViews(data.connectionId, session);
+        ApplySessionViews(session);
     }
 
     private void RememberOutput(Camera camera)
@@ -541,7 +594,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         if (!isActiveAndEnabled || !sessions.TryGetValue(data.connectionId, out var session)) return;
         if (data.channel.Label == "input")
         {
-            session.input.SetChannel(data.connectionId, data.channel);
+            if (session.room == WebRoom.Player) session.input.SetChannel(data.connectionId, data.channel);
             return;
         }
         if (data.channel.Label != "cctv") return;
@@ -570,11 +623,34 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         if (command == null) return;
         if (command.type == "cctv-ready")
         {
+            if (session.room == WebRoom.None)
+            {
+                string displayName = command.displayName?.Trim();
+                string status = IsValidChatText(displayName, DisplayNameLimit)
+                    ? AdmitToRoom(session, command.roomCode) : "invalid-name";
+                if (session.room != WebRoom.None) session.displayName = displayName;
+                session.channel.Send(JsonUtility.ToJson(new RoomStatusMessage {
+                    status = status, displayName = session.displayName
+                }));
+            }
+            if (session.room == WebRoom.None) return;
+            ApplySessionViews(session);
             session.missionCollected = -1;
             if (session.chatPlayerNumber == 0)
             {
                 session.chatPlayerNumber = ++nextChatPlayerNumber;
-                session.channel.Send(JsonUtility.ToJson(new ChatStateMessage { playerNumber = session.chatPlayerNumber }));
+                if (session.room == WebRoom.Player)
+                    hunterRoster[Array.IndexOf(hunters, session)] = new HunterMessage {
+                        id = session.chatPlayerNumber, displayName = session.displayName
+                    };
+                session.channel.Send(JsonUtility.ToJson(new ChatStateMessage {
+                    playerNumber = session.chatPlayerNumber, displayName = session.displayName
+                }));
+            }
+            if (session.room == WebRoom.Spectator)
+            {
+                SendStatus();
+                return;
             }
             // Data-channel open can precede the peer's Connected notification.
             // The open, session-owned channel is sufficient for this handshake.
@@ -595,9 +671,22 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
                 SendItemStatus(connectionId, session, session.channel);
             }
         }
+        else if (session.room == WebRoom.None) return;
         else if (command.type == "chat-send")
         {
             BroadcastChat(session, command.text);
+            return;
+        }
+        else if (session.room == WebRoom.Spectator)
+        {
+            if (command.type == "spectator-follow" && command.hunterId > 0)
+                foreach (var hunter in hunters)
+                {
+                    if (hunter?.chatPlayerNumber != command.hunterId) continue;
+                    session.spectatedHunterId = command.hunterId;
+                    ApplySessionViews(session);
+                    break;
+                }
             return;
         }
         else if (!IsConnected(connectionId)) return;
@@ -609,20 +698,29 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         SendStatus();
     }
 
+    private string AdmitToRoom(Session session, string roomCode)
+    {
+        switch (roomCode)
+        {
+            case SpectatorRoomCode:
+                session.room = WebRoom.Spectator;
+                return "spectator";
+            case PlayerRoomCode:
+                int slot = Array.IndexOf(hunters, null);
+                if (slot < 0) return "full";
+                hunters[slot] = session;
+                session.room = WebRoom.Player;
+                return "player";
+            default:
+                return "invalid";
+        }
+    }
+
     private void BroadcastChat(Session sender, string text)
     {
         if (sender.chatPlayerNumber == 0) return;
         text = text?.Trim();
-        bool valid = !string.IsNullOrEmpty(text) && text.Length <= ChatMessageLimit;
-        if (valid)
-        {
-            foreach (char c in text)
-            {
-                if (!char.IsControl(c)) continue;
-                valid = false;
-                break;
-            }
-        }
+        bool valid = IsValidChatText(text);
         double now = Time.unscaledTimeAsDouble;
         if (!valid || now < sender.nextChatSendTime)
         {
@@ -631,7 +729,30 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         }
 
         sender.nextChatSendTime = now + ChatSendInterval;
-        string message = JsonUtility.ToJson(new ChatMessage { playerNumber = sender.chatPlayerNumber, text = text });
+        SendChatToRoom(JsonUtility.ToJson(new ChatMessage {
+            playerNumber = sender.chatPlayerNumber, displayName = sender.displayName, text = text
+        }));
+    }
+
+    /// <summary>Called by server gameplay after confirming an event. Connected web players and spectators; no replay.</summary>
+    public void BroadcastSystemMessage(string text)
+    {
+        if (!Application.isPlaying || !isActiveAndEnabled) return;
+        text = text?.Trim();
+        if (!IsValidChatText(text)) return;
+        SendChatToRoom(JsonUtility.ToJson(new ChatSystemMessage { text = text }));
+    }
+
+    private static bool IsValidChatText(string text, int maxLength = ChatMessageLimit)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length > maxLength) return false;
+        foreach (char c in text)
+            if (char.IsControl(c)) return false;
+        return true;
+    }
+
+    private void SendChatToRoom(string message)
+    {
         foreach (var recipient in sessions.Values)
         {
             if (recipient.chatPlayerNumber != 0 && recipient.channel?.ReadyState == RTCDataChannelState.Open)
@@ -723,6 +844,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     {
         foreach (var entry in sessions)
             SendItemStatus(entry.Key, entry.Value, entry.Value.channel);
+        if (itemUseManager.Mode == LiveStock.Economy.ItemUseState.UseMode.Crazy)
+            BroadcastSystemMessage("已進入瘋狂模式！");
     }
 
     private void SendItemStatus(string connectionId, Session session, RTCDataChannel channel)
@@ -852,17 +975,20 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         foreach (var entry in sessions)
         {
             if (entry.Value.channel == null || entry.Value.channel.ReadyState != RTCDataChannelState.Open) continue;
-            var viewer = state.Viewers[entry.Key];
-            message.selectedIndex = viewer.SelectedIndex;
+            var session = entry.Value;
+            bool spectator = session.room == WebRoom.Spectator;
+            message.selectedIndex = spectator ? session.views[0].appliedIndex : session.viewer.SelectedIndex;
+            message.spectatedHunterId = spectator ? session.spectatedHunterId : 0;
+            message.hunters = spectator ? hunterRoster : null;
             // DEMO TEMPORARY: 保留陣列格式相容前端，但第二槽固定為 -1。
-            message.selectedIndices = new[] { viewer.SelectedIndex, -1 };
+            message.selectedIndices = new[] { message.selectedIndex, -1 };
             message.videoMids = new string[entry.Value.views.Length];
             for (int slot = 0; slot < message.videoMids.Length; slot++)
                 if (entry.Value.views[slot].sender.Transceivers.TryGetValue(entry.Key, out var transceiver))
                     message.videoMids[slot] = transceiver.Mid;
-            message.cooldownRemaining = viewer.CooldownRemaining;
+            message.cooldownRemaining = spectator ? 0 : session.viewer.CooldownRemaining;
             entry.Value.channel.Send(JsonUtility.ToJson(message));
-            SendMissionStatus(entry.Value);
+            if (entry.Value.room != WebRoom.None) SendMissionStatus(entry.Value);
         }
     }
 
@@ -894,8 +1020,18 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         entry.channel.OnMessage -= entry.onMessage;
         entry.channel.OnClose -= entry.onClose;
         entry.channel = null;
+        if (entry.room == WebRoom.Player)
+        {
+            int slot = Array.IndexOf(hunters, entry);
+            hunters[slot] = null;
+            hunterRoster[slot] = null;
+            entry.input.SetChannel(connectionId, null);
+        }
+        entry.room = WebRoom.None;
+        entry.displayName = null;
         entry.chatPlayerNumber = 0;
         entry.nextChatSendTime = 0;
+        entry.spectatedHunterId = 0;
     }
 
     private void RemoveSession(string connectionId, bool removeSender = true)

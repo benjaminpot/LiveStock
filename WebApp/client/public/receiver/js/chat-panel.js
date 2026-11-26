@@ -1,4 +1,5 @@
 const MESSAGE_LIMIT = 50;
+const validName = value => typeof value === 'string' && value.length <= 24 && value.trim() !== '';
 
 export class ChatPanel {
   constructor(root, send) {
@@ -18,10 +19,12 @@ export class ChatPanel {
 
   receive(message) {
     if (message.type === 'chat-state') {
-      if (!Number.isSafeInteger(message.playerNumber) || message.playerNumber <= 0) return;
+      if (!Number.isSafeInteger(message.playerNumber) || message.playerNumber <= 0 ||
+          !validName(message.displayName)) return;
       this.playerNumber = message.playerNumber;
       this.input.disabled = this.button.disabled = false;
-      this.status.textContent = `已連線 · 玩家 ${this.playerNumber}`;
+      this.readyText = `已連線 · ${message.displayName}`;
+      this.status.textContent = this.readyText;
       return;
     }
     if (!this.playerNumber) return;
@@ -30,18 +33,20 @@ export class ChatPanel {
       if (message.status === 'invalid') this.status.textContent = '請輸入 160 字以內的單行訊息。';
       return;
     }
-    if (!Number.isSafeInteger(message.playerNumber) || message.playerNumber <= 0 ||
-        typeof message.text !== 'string' || !message.text.trim() || message.text.length > this.input.maxLength) return;
-    const own = message.playerNumber === this.playerNumber;
+    const system = message.type === 'chat-system';
+    if (!system && (message.type !== 'chat-message' ||
+        !Number.isSafeInteger(message.playerNumber) || message.playerNumber <= 0 || !validName(message.displayName))) return;
+    if (typeof message.text !== 'string' || !message.text.trim() || message.text.length > this.input.maxLength) return;
+    const own = !system && message.playerNumber === this.playerNumber;
     const row = document.createElement('div');
     const author = document.createElement('strong');
-    row.className = 'chat-message';
-    author.textContent = own ? '你：' : `玩家 ${message.playerNumber}：`;
+    row.className = system ? 'chat-message chat-system' : 'chat-message';
+    author.textContent = system ? '【系統】' : own ? '你：' : `${message.displayName}：`;
     row.append(author, message.text);
     this.list.append(row);
     if (this.list.childElementCount > MESSAGE_LIMIT) this.list.firstElementChild.remove();
     this.list.scrollTop = this.list.scrollHeight;
-    if (own) this.status.textContent = `已連線 · 玩家 ${this.playerNumber}`;
+    if (own) this.status.textContent = this.readyText;
   }
 
   reset() {

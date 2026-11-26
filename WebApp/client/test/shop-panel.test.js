@@ -245,13 +245,13 @@ describe.each(['index.html', 'live.html'])('shop consumer on %s', pageName => {
   test('shop money and CCTV states coexist while retaining one ready handshake', () => {
     const cctv = connect();
     const channel = new Channel();
-    cctv.attach(channel);
+    cctv.attach(channel, 'FARM-PLAY', '小羊');
     channel.receive(snapshot());
     channel.receive({ type: 'money-state', balance: 10000 });
     expect(channel.sent).toEqual([]);
     channel.receive(cameraState);
     channel.receive(cameraState);
-    expect(channel.sent).toEqual([{ type: 'cctv-ready' }]);
+    expect(channel.sent).toEqual([{ type: 'cctv-ready', roomCode: 'FARM-PLAY', displayName: '小羊' }]);
     click();
     channel.receive({ type: 'money-state', balance: 9900 });
     channel.receive(snapshot(1, 1));
