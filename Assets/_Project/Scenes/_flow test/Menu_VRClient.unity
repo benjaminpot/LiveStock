@@ -3768,6 +3768,7 @@ GameObject:
   - component: {fileID: 1053384241}
   - component: {fileID: 1053384243}
   - component: {fileID: 1053384244}
+  - component: {fileID: 1053384245}
   m_Layer: 0
   m_Name: ConnectionManager
   m_TagString: Untagged
@@ -3865,6 +3866,20 @@ MonoBehaviour:
   - {fileID: 971118372}
   - {fileID: 971118371}
   body: {fileID: 971118370}
+--- !u!114 &1053384245
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1053384240}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9e5680c841fa4171a466a22977de12bb, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::VRSpectatorController
+  followDistance: 2.5
+  followHeight: 1.6
 --- !u!1 &1077651261
 GameObject:
   m_ObjectHideFlags: 0

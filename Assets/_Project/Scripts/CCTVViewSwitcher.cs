@@ -84,6 +84,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public DelegateOnClose onClose;
         public int kills;
         public int missionCollected = -1;
+        public int missionAlivePlayers = -1;
         public bool missionRunning;
     }
 
@@ -126,6 +127,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     {
         public string type = "mission-status";
         public int collected, required;
+        public int alivePlayers;
         public bool completed, running;
     }
 
@@ -804,12 +806,14 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         var world = runner != null && runner.IsRunning && runner.IsServer ? NetworkWorld.For(runner) : null;
         if (world == null || world.Object == null || !world.Object.IsValid) return;
         bool running = LobbySessionState.For(runner).Phase == LobbySessionState.SessionPhase.Running;
-        if (session.missionCollected == world.CollectedFruitCount && session.missionRunning == running) return;
+        if (session.missionCollected == world.CollectedFruitCount && session.missionAlivePlayers == world.AliveVRPlayerCount
+            && session.missionRunning == running) return;
         session.missionCollected = world.CollectedFruitCount;
+        session.missionAlivePlayers = world.AliveVRPlayerCount;
         session.missionRunning = running;
         session.channel.Send(JsonUtility.ToJson(new MissionStatusMessage {
             collected = world.CollectedFruitCount, required = world.RequiredFruitCount,
-            completed = world.MissionComplete, running = running
+            alivePlayers = world.AliveVRPlayerCount, completed = world.MissionComplete, running = running
         }));
     }
 

@@ -8,6 +8,7 @@ public sealed class VRNetworkAvatar : NetworkBehaviour
     [SerializeField] RemoteVRPoseTargets visualTargets;
     NetworkTargetPose targets;
     public bool HasPose => targets != null && targets.HasPose;
+    public PlayerRef Player => Object != null && Object.IsValid ? Object.InputAuthority : PlayerRef.None;
     [Networked] public NetworkBool TrackingValid { get; private set; }
     public VRTrackedPose Pose => new VRTrackedPose
     {

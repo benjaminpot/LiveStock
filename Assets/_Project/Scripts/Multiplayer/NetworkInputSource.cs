@@ -44,9 +44,10 @@ public sealed class NetworkInputSource : MonoBehaviour
             || owner.State.Phase == LobbySessionState.SessionPhase.LoadingMainGame) return;
         var marker = FlowSceneMarker.For(owner.Runner);
         if (marker == null) return;
+        var gameplay = owner.GetComponent<PlayerGameplay>();
+        if (gameplay != null && gameplay.IsEliminated) return;
         cached.Stage = marker.Stage;
         cached.IsVR = !owner.IsDesktop;
-        var gameplay = owner.GetComponent<PlayerGameplay>();
         if (gameplay != null) cached.Body = gameplay.ReadBody();
         if (owner.IsDesktop && desktop != null && desktop.isActiveAndEnabled)
         {

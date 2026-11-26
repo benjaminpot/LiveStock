@@ -133,8 +133,16 @@ namespace LiveStock.Items
             body.detectCollisions = false;
             var target = collision.collider.GetComponentInParent<NetworkNpcAuthorityGate>();
             bool killed = target != null && target.TryApplyDamage(damage);
+            var playerTarget = target == null ? collision.collider.GetComponentInParent<VRNetworkAvatar>() : null;
+            bool playerEliminated = false;
+            if (playerTarget != null && playerTarget.Object != null && playerTarget.Object.IsValid)
+            {
+                var world = NetworkWorld.For(playerTarget.Runner);
+                playerEliminated = world != null && world.TryEliminateVRPlayer(playerTarget);
+            }
+            killed |= playerEliminated;
             Pool.Owner.FinishProjectile(this, killed ? "kill" : "hit",
-                target != null ? target.gameObject.name : collision.collider.gameObject.name);
+                target != null ? target.gameObject.name : playerTarget != null ? "VR Player" : collision.collider.gameObject.name);
         }
 
         private void OnDisable()
