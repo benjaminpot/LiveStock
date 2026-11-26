@@ -97,7 +97,8 @@
     "AssembliesToWeave": [
         "Assembly-CSharp",
         "Assembly-CSharp-firstpass",
-        "Meta.XR.MultiplayerBlocks.Fusion"
+        "Meta.XR.MultiplayerBlocks.Fusion",
+        "Meta.XR.Movement.Networking.Fusion"
     ],
     "UseSerializableDictionary": true,
     "NullChecksForNetworkedProperties": true,
