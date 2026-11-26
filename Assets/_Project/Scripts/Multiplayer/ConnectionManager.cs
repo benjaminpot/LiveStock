@@ -277,7 +277,11 @@ public class ConnectionManager : MonoBehaviour
         {
             shownStage = 0;
             foreach (var root in menuWorldRoots) if (root != null) root.SetActive(true);
-            if (localVRRig != null) localVRRig.transform.SetPositionAndRotation(menuRigPosition, menuRigRotation);
+            if (localVRRig != null)
+            {
+                localVRRig.GetComponent<LiveStock.VR.SheepArmSwingLocomotion>()?.ClearDestination();
+                localVRRig.transform.SetPositionAndRotation(menuRigPosition, menuRigRotation);
+            }
             if (menuCanvas != null) menuCanvas.gameObject.SetActive(true);
             if (sessionCanvas != null) sessionCanvas.gameObject.SetActive(false);
             if (desktopCamera != null && (IsDesktop || IsVRPreview))
@@ -303,6 +307,8 @@ public class ConnectionManager : MonoBehaviour
         if (marker != null && marker.Stage != shownStage)
         {
             shownStage = marker.Stage;
+            if (localVRRig != null)
+                localVRRig.GetComponent<LiveStock.VR.SheepArmSwingLocomotion>()?.ClearDestination();
             foreach (var root in menuWorldRoots) if (root != null) root.SetActive(false);
             if (menuCanvas != null) menuCanvas.gameObject.SetActive(false);
             if (sessionCanvas != null) sessionCanvas.gameObject.SetActive(true);

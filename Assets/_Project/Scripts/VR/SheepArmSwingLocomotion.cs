@@ -50,6 +50,7 @@ namespace LiveStock.VR
         private float swing;
         private float swingHoldRemaining;
         private float speed;
+        private Oculus.Interaction.Locomotion.CharacterController characterController;
 
         /// <summary>Provides the confirmed ground point for the destination marker.</summary>
         public bool TryGetDestination(out Vector3 point)
@@ -58,19 +59,44 @@ namespace LiveStock.VR
             return hasDestination;
         }
 
+        /// <summary>Clears the previous scene's destination and momentum when the player changes stages.</summary>
+        public void ClearDestination()
+        {
+            hasDestination = false;
+            hasHandSample = false;
+            swing = swingHoldRemaining = speed = 0f;
+        }
+
+        private void Awake()
+        {
+            characterController = locomotor.GetComponent<Oculus.Interaction.Locomotion.CharacterController>();
+        }
+
         private void OnEnable()
         {
             foreach (TeleportInteractor interactor in destinationInteractors)
+            {
+                interactor.AcceptDestination += IsWalkableSurface;
                 interactor.WhenLocomotionPerformed += SelectDestination;
+            }
         }
 
         private void OnDisable()
         {
             foreach (TeleportInteractor interactor in destinationInteractors)
+            {
+                interactor.AcceptDestination -= IsWalkableSurface;
                 interactor.WhenLocomotionPerformed -= SelectDestination;
+            }
 
             hasHandSample = false;
             swing = swingHoldRemaining = speed = 0f;
+        }
+
+        /// <summary>Uses the locomotor's slope limit so cliffs cannot become walking destinations.</summary>
+        private bool IsWalkableSurface(TeleportInteractable surface, Pose target)
+        {
+            return Vector3.Angle(Vector3.up, target.up) <= characterController.MaxSlopeAngle;
         }
 
         /// <summary>Uses Meta's confirmed ground hit as a destination for walking.</summary>
