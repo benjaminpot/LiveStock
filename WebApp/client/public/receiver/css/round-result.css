@@ -1,0 +1,23 @@
+.round-result:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, .82);
+}
+
+.round-result-card {
+  width: min(100%, 540px);
+  padding: 48px 32px;
+  border: 1px solid #a64646;
+  border-radius: 16px;
+  background: #17191e;
+  color: #fff;
+  text-align: center;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .5);
+}
+
+.round-result-card h2 { margin: 0 0 32px; color: #ef6464; font-size: clamp(32px, 5vw, 52px); }
+.round-result-card button { padding: 12px 28px; border: 0; border-radius: 8px; cursor: pointer; font: inherit; }

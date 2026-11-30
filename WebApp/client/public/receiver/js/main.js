@@ -24,6 +24,9 @@ const roomFields = roomForm.querySelector('fieldset');
 const roomName = roomForm.elements.displayName;
 const roomStatus = document.querySelector('[data-room-status]');
 const leaveRoom = document.querySelector('[data-room-leave]');
+const roundResult = document.querySelector('[data-round-result]');
+const roundResultTitle = roundResult.querySelector('[data-round-result-title]');
+roundResult.querySelector('[data-round-result-leave]').addEventListener('click', () => closeRoom('已離開房間。'));
 const fullDialog = document.querySelector('[data-room-full]');
 const liveControls = document.querySelectorAll('[data-room-live]');
 const playerControls = document.querySelectorAll('[data-player-only]');
@@ -104,6 +107,13 @@ cctvPanel.onShopState = state => {
 };
 cctvPanel.onShopResult = result => shopPanel.showResult(result);
 cctvPanel.onChat = message => chatPanel.receive(message);
+cctvPanel.onMissionStatus = state => {
+  if (!state.winner) return;
+  cctvAim.stopFiring();
+  roundResultTitle.textContent = roomRole === 'spectator'
+    ? '本局結束：獵殺方獲勝' : '獵殺方獲勝';
+  roundResult.hidden = false;
+};
 cctvPanel.onRoomState = ({ status, displayName }) => {
   if (roomRole || !renderstreaming) return;
   if (status !== 'player' && status !== 'spectator') {
@@ -238,6 +248,7 @@ async function closeRoom(status) {
   if (!connection) return;
   renderstreaming = null;
   roomRole = null;
+  roundResult.hidden = true;
   roomStatus.textContent = status;
   leaveRoom.hidden = true;
   for (const control of liveControls) control.hidden = true;

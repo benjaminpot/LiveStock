@@ -14,10 +14,17 @@ public sealed class VRNetworkAvatar : NetworkBehaviour
     {
         RootPosition = transform.position, RootRotation = transform.rotation,
         Head = targets.State.Head, LeftHand = targets.State.Left, RightHand = targets.State.Right,
+        ViewHead = targets.State.ViewHead, ViewHeadRotation = targets.State.ViewHeadRotation,
         HeadRotation = targets.State.HeadRotation, LeftRotation = targets.State.LeftRotation,
         RightRotation = targets.State.RightRotation
     };
     public RemoteVRPoseTargets VisualTargets => visualTargets;
+    public bool TryGetViewHeadPose(out Vector3 position, out Quaternion rotation)
+    {
+        position = default;
+        rotation = Quaternion.identity;
+        return targets != null && targets.TryGetViewHeadPose(out position, out rotation);
+    }
 
     public void SetTrackingValid(bool valid)
     {

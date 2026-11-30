@@ -25,6 +25,8 @@ public sealed class PlayerGameplay : MonoBehaviour
     private bool eliminated;
     private Canvas vrGameplayCanvas;
     private bool vrGameplayCanvasWasEnabled;
+    private bool roundResultHidden;
+    private bool roundResultCanvasWasEnabled;
     public bool IsEliminated => eliminated;
     public string Feedback => stateText != null ? stateText.text : feedback;
     public bool CanInteract => owner != null && owner.IsConnected && !owner.IsBusy
@@ -99,6 +101,21 @@ public sealed class PlayerGameplay : MonoBehaviour
         if (wasEliminated && vrGameplayCanvas != null) vrGameplayCanvas.enabled = vrGameplayCanvasWasEnabled;
     }
 
+    public void HideForRoundResult()
+    {
+        if (roundResultHidden || vrGameplayCanvas == null) return;
+        roundResultHidden = true;
+        roundResultCanvasWasEnabled = vrGameplayCanvas.enabled;
+        vrGameplayCanvas.enabled = false;
+    }
+
+    public void RestoreRoundResult()
+    {
+        if (!roundResultHidden) return;
+        roundResultHidden = false;
+        if (vrGameplayCanvas != null) vrGameplayCanvas.enabled = roundResultCanvasWasEnabled;
+    }
+
     void Update()
     {
         if (!owner.IsDesktop || !owner.ViewSelected || !CanInteract) return;
@@ -143,7 +160,7 @@ public sealed class PlayerGameplay : MonoBehaviour
                 : $"瞄準蘋果　{count}/{required}";
         if (!eliminated && owner != null && !owner.IsDesktop && world != null
             && owner.State != null && owner.State.Phase == LobbySessionState.SessionPhase.Running)
-            message += $"　·　存活 {world.AliveVRPlayerCount} 人";
+            message += $"　·　存活 {world.AliveVRPlayerCount} 人　·　{owner.State.ClockText}";
         if (stateText != null) stateText.text = message;
         owner.SetGameplayFeedback(message);
     }

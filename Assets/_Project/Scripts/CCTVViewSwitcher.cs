@@ -99,12 +99,16 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public int missionCollected = -1;
         public int missionAlivePlayers = -1;
         public bool missionRunning;
+        public int missionRemainingSeconds = -1;
+        public string missionWinner;
         public int chatPlayerNumber;
         public double nextChatSendTime;
         public WebRoom room;
         public string displayName;
         public int spectatedHunterId;
     }
+
+    private bool roundEndedApplied;
 
     private sealed class ViewOutput
     {
@@ -195,6 +199,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public int collected, required;
         public int alivePlayers;
         public bool completed, running;
+        public int remainingSeconds;
+        public string winner;
     }
 
     [Serializable]
@@ -408,6 +414,13 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     private void Update()
     {
         if (state == null) return;
+        var runner = Fusion.NetworkRunner.GetRunnerForGameObject(gameObject);
+        var round = runner != null && runner.IsRunning && runner.IsServer ? LobbySessionState.For(runner) : null;
+        if (round != null && round.Phase == LobbySessionState.SessionPhase.Ended && !roundEndedApplied)
+        {
+            roundEndedApplied = true;
+            EndRound();
+        }
         state.Tick(Time.unscaledDeltaTime, ConnectedViewers());
         foreach (var session in sessions.Values) ApplySessionViews(session);
         ApplyPreview();
@@ -767,6 +780,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         var session = sessions[connectionId];
         if (session.channel == null || session.channel.ReadyState != RTCDataChannelState.Open) return;
         var result = new FireResult { slot = command.slot, index = command.index, status = "unavailable" };
+        if (!RoundRunning()) { session.channel.Send(JsonUtility.ToJson(result)); return; }
         // An assigned item manager opts the scene in, including when its setup is invalid.
         // Never restore free test ammunition as a fallback for a broken item configuration.
         if (itemUseManager != null)
@@ -866,7 +880,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     {
         var channel = session.channel;
         var status = LiveStock.Economy.ItemUseState.UseStatus.Unavailable;
-        if (itemUseManager != null && shopManager != null &&
+        if (RoundRunning() && itemUseManager != null && shopManager != null &&
             shopManager.IsConfiguredFor(moneyManager) && itemUseManager.IsConfiguredFor(shopManager))
         {
             Ray ray = default;
@@ -1000,16 +1014,32 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         var runner = Fusion.NetworkRunner.GetRunnerForGameObject(gameObject);
         var world = runner != null && runner.IsRunning && runner.IsServer ? NetworkWorld.For(runner) : null;
         if (world == null || world.Object == null || !world.Object.IsValid) return;
-        bool running = LobbySessionState.For(runner).Phase == LobbySessionState.SessionPhase.Running;
+        var round = LobbySessionState.For(runner);
+        bool running = round.Phase == LobbySessionState.SessionPhase.Running;
+        int remainingSeconds = round.RemainingSeconds;
+        string winner = round.Winner == LobbySessionState.RoundWinner.Hunters ? "hunters" : "";
         if (session.missionCollected == world.CollectedFruitCount && session.missionAlivePlayers == world.AliveVRPlayerCount
-            && session.missionRunning == running) return;
+            && session.missionRunning == running && session.missionRemainingSeconds == remainingSeconds
+            && session.missionWinner == winner) return;
         session.missionCollected = world.CollectedFruitCount;
         session.missionAlivePlayers = world.AliveVRPlayerCount;
         session.missionRunning = running;
+        session.missionRemainingSeconds = remainingSeconds;
+        session.missionWinner = winner;
         session.channel.Send(JsonUtility.ToJson(new MissionStatusMessage {
             collected = world.CollectedFruitCount, required = world.RequiredFruitCount,
-            alivePlayers = world.AliveVRPlayerCount, completed = world.MissionComplete, running = running
+            alivePlayers = world.AliveVRPlayerCount, completed = world.MissionComplete, running = running,
+            remainingSeconds = remainingSeconds, winner = winner
         }));
+    }
+
+    private bool RoundRunning()
+    {
+        var runner = Fusion.NetworkRunner.GetRunnerForGameObject(gameObject);
+        if (runner == null) return true; // Preserve standalone CCTV test scenes without a Fusion round.
+        if (!runner.IsRunning || !runner.IsServer) return false;
+        var round = LobbySessionState.For(runner);
+        return round == null || round.Phase == LobbySessionState.SessionPhase.Running;
     }
 
     public void OnDisconnect(SignalingEventData data) => RemoveSession(data.connectionId);

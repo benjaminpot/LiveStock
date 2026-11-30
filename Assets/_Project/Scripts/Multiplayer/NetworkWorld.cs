@@ -53,6 +53,8 @@ public sealed class NetworkWorld : NetworkBehaviour
 
     public int RegisteredPlayerCount => players.Count;
     public int AvatarCount => players.Values.Count(p => p.Avatar != null && p.Avatar.IsValid);
+    public bool HasActiveVRPlayers => players.Any(p => p.Value.IsVR && p.Value.Stage == 2
+        && !p.Value.Eliminated && Runner.ActivePlayers.Contains(p.Key));
 
     /// <summary>Finds the world through that Runner's replicated room object.</summary>
     public static NetworkWorld For(NetworkRunner runner) => LobbySessionState.For(runner)?.World;
@@ -111,6 +113,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         if (!Object.HasStateAuthority || !players.Remove(player, out var entry)) return;
         if (entry.Avatar != null && entry.Avatar.IsValid) Runner.Despawn(entry.Avatar);
         RefreshAliveVRPlayerCount();
+        if (state.Phase == LobbySessionState.SessionPhase.Running && !HasActiveVRPlayers) state.EndHuntersWin();
     }
 
     public override void FixedUpdateNetwork()
@@ -174,6 +177,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         if (input.IsVR != entry.IsVR || entry.Eliminated || entry.Stage == 0
             || input.Stage != entry.Stage || Runner.IsSceneManagerBusy || entry.Avatar == null
             || state.Phase == LobbySessionState.SessionPhase.LoadingMainGame
+            || state.Phase == LobbySessionState.SessionPhase.Ended
             || !input.HasPose || !input.Pose.IsFinite)
         {
             InvalidateInput(entry);
@@ -214,7 +218,9 @@ public sealed class NetworkWorld : NetworkBehaviour
         entry.Body = default;
         entry.InputExpiry = default;
         entry.Avatar = null;
-        RPC_PlayerEliminated(player);
+        bool lastPlayer = !HasActiveVRPlayers;
+        if (lastPlayer) state.EndHuntersWin();
+        RPC_PlayerEliminated(player, lastPlayer);
         Runner.Despawn(avatar.Object);
         RefreshAliveVRPlayerCount();
         return true;
@@ -227,12 +233,14 @@ public sealed class NetworkWorld : NetworkBehaviour
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    void RPC_PlayerEliminated(PlayerRef player)
+    void RPC_PlayerEliminated(PlayerRef player, bool roundEnded)
     {
         if (Runner.LocalPlayer != player) return;
         var owner = ConnectionManager.For(Runner);
         owner?.GetComponent<PlayerGameplay>()?.MarkEliminated();
-        owner?.GetComponent<VRSpectatorController>()?.ShowDeathScreen();
+        var spectator = owner?.GetComponent<VRSpectatorController>();
+        if (roundEnded) spectator?.ShowRoundResult();
+        else spectator?.ShowDeathScreen();
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]

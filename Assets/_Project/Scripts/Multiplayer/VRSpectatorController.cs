@@ -13,7 +13,7 @@ using UnityEngine.UI;
 [RequireComponent(typeof(ConnectionManager))]
 public sealed class VRSpectatorController : MonoBehaviour
 {
-    private enum SpectatorState { Playing, DeathPrompt, Spectating }
+    private enum SpectatorState { Playing, DeathPrompt, Spectating, Result }
 
     private ConnectionManager owner;
     private VRClientPoseSource poseSource;
@@ -32,6 +32,8 @@ public sealed class VRSpectatorController : MonoBehaviour
     private GameObject deathPanel;
     private GameObject spectatorPanel;
     private TMP_Text spectatorStatus;
+    private TMP_Text deathClock;
+    private GameObject resultPanel;
 
     public string TargetLabel => IsValid(target) ? $"玩家 {target.Player}" : "等待存活玩家";
 
@@ -60,16 +62,45 @@ public sealed class VRSpectatorController : MonoBehaviour
         waitForARelease = false;
         RestoreTargetVisuals();
         RestoreLocalInteraction();
+        GetComponent<PlayerGameplay>()?.RestoreRoundResult();
         if (overlay != null) overlay.gameObject.SetActive(false);
     }
 
     private void OnEnable() => Application.onBeforeRender += FollowTargetHead;
     private void OnDisable() => Application.onBeforeRender -= FollowTargetHead;
-    private void OnDestroy() => RestoreTargetVisuals();
+    private void OnDestroy()
+    {
+        RestoreTargetVisuals();
+        RestoreLocalInteraction();
+    }
+
+    public void ShowRoundResult()
+    {
+        if (owner == null || owner.IsDesktop || state == SpectatorState.Result) return;
+        if (state == SpectatorState.Playing) BlockLocalInteraction();
+        state = SpectatorState.Result;
+        waitForARelease = true;
+        SelectTarget(null);
+        GetComponent<PlayerGameplay>()?.HideForRoundResult();
+        EnsureOverlay();
+        if (deathPanel != null) deathPanel.SetActive(false);
+        if (spectatorPanel != null) spectatorPanel.SetActive(false);
+        if (resultPanel != null) resultPanel.SetActive(true);
+    }
 
     private void Update()
     {
-        if (state == SpectatorState.Playing || owner == null || !owner.IsConnected) return;
+        if (owner == null || !owner.IsConnected) return;
+        var round = LobbySessionState.For(owner.Runner);
+        if (round != null && round.Phase == LobbySessionState.SessionPhase.Ended) ShowRoundResult();
+        if (state == SpectatorState.Playing) return;
+        if (state == SpectatorState.Result)
+        {
+            if (waitForARelease && !HeldA()) waitForARelease = false;
+            if (!waitForARelease && PressedA()) owner.ReturnToMenu();
+            return;
+        }
+        if (deathClock != null) deathClock.text = round != null ? $"剩餘時間 {round.ClockText}" : "";
         if (state == SpectatorState.DeathPrompt)
         {
             if (PressedA()) EnterSpectating();
@@ -116,12 +147,11 @@ public sealed class VRSpectatorController : MonoBehaviour
     private void FollowTargetHead()
     {
         if (state != SpectatorState.Spectating || !IsValid(target) || !target.HasPose || poseSource == null) return;
-        var head = target.GetComponent<NetworkTargetPose>()?.HeadTarget;
-        if (head == null) return;
+        if (!target.TryGetViewHeadPose(out Vector3 headPosition, out Quaternion headRotation)) return;
         if (owner.IsVRPreview)
         {
             var preview = owner.PreviewCamera;
-            if (preview != null) preview.transform.SetPositionAndRotation(head.position, head.rotation);
+            if (preview != null) preview.transform.SetPositionAndRotation(headPosition, headRotation);
             return;
         }
 
@@ -131,8 +161,8 @@ public sealed class VRSpectatorController : MonoBehaviour
         // Solve the root transform so the tracked center eye lands on the replicated head pose.
         Vector3 eyeLocalPosition = root.InverseTransformPoint(eye.position);
         Quaternion eyeLocalRotation = Quaternion.Inverse(root.rotation) * eye.rotation;
-        Quaternion rootRotation = head.rotation * Quaternion.Inverse(eyeLocalRotation);
-        root.SetPositionAndRotation(head.position - rootRotation * eyeLocalPosition, rootRotation);
+        Quaternion rootRotation = headRotation * Quaternion.Inverse(eyeLocalRotation);
+        root.SetPositionAndRotation(headPosition - rootRotation * eyeLocalPosition, rootRotation);
     }
 
     private void Cycle(int direction)
@@ -206,7 +236,7 @@ public sealed class VRSpectatorController : MonoBehaviour
         blockedInputs.Clear();
         inputDefaults.Clear();
         for (int i = 0; i < localVisuals.Count; i++)
-            if (localVisuals[i] != null) localVisuals[i].forceRenderingOff = localVisualDefaults[i] || !owner.ViewSelected;
+            if (localVisuals[i] != null) localVisuals[i].forceRenderingOff = localVisualDefaults[i] || owner == null || !owner.ViewSelected;
         localVisuals.Clear();
         localVisualDefaults.Clear();
     }
@@ -215,7 +245,8 @@ public sealed class VRSpectatorController : MonoBehaviour
     {
         if (spectatorStatus == null) return;
         var world = NetworkWorld.For(owner.Runner);
-        spectatorStatus.text = $"觀戰 {TargetLabel}　·　存活 {(world != null ? world.AliveVRPlayerCount : 0)} 人\n左手 X 上一位　／　右手 A 下一位";
+        var round = LobbySessionState.For(owner.Runner);
+        spectatorStatus.text = $"觀戰 {TargetLabel}　·　存活 {(world != null ? world.AliveVRPlayerCount : 0)} 人　·　{(round != null ? round.ClockText : "3:00")}\n左手 X 上一位　／　右手 A 下一位";
     }
 
     private void EnsureOverlay()
@@ -246,6 +277,8 @@ public sealed class VRSpectatorController : MonoBehaviour
             new Color(.12f, .12f, .12f, .9f));
         CreateText(deathPanel.transform, "Spectate Button Label", "A  進入觀戰模式", 68, Color.white,
             new Vector2(900, 150), new Vector2(0, -120));
+        deathClock = CreateText(deathPanel.transform, "Remaining Time", "", 52, Color.white,
+            new Vector2(900, 100), new Vector2(0, -350));
 
         spectatorPanel = CreatePanel(root.transform, "Spectator Panel");
         CreateImage(spectatorPanel.transform, "Status Backing", new Vector2(1800, 260), new Vector2(0, -650),
@@ -253,6 +286,17 @@ public sealed class VRSpectatorController : MonoBehaviour
         spectatorStatus = CreateText(spectatorPanel.transform, "Spectator Status", "", 50, Color.white,
             new Vector2(1740, 230), new Vector2(0, -650));
         spectatorPanel.SetActive(false);
+
+        resultPanel = CreatePanel(root.transform, "Round Result Panel");
+        CreateImage(resultPanel.transform, "Result Veil", new Vector2(3000, 3000), Vector2.zero,
+            new Color(0f, 0f, 0f, .85f));
+        CreateText(resultPanel.transform, "Result Title", "YOU LOSE", 140, new Color(.64f, .015f, .025f),
+            new Vector2(1200, 220), new Vector2(0, 170));
+        CreateText(resultPanel.transform, "Result Action", "A  返回選單", 68, Color.white,
+            new Vector2(1000, 160), new Vector2(0, -150));
+        CreateText(resultPanel.transform, "Result Caption", "本局結束", 52, Color.white,
+            new Vector2(900, 100), new Vector2(0, -340));
+        resultPanel.SetActive(false);
     }
 
     private static GameObject CreatePanel(Transform parent, string name)

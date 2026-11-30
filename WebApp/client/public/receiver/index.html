@@ -7,10 +7,17 @@
   <link rel="icon" href="../images/favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="../css/main.css" />
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/round-result.css" />
   <title>LiveStock 監視器</title>
 </head>
 
 <body>
+  <section class="round-result" data-round-result hidden role="dialog" aria-modal="true" aria-labelledby="round-result-title">
+    <div class="round-result-card">
+      <h2 id="round-result-title" data-round-result-title>獵殺方獲勝</h2>
+      <button type="button" data-round-result-leave>返回選單</button>
+    </div>
+  </section>
 
   <div id="container">
     <h1>LiveStock 監視器</h1>

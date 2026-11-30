@@ -280,6 +280,8 @@ public class ConnectionManager : MonoBehaviour
         if (IsBusy || returning) return;
         returning = true;
         await DisconnectAsync();
+        GetComponent<VRSpectatorController>()?.EndSpectating();
+        GetComponent<PlayerGameplay>()?.ResetEliminated();
         if (NetworkProjectConfig.Global.PeerMode == NetworkProjectConfig.PeerModes.Multiple)
         {
             shownStage = 0;

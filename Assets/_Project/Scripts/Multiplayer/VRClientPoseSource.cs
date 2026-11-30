@@ -5,12 +5,13 @@ using UnityEngine;
 [System.Serializable]
 public struct VRTrackedPose : INetworkStruct
 {
-    public Vector3 RootPosition, Head, LeftHand, RightHand;
-    public Quaternion RootRotation, HeadRotation, LeftRotation, RightRotation;
-    public bool IsFinite => Finite(RootPosition) && Finite(Head) && Finite(LeftHand) && Finite(RightHand)
+    public Vector3 RootPosition, Head, LeftHand, RightHand, ViewHead;
+    public Quaternion RootRotation, HeadRotation, LeftRotation, RightRotation, ViewHeadRotation;
+    public bool IsFinite => Finite(RootPosition) && Finite(Head) && Finite(LeftHand) && Finite(RightHand) && Finite(ViewHead)
         && Finite(RootRotation) && Finite(HeadRotation) && Finite(LeftRotation) && Finite(RightRotation)
+        && Finite(ViewHeadRotation)
         && RootPosition.sqrMagnitude < 100000000f && Head.sqrMagnitude < 100f
-        && LeftHand.sqrMagnitude < 100f && RightHand.sqrMagnitude < 100f;
+        && LeftHand.sqrMagnitude < 100f && RightHand.sqrMagnitude < 100f && ViewHead.sqrMagnitude < 100f;
     static bool Finite(Vector3 value) => float.IsFinite(value.x + value.y + value.z);
     static bool Finite(Quaternion value) => float.IsFinite(value.x + value.y + value.z + value.w)
         && value.x * value.x + value.y * value.y + value.z * value.z + value.w * value.w > .000001f;
@@ -61,9 +62,11 @@ public sealed class VRClientPoseSource : MonoBehaviour
     {
         RootPosition = rigRoot.position, RootRotation = rigRoot.rotation,
         Head = rigRoot.InverseTransformPoint(headTarget.position),
+        ViewHead = rigRoot.InverseTransformPoint(headAnchor.position),
         LeftHand = rigRoot.InverseTransformPoint(leftHandTarget.position),
         RightHand = rigRoot.InverseTransformPoint(rightHandTarget.position),
         HeadRotation = Quaternion.Inverse(rigRoot.rotation) * headTarget.rotation,
+        ViewHeadRotation = Quaternion.Inverse(rigRoot.rotation) * headAnchor.rotation,
         LeftRotation = Quaternion.Inverse(rigRoot.rotation) * leftHandTarget.rotation,
         RightRotation = Quaternion.Inverse(rigRoot.rotation) * rightHandTarget.rotation
     };
