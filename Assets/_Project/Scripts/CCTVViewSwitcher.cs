@@ -37,6 +37,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     [SerializeField, Min(0)] private float coolingRate = 10;
     [SerializeField, Min(0.1f)] private float recoveryDuration = 10;
     [SerializeField, Min(0)] private float switchCooldown = 3;
+    [SerializeField, Min(0)] private float switchWarmup = 2;
 
     [Header("Test projectile")]
     [SerializeField] private CCTVTestProjectile projectilePrefab;
@@ -103,6 +104,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public WebRoom room;
         public string displayName;
         public int spectatedHunterId;
+        public double warmupEndsAt;
     }
 
     private sealed class ViewOutput
@@ -128,6 +130,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public string[] videoMids;
         public float cooldownRemaining;
         public float cooldownDuration;
+        public float warmupRemaining;
+        public float warmupDuration;
         public float heatLimit;
         public MonitorMessage[] monitors;
         public int spectatedHunterId;
@@ -442,6 +446,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     {
         if (!isActiveAndEnabled || !sessions.TryGetValue(connectionId, out var session) ||
             !IsConnected(connectionId) || !state.TrySwitch(connectionId, index, slot)) return;
+        session.warmupEndsAt = Time.unscaledTimeAsDouble + Mathf.Max(0, switchWarmup);
         state.Tick(0, ConnectedViewers());
         ApplySessionViews(session);
         previewIndex = index;
@@ -773,7 +778,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             session.channel.Send(JsonUtility.ToJson(result));
             return;
         }
-        if (projectilePrefab != null && command.slot >= 0 && command.slot < session.views.Length &&
+        if (Time.unscaledTimeAsDouble >= session.warmupEndsAt &&
+            projectilePrefab != null && command.slot >= 0 && command.slot < session.views.Length &&
             command.x >= 0 && command.x <= 1 && command.y >= 0 && command.y <= 1 &&
             state.Viewers[connectionId].IndexAt(command.slot) == command.index &&
             command.index >= 0 && !state.Monitors[command.index].Overheated)
@@ -868,7 +874,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             shopManager.IsConfiguredFor(moneyManager) && itemUseManager.IsConfiguredFor(shopManager))
         {
             Ray ray = default;
-            bool allowed = command.slot >= 0 && command.slot < session.views.Length &&
+            bool allowed = Time.unscaledTimeAsDouble >= session.warmupEndsAt &&
+                command.slot >= 0 && command.slot < session.views.Length &&
                 command.index >= 0 && command.index < views.Length &&
                 command.x >= 0 && command.x <= 1 && command.y >= 0 && command.y <= 1 &&
                 state.Viewers.TryGetValue(connectionId, out var viewer) &&
@@ -960,7 +967,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     {
         if (state == null) return;
         var message = new StatusMessage {
-            heatLimit = state.HeatLimit, cooldownDuration = switchCooldown,
+            heatLimit = state.HeatLimit, cooldownDuration = switchCooldown, warmupDuration = switchWarmup,
             monitors = new MonitorMessage[views.Length]
         };
         for (int i = 0; i < views.Length; i++)
@@ -987,6 +994,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
                 if (entry.Value.views[slot].sender.Transceivers.TryGetValue(entry.Key, out var transceiver))
                     message.videoMids[slot] = transceiver.Mid;
             message.cooldownRemaining = spectator ? 0 : session.viewer.CooldownRemaining;
+            message.warmupRemaining = spectator ? 0 :
+                (float)Math.Max(0, session.warmupEndsAt - Time.unscaledTimeAsDouble);
             entry.Value.channel.Send(JsonUtility.ToJson(message));
             if (entry.Value.room != WebRoom.None) SendMissionStatus(entry.Value);
         }
@@ -1032,6 +1041,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         entry.chatPlayerNumber = 0;
         entry.nextChatSendTime = 0;
         entry.spectatedHunterId = 0;
+        entry.warmupEndsAt = 0;
     }
 
     private void RemoveSession(string connectionId, bool removeSender = true)

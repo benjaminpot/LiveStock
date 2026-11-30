@@ -38,6 +38,7 @@ export class CCTVAim {
     this.screens = screens;
     this.result = result;
     this.send = send;
+    this.warmupNotice = screens[0]?.querySelector('[data-cctv-warmup]');
     this.listeners = [];
     const listen = (target, type, handler) => {
       target.addEventListener(type, handler);
@@ -93,7 +94,7 @@ export class CCTVAim {
     const index = this.state?.selectedIndices?.[slot] ??
       (slot === 0 ? this.state?.selectedIndex : -1);
     const monitor = this.state?.monitors?.[index];
-    if (!(index >= 0) || !monitor || monitor.status === 'overheated') return null;
+    if (this.state?.warmupRemaining > 0 || !(index >= 0) || !monitor || monitor.status === 'overheated') return null;
     const point = videoPoint(video, clientX, clientY);
     return point ? { slot, index, ...point } : null;
   }
@@ -157,7 +158,7 @@ export class CCTVAim {
       this.stopFiring();
     }
     if (this.aim && (indices[this.aim.slot] !== this.aim.index ||
-        state.monitors[this.aim.index]?.status === 'overheated')) {
+        state.warmupRemaining > 0 || state.monitors[this.aim.index]?.status === 'overheated')) {
       this.aim = null;
       this.result.textContent = '畫面已切換或過熱，請重新瞄準';
     }
@@ -196,6 +197,16 @@ export class CCTVAim {
   }
 
   render() {
+    if (this.warmupNotice) {
+      const remaining = this.state?.warmupRemaining ?? 0;
+      const duration = this.state?.warmupDuration ?? 0;
+      this.warmupNotice.hidden = remaining <= 0;
+      const screen = this.screens[0];
+      if (remaining > 0 && duration > 0)
+        screen.style.setProperty('--cctv-blur', `${8 * Math.min(1, remaining / duration)}px`);
+      else
+        screen.style.removeProperty('--cctv-blur');
+    }
     this.screens.forEach((screen, slot) => {
       screen.classList.toggle('is-crazy', this.mode === 'crazy');
       const marker = screen.querySelector('[data-crosshair]');

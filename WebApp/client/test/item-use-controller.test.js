@@ -296,6 +296,29 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     expect(document.querySelector('[data-crosshair]').hidden).toBe(false);
     expect(sound).toHaveBeenCalledWith('shoot');
   });
+  test.each(['normal', 'crazy'])('switch warmup blocks %s shots until the host clears it', mode => {
+    const shoot = mode === 'crazy' ? () => pointer('pointerdown') : click;
+    if (mode === 'crazy') crazy();
+    else ready();
+    shoot();
+    channel.receive(result(shots()[0], 'launched'));
+    const switched = { ...cameraState, selectedIndex: 1, selectedIndices: [1, -1],
+      monitors: [...cameraState.monitors, { ...cameraState.monitors[0], name: 'Barn' }],
+      cooldownRemaining: 3, warmupDuration: 2, warmupRemaining: 2 };
+    channel.receive(switched);
+    expect(document.querySelector('[data-cctv-warmup]').hidden).toBe(false);
+    expect(document.querySelector('[data-crosshair]').hidden).toBe(true);
+    advance(300);
+    shoot();
+    expect(shots()).toHaveLength(1);
+    advance(2200);
+    expect(shots()).toHaveLength(1);
+    channel.receive({ ...switched, warmupRemaining: 0 });
+    expect(document.querySelector('[data-cctv-warmup]').hidden).toBe(true);
+    shoot();
+    expect(shots()[1]).toMatchObject({ index: 1 });
+  });
+
   test('crazy equips the paid gun, preserves stock and blocks ordinary purchases and selection', () => {
     crazy();
     expect(inventory.selectedItemId).toBe('crazy-gun');
