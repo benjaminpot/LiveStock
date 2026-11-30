@@ -2,7 +2,7 @@
 
 這份給同一個 Unity 專案的隊友用。先拿到程式、Prefab 和網頁修改，再照下面操作；不是只傳三個 Prefab 就能放進別的專案。
 
-**正式 `MainGame` 和 `Haohao_MainGame` 都已接好金錢、商店、道具和 CCTV。** 正常測試直接用正式 `MainGame`；要看圍欄和四座逃生門時才切到 Haohao 測試場景。
+**正式 `MainGame` 和 `Haohao_MainGame` 都已接好金錢、商店、道具、CCTV 和圍欄。** 正常測試直接用正式 `MainGame`，不用切換場景設定。
 
 ## 1. 要拖哪三個物件
 

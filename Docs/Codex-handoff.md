@@ -98,9 +98,9 @@
 
 ### 在 Unity 看圍欄與四座逃生門
 
-開 `Assets/_Project/Scenes/Haohao_test_scene/Haohao_MainGame.unity`，在 Hierarchy 搜尋 `Map_Perimeter_Fence`，展開底下的 `EscapeGates`。`EXIT 01／02` 在森林兩側，`EXIT 03` 在草地側，`EXIT 04` 在農場側。全高鐵網約 10 個 Unity 單位，沿乾地外緣走；河口不跨水接欄。
+打開 `Assets/_Project/Scenes/_flow test/MainGame.unity`，在 Hierarchy 搜尋 `Map_Perimeter_Fence`，展開 `EscapeGates`。`EXIT 01／02` 在森林兩側，`EXIT 03` 在草地側，`EXIT 04` 在農場雞飼料旁的步道。木橋保持暢通；鐵網沿乾地外緣，不跨水接欄。
 
-選一座門，開 **Window → Animation → Animation**，選 `EscapeGate_Opening` 預覽 2 秒開門。門已放好，還沒接瘋狂模式或逃生判定。正式 `MainGame.unity` 未掛這套 Prefab。
+選一座門，開 **Window → Animation → Animation**，選 `EscapeGate_Opening` 預覽 2 秒開門。門已放好，還沒接瘋狂模式或逃生判定。要比對整合前的場景，開同一資料夾裡的 `1130_MainGame.unity`；這份備份不在 Build Profiles 的場景清單。
 
 ## 企畫與流程圖在哪裡
 
