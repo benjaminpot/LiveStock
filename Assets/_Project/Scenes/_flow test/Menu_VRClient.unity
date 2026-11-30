@@ -3862,8 +3862,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9e5680c841fa4171a466a22977de12bb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VRSpectatorController
-  followDistance: 2.5
-  followHeight: 1.6
 --- !u!1 &1077651261
 GameObject:
   m_ObjectHideFlags: 0
@@ -5676,6 +5674,22 @@ PrefabInstance:
     - target: {fileID: 537731042400697187, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1572847278534365214, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 5316417188364921228, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 5826753021789811722, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 6228983324045318071, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_Layer
+      value: 8
       objectReference: {fileID: 0}
     - target: {fileID: 8309403115944875732, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
       propertyPath: m_Name
