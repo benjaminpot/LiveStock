@@ -46,7 +46,8 @@ namespace LiveStock.VR
             for (int i = 0; i < interactors.Length; i++)
             {
                 TeleportInteractor aim = interactors[i];
-                bool aiming = aim.isActiveAndEnabled && aim.State != InteractorState.Disabled;
+                bool aiming = locomotion.DestinationSteeringEnabled && aim.isActiveAndEnabled
+                    && aim.State != InteractorState.Disabled;
                 arcs[i].enabled = aiming;
                 bool valid = aiming && aim.HasValidDestination();
                 previews[i].enabled = valid;

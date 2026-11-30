@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace LiveStock.VR
 {
-    /// <summary>Steers the sheep toward a controller-selected point and walks it with alternating arm swings.</summary>
+    /// <summary>Walks the sheep with alternating arm swings and optionally steers toward a selected point.</summary>
     [DefaultExecutionOrder(50)]
     [DisallowMultipleComponent]
     public sealed class SheepArmSwingLocomotion : MonoBehaviour
@@ -15,6 +15,10 @@ namespace LiveStock.VR
         [SerializeField] private FirstPersonLocomotor locomotor;
         [Tooltip("Meta controller interactors used to select ground points. Route their events away from teleport movement.")]
         [SerializeField] private TeleportInteractor[] destinationInteractors = System.Array.Empty<TeleportInteractor>();
+
+        [Header("Movement Mode")]
+        [Tooltip("Enable forward-stick targeting and automatic steering toward a selected point. Leave this off to walk freely with arm swings and thumbstick turning.")]
+        [SerializeField] private bool useDestinationSteering;
 
         [Header("Arm Swing")]
         [Tooltip("Minimum forward or backward speed in meters per second for each hand.")]
@@ -59,11 +63,14 @@ namespace LiveStock.VR
         private Vector3 groundVelocity;
         private float pendingJumpVelocity;
 
+        /// <summary>Whether forward-stick aiming and destination steering are enabled.</summary>
+        public bool DestinationSteeringEnabled => useDestinationSteering;
+
         /// <summary>Provides the confirmed ground point for the destination marker.</summary>
         public bool TryGetDestination(out Vector3 point)
         {
             point = destination;
-            return hasDestination;
+            return useDestinationSteering && hasDestination;
         }
 
         /// <summary>Clears the previous scene's destination and momentum when the player changes stages.</summary>
@@ -112,13 +119,13 @@ namespace LiveStock.VR
         /// <summary>Uses the locomotor's slope limit so cliffs cannot become walking destinations.</summary>
         private bool IsWalkableSurface(TeleportInteractable surface, Pose target)
         {
-            return Vector3.Angle(Vector3.up, target.up) <= characterController.MaxSlopeAngle;
+            return useDestinationSteering && Vector3.Angle(Vector3.up, target.up) <= characterController.MaxSlopeAngle;
         }
 
         /// <summary>Uses Meta's confirmed ground hit as a destination for walking.</summary>
         private void SelectDestination(LocomotionEvent selection)
         {
-            if (selection.Translation != LocomotionEvent.TranslationType.Absolute)
+            if (!useDestinationSteering || selection.Translation != LocomotionEvent.TranslationType.Absolute)
                 return;
 
             destination = selection.Pose.position;
@@ -127,10 +134,13 @@ namespace LiveStock.VR
 
         private void Update()
         {
+            if (!useDestinationSteering)
+                hasDestination = false;
+
             float manualTurn = 0f;
             foreach (ThumbstickAim aim in thumbstickAims)
             {
-                float turnInput = aim.Sample();
+                float turnInput = aim.Sample(useDestinationSteering);
                 if (Mathf.Abs(turnInput) > Mathf.Abs(manualTurn))
                     manualTurn = turnInput;
             }
@@ -145,9 +155,9 @@ namespace LiveStock.VR
 
             Vector3 forward = Vector3.ProjectOnPlane(cameraRig.transform.forward, Vector3.up).normalized;
             float turn = manualTurn * thumbstickTurnSpeed * deltaTime;
-            groundVelocity = Vector3.zero;
-            if (hasDestination)
-                AdvanceTowardsDestination(forward, deltaTime, manualTurn == 0f, ref turn);
+            float speedLimit = useDestinationSteering
+                ? GetDestinationSpeedLimit(forward, deltaTime, manualTurn == 0f, ref turn) : maxSpeed;
+            UpdateGroundVelocity(forward, speedLimit, deltaTime);
 
             // An ascending jump already owns the vertical motion. Relative translation would zero it.
             float step = locomotor.IsGrounded && locomotor.Velocity.y <= 0f
@@ -162,20 +172,17 @@ namespace LiveStock.VR
             }
         }
 
-        /// <summary>Calculates the current walking speed and lets thumbstick turning override automatic steering.</summary>
-        private void AdvanceTowardsDestination(Vector3 forward, float deltaTime, bool steerToDestination, ref float turn)
+        /// <summary>Slows the sheep near its destination and lets thumbstick turning override automatic steering.</summary>
+        private float GetDestinationSpeedLimit(Vector3 forward, float deltaTime, bool steerToDestination, ref float turn)
         {
+            if (!hasDestination)
+                return 0f;
+
             Vector3 toTarget = Vector3.ProjectOnPlane(destination - cameraRig.centerEyeAnchor.position, Vector3.up);
             float distance = toTarget.magnitude;
-            float effort = SampleSwing(deltaTime);
 
             if (distance <= arrivalRadius)
-            {
-                swing = swingHoldRemaining = speed = 0f;
-                return;
-            }
-
-            UpdateSwingEffort(effort, deltaTime);
+                return 0f;
 
             if (steerToDestination)
             {
@@ -186,7 +193,21 @@ namespace LiveStock.VR
             // Slow down near the point so the sheep can turn faster than the target bearing changes.
             float steeringSpeed = distance * turnSpeed * Mathf.Deg2Rad * 0.8f;
             float brakingSpeed = Mathf.Sqrt(2f * deceleration * (distance - arrivalRadius));
-            float speedLimit = Mathf.Min(steeringSpeed, brakingSpeed);
+            return Mathf.Min(steeringSpeed, brakingSpeed);
+        }
+
+        /// <summary>Applies the same arm-swing acceleration and coasting in either movement mode.</summary>
+        private void UpdateGroundVelocity(Vector3 forward, float speedLimit, float deltaTime)
+        {
+            if (speedLimit <= 0f)
+            {
+                hasHandSample = false;
+                swing = swingHoldRemaining = speed = 0f;
+                groundVelocity = Vector3.zero;
+                return;
+            }
+
+            UpdateSwingEffort(SampleSwing(deltaTime), deltaTime);
             float requestedSpeed = Mathf.Min(maxSpeed * swing, speedLimit);
             speed = Mathf.MoveTowards(speed, requestedSpeed,
                 (requestedSpeed > speed ? acceleration : deceleration) * deltaTime);
@@ -287,7 +308,7 @@ namespace LiveStock.VR
             public event Action WhenSelected;
             public event Action WhenUnselected;
 
-            public float Sample()
+            public float Sample(bool allowAim)
             {
                 if (!interactor.isActiveAndEnabled)
                 {
@@ -303,15 +324,15 @@ namespace LiveStock.VR
                     connected = true;
                 }
 
-                return UpdateInput(stick.Value());
+                return UpdateInput(stick.Value(), allowAim);
             }
 
-            private float UpdateInput(Vector2 input)
+            private float UpdateInput(Vector2 input, bool allowAim)
             {
-                if (confirming)
+                if (confirming || !allowAim)
                     Reset();
                 bool centered = Mathf.Max(Mathf.Abs(input.x), Mathf.Abs(input.y)) < CenterThreshold;
-                if (input.y <= -AimThreshold)
+                if (allowAim && input.y <= -AimThreshold)
                 {
                     Active = false;
                     waitForCenter = true;
@@ -341,7 +362,7 @@ namespace LiveStock.VR
                     return Mathf.Sign(input.x) * Mathf.InverseLerp(CenterThreshold, 1f, lateral);
                 }
 
-                Active |= input.y >= AimThreshold;
+                Active |= allowAim && input.y >= AimThreshold;
                 return 0f;
             }
 
