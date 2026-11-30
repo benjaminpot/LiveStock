@@ -2,7 +2,7 @@
 
 這份給同一個 Unity 專案的隊友用。先拿到程式、Prefab 和網頁修改，再照下面操作；不是只傳三個 Prefab 就能放進別的專案。
 
-**Haohao_MainGame 以正式 MainGame 為底，另外保留手機商店、道具、圍欄和四座出口。** 房間和地圖已設定好就直接照「怎麼測試」開一局，不用重新拖物件。
+**正式 `MainGame` 和 `Haohao_MainGame` 都已接好金錢、商店、道具和 CCTV。** 正常測試直接用正式 `MainGame`；要看圍欄和四座逃生門時才切到 Haohao 測試場景。
 
 ## 1. 要拖哪三個物件
 
@@ -45,17 +45,17 @@ npm start
 
 ### 每次開一局（ServerBootstrap）
 
-1. 在 Unity 選 **LiveStock → Connection Test → Start Server**。等 **LiveStock Server** 顯示房名 `Haohao_MainGame`、地區 `asia`。
-2. 選 **LiveStock → Connection Test → Open Desktop Client Menu** 新增一位桌面測試玩家。按 **F2** 切到玩家畫面，看到 **Join Fusion** 才填資料。
-3. 把 **Room name** 改成 `Haohao_MainGame`，**Region code** 用 `asia`，按 **CONNECT**。
+1. 在 Unity 選 **LiveStock → Connection Test → Start Server**。預設房名是 `LIVESTOCK-DEV`，地區是 `asia`。
+2. 戴頭盔時開 **Open VR Client Menu**；沒有頭盔時選 **Open VR Client Menu (no headset)**。**只開 Desktop Client 不能開始本局，至少要有一位存活的 VR 玩家。**
+3. 在 **Join Fusion** 填伺服器顯示的房名及地區，再按 **CONNECT**。
 4. 按 **F2** 切回 **LiveStock Server**。等 **Loaded: 1/1**（多位玩家時等全員就緒），先按 **Load MainGame**。
 5. 地圖載入完成、**Start Game** 可按後再按下去，才算正式開始。測 CCTV 時讓 Unity 的 **Game** 分頁留在 Server 視角。
 
-這位 Desktop Client 是 Unity 裡的電腦測試玩家，不是手機獵人。手機獵人和觀眾從下方的網頁加入。
+手機獵人和觀眾從下方的網頁加入，不使用 Unity 的 Desktop Client 選單。
 
 ### 第一次設定，或換房間／地圖時才改
 
-1. 停止 Play。開 `Assets/_Project/Scenes/_flow test/ServerBootstrap.unity`，選 **ServerConnectionManager**。**Room Name** 設 `Haohao_MainGame`、**Region** 設 `asia`，保留 **Start On Play** 勾選。房名不是場景路徑。
+1. 要用自己的測試房才改這一步。停止 Play，開 `Assets/_Project/Scenes/_flow test/ServerBootstrap.unity`，選 **ServerConnectionManager**，將 **Room Name** 改成 `Haohao_MainGame`，保留 **Region** 為 `asia`、**Start On Play** 勾選。房名不是場景路徑。
 2. 在 `Assets/Resources/NetworkSceneSettings.asset` 的 **Main Game Scene** 欄位填下列路徑。這個場景已在 Build Profiles 的 Scene List 啟用。
 
    ```text
@@ -64,7 +64,7 @@ npm start
 
 3. Haohao 測試地圖沿用正式地圖的 **MapNetworkSetup → VRSpawnPoint**，並保留正式地圖的遊戲流程，不用再拖物件。若換成自己的地圖，確認裡面有啟用的 **Flow Scene Marker**，且 `Stage = 2`、`VR Spawn Point` 有指定；否則就算看得到地圖，**Start Game** 仍不會解鎖。
 
-`NetworkSceneSettings.asset` 是共用設定。如果只是本機改用 Haohao 地圖，測完把 **Main Game Scene** 恢復成原本的值；不要把測試房名或測試地圖設定一起提交。
+這兩項都是共用設定。測完把 **Room Name** 改回 `LIVESTOCK-DEV`、**Main Game Scene** 改回 `Assets/_Project/Scenes/_flow test/MainGame.unity`；不要提交本機測試值。
 
 ### 最後開手機頁面
 
@@ -96,13 +96,13 @@ npm start
 5. 試著切換監視器、切到其他視窗，或讓監視器過熱。連發都應停止，需要重新按住才能繼續。
 6. 在同一元件選 **測試 → 結束本局**。網頁應顯示本局結束，不能再射，還在飛的球也會回收。
 
-給負責遊戲流程的隊友：在決定進入瘋狂模式時，呼叫這個元件的 `EnterCrazyMode()`；勝負確定後，呼叫 `EndRound()`。**勝負判斷尚未接入，不能只切結算畫面卻忘了呼叫結束。**
+正式流程由 Unity 主機判定勝負；倒數歸零或最後一位 VR 淘汰時，CCTV 會自動停射並回收飛行中的球。不用再手動呼叫 `EndRound()`。要另外觸發瘋狂模式，可呼叫 `EnterCrazyMode()`。
 
 這局進入瘋狂模式後不會切回一般模式；測下一局請停止 Play，再重新啟動主機。
 
 連發間隔在 **ItemUseManager → Crazy Fire Interval** 調整，預設 0.2 秒。槍的速度、大小、傷害在 `Assets/_Project/Prefabs/Items/CrazyGunProjectile.prefab` 調整，沿用原本的球體碰撞，不是射線。
 
-同步遠端後，網頁也會顯示蘋果收集進度。**看到「蘋果已收集完成」不代表已自動進入瘋狂模式或判定勝負**；遊戲流程仍要呼叫上面的兩個接口。
+正式場景的 `FruitManager` 可在收滿它設定的水果時觸發瘋狂模式。蘋果進度和勝負是不同狀態；看到「蘋果已收集完成」不代表獵人已贏。
 
 已用真實 Unity 與兩個 Chromium 頁面測過扣款、停收入、晚加入同步、結束停射及回收球。[同步後的測試紀錄](ItemUse.md#同步遠端後的驗證)。
 
@@ -119,7 +119,7 @@ npm start
 **不用新增物件。** 在 Unity 主機的遊戲流程腳本加 `CCTVViewSwitcher` 引用，Inspector 拖入同場景 **ServerOnly → CCTV Points** 上的元件。
 
 - **進入瘋狂模式**：照原本呼叫 `EnterCrazyMode()`。切換成功後，聊天室會自動顯示「【系統】已進入瘋狂模式！」，不用再手動送一次。
-- **VR 玩家被抓**：主機確認該玩家正式淘汰時，呼叫 `cctv.BroadcastSystemMessage($"{playerName} 被抓了！")`。`cctv` 是上面拖好的元件，`playerName` 是主機知道的玩家顯示名稱。只在第一次確認淘汰時呼叫；扣血、斷線不算淘汰。VR 淘汰判定目前還沒接。
+- **VR 玩家被抓**：主機已有淘汰判定，聊天室還沒接。串接點是 `NetworkWorld.TryEliminateVRPlayer` 確認淘汰成功後，呼叫 `cctv.BroadcastSystemMessage($"{playerName} 被抓了！")` 一次；扣血或斷線不發這則公告。[死亡、觀戰和結算怎麼測](VR_Elimination_Spectator.md)
 
 公告和一般聊天分開標示，當下在線的網頁玩家和觀眾都會收到，不補發。測試時，在 Unity 的 **CCTV View Switcher → ⋮ → 測試 → 進入瘋狂模式** 操作；玩家和觀眾的分頁都應收到一則公告，重複點不會再發。
 

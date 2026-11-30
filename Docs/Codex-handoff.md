@@ -60,7 +60,7 @@
 
 ### 執行與驗證紀錄
 
-- [每次測試的固定流程](MobileModule-handover.md#3-怎麼測試)：**Start Server → Open Desktop Client Menu → F2 切到玩家 → 房名 `Haohao_MainGame`、地區 `asia` → CONNECT → F2 回 Server → Load MainGame → Start Game**。房間和地圖設定好後，不用每局重改 Inspector。
+- [每次測試的固定流程](MobileModule-handover.md#3-怎麼測試)：**Start Server → Open VR Client Menu（無頭盔可開 no headset）→ CONNECT → 回 Server → Load MainGame → Start Game**。正式預設 `LIVESTOCK-DEV`、`asia`；至少要有一位 VR 玩家，不能只開 Desktop Client。
 - WebApp signaling server 能沿用就沿用；否則在 `WebApp` 執行 `npm start`。
 - 手機頁面：`/receiver/live.html`、`/receiver/index.html`。實體手機需使用電腦區網 IP。
 - 快測：連線看餘額 → 購買扣款及庫存 → 選取並點影片使用 → 消耗一份、收到命中回報 → 第二頁確認隔離 → 斷線重連確認清除。
