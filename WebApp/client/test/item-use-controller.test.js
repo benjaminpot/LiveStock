@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { CCTVPanel } from '../public/receiver/js/cctv-panel.js';
 import { CCTVAim } from '../public/receiver/js/cctv-aim.js';
+import { AudienceVotePanel } from '../public/receiver/js/audience-vote-panel.js';
 import { InventoryPanel } from '../public/receiver/js/inventory-panel.js';
 import { ShopPanel } from '../public/receiver/js/shop-panel.js';
 import { ItemUseController } from '../public/receiver/js/item-use-controller.js';
@@ -124,6 +125,39 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
   });
 
   afterEach(() => { aim.dispose(); jest.restoreAllMocks(); jest.useRealTimers(); });
+
+  test('spectators get one camera ballot while hunters can still fire through the blur', () => {
+    const panel = document.querySelector('[data-audience-vote]');
+    const notice = document.querySelector('[data-cctv-disruption]');
+    const vote = new AudienceVotePanel(panel, notice, command => cctv.send(command));
+    let spectator = true;
+    cctv.onState = state => { vote.setState(state, spectator); aim.setState(state); };
+    const ballot = {
+      ...cameraState, audienceVotingEnabled: true,
+      audienceVote: { roundId: 4, secondsLeft: 15, secondsToNext: 0, options: [0], votedIndex: -1 }
+    };
+    channel.receive(ballot);
+    const choice = panel.querySelector('[data-vote-options] button');
+    expect(choice.textContent).toBe('Farm');
+    choice.click();
+    channel.receive({ ...ballot, audienceVote: { ...ballot.audienceVote, votedIndex: 0 } });
+    choice.click();
+    expect(channel.sent.filter(command => command.type === 'audience-vote')).toEqual([
+      { type: 'audience-vote', voteRoundId: 4, voteCameraNumber: 1 }
+    ]);
+    expect(choice.getAttribute('aria-pressed')).toBe('true');
+
+    spectator = false;
+    channel.receive({ ...ballot, cameraDisrupted: true });
+    expect(panel.querySelector('[data-vote-options] button')).toBeNull();
+    expect(notice.hidden).toBe(false);
+    ready();
+    click();
+    expect(shots()).toEqual([{ type: 'item-use', requestId: 1, itemId: 'capture-ball',
+      slot: 0, index: 0, x: 0.5, y: 0.5 }]);
+    channel.receive({ ...ballot, cameraDisrupted: false });
+    expect(notice.hidden).toBe(true);
+  });
 
   test('legacy scenes fire unchanged until a valid item-state opts in', () => {
     for (const state of [itemState(-1), itemState(0.5), itemState('0'), itemState(2147483648), {}]) {

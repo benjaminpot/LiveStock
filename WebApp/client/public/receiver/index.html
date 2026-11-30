@@ -51,6 +51,7 @@
     <div class="cctv-screen">
       <div id="player"></div>
       <p data-cctv-warmup role="status" hidden>鏡頭暖機中，暫時無法射擊</p>
+      <p data-cctv-disruption role="status" hidden>觀眾干擾中</p>
       <div id="cctvBlackout" role="status" hidden></div>
       <span data-crosshair aria-label="準星" hidden>＋</span>
     </div>
@@ -111,6 +112,12 @@
         <input id="chatInput" type="text" maxlength="160" autocomplete="off" placeholder="輸入情報…" disabled>
         <button type="submit" disabled>送出</button>
       </form>
+      <section class="audience-vote" data-audience-vote aria-labelledby="audienceVoteTitle" hidden>
+        <h3 id="audienceVoteTitle">觀眾投票</h3>
+        <p data-vote-status role="status"></p>
+        <p data-vote-timer role="timer"></p>
+        <div data-vote-options></div>
+      </section>
     </section>
 
     <section class="shop-panel" data-shop-panel data-player-only aria-label="商店與個人庫存" hidden>

@@ -85,6 +85,7 @@
             <div class="cctv-screen main-screen">
               <div id="player"></div>
               <p data-cctv-warmup role="status" hidden>鏡頭暖機中，暫時無法射擊</p>
+              <p data-cctv-disruption role="status" hidden>觀眾干擾中</p>
               <div id="cctvBlackout" class="feed-overlay blackout" role="status" hidden></div>
               <div id="switchingOverlay" class="feed-overlay switching" role="status" hidden>
                 <div class="scanner" aria-hidden="true"></div>
@@ -169,6 +170,12 @@
             <input id="chatInput" type="text" maxlength="160" autocomplete="off" placeholder="輸入情報…" disabled>
             <button type="submit" aria-label="送出訊息" disabled>➤</button>
           </form>
+          <section class="audience-vote" data-audience-vote aria-labelledby="audienceVoteTitle" hidden>
+            <h3 id="audienceVoteTitle">觀眾投票</h3>
+            <p data-vote-status role="status"></p>
+            <p data-vote-timer role="timer"></p>
+            <div data-vote-options></div>
+          </section>
         </section>
 
         <section id="store" class="store-panel" data-shop-panel data-player-only aria-label="Hunting gear store and inventory" hidden>

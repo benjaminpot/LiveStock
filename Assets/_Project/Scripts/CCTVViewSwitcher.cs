@@ -68,6 +68,9 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     private int nextChatPlayerNumber;
     private readonly Session[] hunters = new Session[PlayerRoomCapacity];
     private readonly HunterMessage[] hunterRoster = new HunterMessage[PlayerRoomCapacity];
+    private CCTVAudienceVote audienceVote;
+    private bool AudienceVotingEnabled => itemUseManager == null ||
+        itemUseManager.Mode != LiveStock.Economy.ItemUseState.UseMode.Ended;
 
     private const string SpectatorRoomCode = "FARM-WATCH";
     private const string PlayerRoomCode = "FARM-PLAY";
@@ -145,6 +148,19 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public MonitorMessage[] monitors;
         public int spectatedHunterId;
         public HunterMessage[] hunters;
+        public bool cameraDisrupted;
+        public bool audienceVotingEnabled;
+        public AudienceVoteMessage audienceVote;
+    }
+
+    [Serializable]
+    private sealed class AudienceVoteMessage
+    {
+        public int roundId;
+        public int secondsLeft;
+        public int secondsToNext;
+        public int votedIndex;
+        public int[] options;
     }
 
     [Serializable]
@@ -282,6 +298,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public string roomCode;
         public string displayName;
         public int hunterId;
+        public int voteRoundId;
+        public int voteCameraNumber;
     }
 
     [Serializable]
@@ -360,6 +378,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
 
         state = new CCTVMonitorState(views.Length, heatLimit, heatPerViewer,
             coolingRate, recoveryDuration, switchCooldown);
+        audienceVote = new CCTVAudienceVote(views.Length);
 
         // Register video creation before Broadcast answers the offer. Broadcast
         // continues to handle audio; it must not also send the shared video/input.
@@ -436,6 +455,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         if (state == null) return;
         state.Tick(Time.unscaledDeltaTime, ConnectedViewers());
         UpdateSpotlights();
+        UpdateAudienceVote(Time.unscaledTimeAsDouble);
         foreach (var session in sessions.Values) ApplySessionViews(session);
         ApplyPreview();
         if (Time.unscaledTime >= nextStatusTime)
@@ -444,6 +464,37 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             nextStatusTime = Time.unscaledTime + 0.2f;
         }
     }
+
+    private void UpdateAudienceVote(double now)
+    {
+        if (!AudienceVotingEnabled) return;
+        if (audienceVote.Resolve(now, out int winner))
+        {
+            BroadcastSystemMessage(winner >= 0 ? $"觀眾票選：{MonitorName(winner)} 干擾 5 秒。"
+                : "觀眾投票結束：平票或無人投票，本輪不干擾。");
+            return;
+        }
+        if (!audienceVote.CanOpen(now)) return;
+
+        foreach (var session in sessions.Values)
+        {
+            if (session.room != WebRoom.Spectator || session.channel?.ReadyState != RTCDataChannelState.Open) continue;
+            int count = 0;
+            foreach (var monitor in state.Monitors)
+                if (monitor.Viewers > 0 && !monitor.Overheated) count++;
+            if (count == 0) return;
+
+            var options = new int[count];
+            int option = 0;
+            for (int i = 0; i < state.Monitors.Length; i++)
+                if (state.Monitors[i].Viewers > 0 && !state.Monitors[i].Overheated) options[option++] = i;
+            audienceVote.Open(options, now);
+            return;
+        }
+    }
+
+    private string MonitorName(int index) => string.IsNullOrWhiteSpace(views[index].displayName)
+        ? $"CCTV {index + 1:00}" : views[index].displayName;
 
     private void UpdateSpotlights()
     {
@@ -493,6 +544,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
 
     private void OnDisable()
     {
+        audienceVote?.Cancel();
         if (spotlights == null) return;
         foreach (var light in spotlights)
             if (light != null) light.enabled = false;
@@ -762,6 +814,10 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         }
         else if (session.room == WebRoom.Spectator)
         {
+            if (command.type == "audience-vote" && command.voteCameraNumber > 0 && AudienceVotingEnabled &&
+                audienceVote.TryVote(session.chatPlayerNumber, command.voteRoundId, command.voteCameraNumber - 1,
+                    Time.unscaledTimeAsDouble))
+                SendStatus();
             if (command.type == "spectator-follow" && command.hunterId > 0)
                 foreach (var hunter in hunters)
                 {
@@ -930,6 +986,11 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             SendItemStatus(entry.Key, entry.Value, entry.Value.channel);
         if (itemUseManager.Mode == LiveStock.Economy.ItemUseState.UseMode.Crazy)
             BroadcastSystemMessage("已進入瘋狂模式！");
+        else if (!AudienceVotingEnabled)
+        {
+            audienceVote.Cancel();
+            SendStatus();
+        }
     }
 
     private void SendItemStatus(string connectionId, Session session, RTCDataChannel channel)
@@ -1044,15 +1105,21 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     private void SendStatus()
     {
         if (state == null) return;
+        double now = Time.unscaledTimeAsDouble;
+        var vote = new AudienceVoteMessage {
+            roundId = audienceVote.RoundId, secondsLeft = audienceVote.SecondsLeft(now),
+            secondsToNext = audienceVote.SecondsToNext(now), options = audienceVote.Options
+        };
         var message = new StatusMessage {
             heatLimit = state.HeatLimit, cooldownDuration = switchCooldown, warmupDuration = switchWarmup,
+            audienceVotingEnabled = AudienceVotingEnabled, audienceVote = vote,
             monitors = new MonitorMessage[views.Length]
         };
         for (int i = 0; i < views.Length; i++)
         {
             var monitor = state.Monitors[i];
             message.monitors[i] = new MonitorMessage {
-                name = string.IsNullOrWhiteSpace(views[i].displayName) ? $"CCTV {i + 1:00}" : views[i].displayName,
+                name = MonitorName(i),
                 status = monitor.Overheated ? "overheated" : monitor.Viewers > 0 ? "watching" : "ready",
                 heat = monitor.Heat, recoveryRemaining = monitor.RecoveryRemaining, viewers = monitor.Viewers
             };
@@ -1074,6 +1141,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             message.cooldownRemaining = spectator ? 0 : session.viewer.CooldownRemaining;
             message.warmupRemaining = spectator ? 0 :
                 (float)Math.Max(0, session.warmupEndsAt - Time.unscaledTimeAsDouble);
+            vote.votedIndex = spectator ? audienceVote.VotedFor(session.chatPlayerNumber) : -1;
+            message.cameraDisrupted = audienceVote.IsDisrupted(message.selectedIndex, now);
             entry.Value.channel.Send(JsonUtility.ToJson(message));
             if (entry.Value.room != WebRoom.None) SendMissionStatus(entry.Value);
         }
@@ -1107,6 +1176,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         entry.channel.OnMessage -= entry.onMessage;
         entry.channel.OnClose -= entry.onClose;
         entry.channel = null;
+        if (entry.room == WebRoom.Spectator) audienceVote?.RemoveSpectator(entry.chatPlayerNumber);
         if (entry.room == WebRoom.Player)
         {
             int slot = Array.IndexOf(hunters, entry);

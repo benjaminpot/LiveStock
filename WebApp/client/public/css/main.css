@@ -147,7 +147,7 @@ div#message {
 }
 
 .cctv-screen #player video {
-  filter: blur(var(--cctv-blur, 0px));
+  filter: blur(max(var(--cctv-blur, 0px), var(--cctv-disruption-blur, 0px)));
   transition: filter 180ms linear, translate 140ms ease-out;
 }
 
@@ -183,3 +183,40 @@ div#message {
   text-align: center;
   pointer-events: none;
 }
+
+.cctv-screen:has(> [data-cctv-disruption]:not([hidden])) { --cctv-disruption-blur: 10px; }
+
+.cctv-screen [data-cctv-disruption]:not([hidden]) {
+  position: absolute;
+  z-index: 4;
+  top: 40px;
+  left: 16px;
+  margin: 0;
+  padding: 5px 10px;
+  color: white;
+  background: rgba(5, 6, 9, 0.88);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.audience-vote:not([hidden]) {
+  padding: 9px 12px;
+  border-top: 1px solid currentColor;
+}
+
+.audience-vote h3, .audience-vote p { margin: 0 0 4px; }
+.audience-vote [data-vote-timer]:empty { display: none; }
+.audience-vote [data-vote-options] { display: flex; flex-wrap: wrap; gap: 6px; }
+.audience-vote [data-vote-options] button {
+  width: auto;
+  min-height: 36px;
+  margin: 0;
+  padding: 5px 10px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.audience-vote [data-vote-options] button:disabled { opacity: .6; cursor: default; }
+.audience-vote [data-vote-options] button[aria-pressed="true"] { opacity: 1; font-weight: bold; }

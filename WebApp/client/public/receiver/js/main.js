@@ -11,6 +11,7 @@ import { ShopPanel } from "./shop-panel.js";
 import { InventoryPanel } from "./inventory-panel.js";
 import { ItemUseController } from "./item-use-controller.js";
 import { ChatPanel } from "./chat-panel.js";
+import { AudienceVotePanel } from "./audience-vote-panel.js";
 import { sfx } from "./sfx.js";
 
 /** @type {RenderStreaming} */
@@ -45,6 +46,8 @@ const lockMouseCheck = document.getElementById('lockMouseCheck');
 const videoPlayer = new VideoPlayer();
 const cctvPanel = new CCTVPanel(document.getElementById('cctvPanel'), document.getElementById('cctvBlackout'));
 const chatPanel = new ChatPanel(document.querySelector('[data-chat-panel]'), command => cctvPanel.send(command));
+const audienceVote = new AudienceVotePanel(document.querySelector('[data-audience-vote]'),
+  document.querySelector('[data-cctv-disruption]'), command => cctvPanel.send(command));
 for (const button of hunterButtons) {
   button.addEventListener('click', () => {
     const hunterId = Number(button.value);
@@ -131,10 +134,12 @@ cctvPanel.onReset = () => {
   shopPanel.reset();
   inventoryPanel.reset();
   chatPanel.reset();
+  audienceVote.setState(null);
 };
 cctvPanel.onState = state => {
   cctvVideo.setState(state);
   videoPlayer.resizeVideo();
+  if (roomRole) audienceVote.setState(state, roomRole === 'spectator');
   if (roomRole === 'player') cctvAim.setState(state);
   if (roomRole === 'spectator') renderSpectatorViews(state);
 };
