@@ -60,8 +60,7 @@
 
 ### 執行與驗證紀錄
 
-- 由 Menu 進 Play，在執行中的 SessionLauncher 設定上述測試場景完整路徑，再按 Start Local Dedicated Server。
-- 不使用既有 Start Farm 作本次驗收：先前確認它指向未註冊舊路徑，本輪沒有順手修改。
+- 最新測試入口見 [手機模組交接 → 怎麼測試](MobileModule-handover.md#3-怎麼測試)：用 ServerBootstrap 開房，經 Connection Test 加一位 Desktop Client，再由 Server 載入 Haohao 測試地圖並開始。Fusion 房名與 `NetworkSceneSettings` 的地圖路徑分開設定。
 - WebApp signaling server 能沿用就沿用；否則在 `WebApp` 執行 `npm start`。
 - 手機頁面：`/receiver/live.html`、`/receiver/index.html`。實體手機需使用電腦區網 IP。
 - 快測：連線看餘額 → 購買扣款及庫存 → 選取並點影片使用 → 消耗一份、收到命中回報 → 第二頁確認隔離 → 斷線重連確認清除。

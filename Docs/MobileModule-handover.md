@@ -2,7 +2,7 @@
 
 這份給同一個 Unity 專案的隊友用。先拿到程式、Prefab 和網頁修改，再照下面操作；不是只傳三個 Prefab 就能放進別的專案。
 
-**Haohao_MainGame 測試場景已經接好，直接跳到「怎麼測試」。要接到另一個場景，才需要重新拖物件。**
+**Haohao_MainGame 已接好手機模組。** 要用新版多人流程測試，先照「怎麼測試」指定地圖；不必重掛手機模組。
 
 ## 1. 要拖哪三個物件
 
@@ -43,19 +43,25 @@ cd WebApp
 npm start
 ```
 
-### 再開 Unity 主機
+### 再開 Unity 主機（ServerBootstrap）
 
-1. 開測試用的 `Assets/_Project/Scenes/_ALPHA_DEMO/Menu.unity`，按 Play。
-2. 在 Hierarchy 找到執行中的 **SessionLauncher**。
-3. 啟動主機前，把 Inspector 的 **Network Scene Path** 填成：
+1. 停止 Play。在 Project 開 `Assets/_Project/Scenes/_flow test/ServerBootstrap.unity`，選 **ServerConnectionManager**。把 **Room Name** 設成 `Haohao_MainGame`、**Region** 設成 `asia`，保留 **Start On Play** 勾選。這裡填的是 **Fusion 房名**，不是場景路徑。
+2. 要讓 **Load MainGame** 載入 Haohao 地圖，另外選 `Assets/Resources/NetworkSceneSettings.asset`，把 **Main Game Scene** 設成下列完整路徑。這個場景已在 Build Profiles 的 Scene List 啟用。
 
    ```text
    Assets/_Project/Scenes/Haohao_test_scene/Haohao_MainGame.unity
    ```
 
-4. 按 **Start Local Dedicated Server**。不要按 Start Farm，它目前仍指向舊場景路徑。
+3. 先確認這份測試地圖有啟用的 **Flow Scene Marker**（`Stage = 2`，`VR Spawn Point` 指向地圖內的出生點）。如果沒有，在測試地圖的根物件新增一個 `Map Network Setup` 元件（會一併加入 `Flow Scene Marker`），設定 Stage 與出生點即可。沿用原有 NPC 生成器，不用再拖一份含生成器的 Prefab。缺少這個標記時，地圖可能載入但 **Start Game** 不會解鎖。
+4. 儲存測試設定後，從 **LiveStock → Connection Test → Start Server** 開服。工具會開 Play 並載入 `ServerBootstrap`，不用再開舊 `Menu` 或按 **Start Local Dedicated Server**。
 
-以上是已接好的測試場景入口。測自己接好的其他場景時，改填那個場景的路徑，並確認它已加入 Build Settings。這個欄位只在 Play 中改，不要存回 Menu。
+### 加入桌面測試玩家並開始遊戲
+
+1. 等主機 Lobby 開好，選 **LiveStock → Connection Test → Open Desktop Client Menu**。
+2. 在 **Join Fusion** 輸入跟主機相同的 **Room name** `Haohao_MainGame` 和 **Region code** `asia`，按 **CONNECT**。這位是讓 Lobby 能開始的 Unity 桌面測試玩家，不是手機獵人；手機獵人從下面的網頁加入。
+3. 按 **F2** 回到 Server 視角。等 `Loaded` 顯示所有玩家已就緒，按 **Load MainGame**；進地圖後再等一次 `Loaded`，按 **Start Game**。測 CCTV 時保留 Server 視角跟 Game 分頁。
+
+`NetworkSceneSettings.asset` 是共用設定。如果只是本機改用 Haohao 地圖，測完把 **Main Game Scene** 恢復成原本的值；不要把測試房名或測試地圖設定一起提交。
 
 ### 最後開手機頁面
 
