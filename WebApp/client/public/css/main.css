@@ -148,7 +148,25 @@ div#message {
 
 .cctv-screen #player video {
   filter: blur(var(--cctv-blur, 0px));
-  transition: filter 180ms linear;
+  transition: filter 180ms linear, translate 140ms ease-out;
+}
+
+.cctv-screen:has(> #player) { overflow: hidden; }
+
+.cctv-screen #player video,
+.cctv-screen:has(> #player) > [data-crosshair] {
+  translate: var(--cctv-sway-x, 0px) var(--cctv-sway-y, 0px);
+}
+
+.cctv-screen:has(> #player) > [data-crosshair] {
+  transition: translate 140ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cctv-screen #player video,
+  .cctv-screen:has(> #player) > [data-crosshair] {
+    translate: none;
+  }
 }
 
 .cctv-screen [data-cctv-warmup]:not([hidden]) {

@@ -319,6 +319,28 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     expect(shots()[1]).toMatchObject({ index: 1 });
   });
 
+  test('mouse sway resets on leave and shots use the displayed video position', () => {
+    const screen = video.closest('.cctv-screen');
+    const rect = { left: 0, top: 0, width: 800, height: 450 };
+    screen.getBoundingClientRect = () => rect;
+    video.getBoundingClientRect = () => ({
+      ...rect, left: Number.parseFloat(screen.style.getPropertyValue('--cctv-sway-x')) || 0
+    });
+    const move = pointerType => {
+      const event = new MouseEvent('pointermove', { bubbles: true, clientX: 710, clientY: 225 });
+      Object.defineProperty(event, 'pointerType', { value: pointerType });
+      video.dispatchEvent(event);
+    };
+    move('touch');
+    expect(screen.style.getPropertyValue('--cctv-sway-x')).toBe('');
+    move('mouse');
+    expect(Number.parseFloat(screen.style.getPropertyValue('--cctv-sway-x'))).toBeCloseTo(-3.1);
+    click();
+    expect(shots()[0].x).toBeCloseTo((400 + 3.1) / 800, 5);
+    screen.dispatchEvent(new MouseEvent('pointerleave'));
+    expect(screen.style.getPropertyValue('--cctv-sway-x')).toBe('');
+  });
+
   test('crazy equips the paid gun, preserves stock and blocks ordinary purchases and selection', () => {
     crazy();
     expect(inventory.selectedItemId).toBe('crazy-gun');
