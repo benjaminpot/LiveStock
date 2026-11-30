@@ -324,15 +324,16 @@ public class ConnectionManager : MonoBehaviour
             var spawn = marker.VRSpawnPoint;
             if (spawn != null)
             {
-                if (localVRRig != null) localVRRig.transform.SetPositionAndRotation(spawn.position, spawn.rotation);
+                Vector3 playerSpawn = IsDesktop ? spawn.position : marker.VRSpawnPosition(Runner.LocalPlayer.PlayerId);
+                if (localVRRig != null) localVRRig.transform.SetPositionAndRotation(playerSpawn, spawn.rotation);
                 if (desktopCamera != null && desktopCamera.gameObject.activeSelf)
                 {
                     if (desktopPlayer != null) desktopPlayer.Warp(spawn);
-                    else desktopCamera.transform.SetPositionAndRotation(spawn.position + Vector3.up * 1.65f, spawn.rotation);
+                    else desktopCamera.transform.SetPositionAndRotation(playerSpawn + Vector3.up * 1.65f, spawn.rotation);
                     desktopCamera.cullingMask = desktopWorldMask;
                 }
                 if (sessionCanvas != null)
-                    sessionCanvas.transform.SetPositionAndRotation(spawn.position + spawn.rotation * new Vector3(0, 1.5f, 2), spawn.rotation);
+                    sessionCanvas.transform.SetPositionAndRotation(playerSpawn + spawn.rotation * new Vector3(0, 1.5f, 2), spawn.rotation);
             }
         }
         if (state != null)

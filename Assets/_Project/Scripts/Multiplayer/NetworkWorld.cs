@@ -81,10 +81,12 @@ public sealed class NetworkWorld : NetworkBehaviour
         bool changedStage = entry.Stage != stage;
         if (stage == 1) entry.Eliminated = false;
         entry.Stage = stage;
-        var spawn = FlowSceneMarker.For(Runner)?.VRSpawnPoint;
+        var marker = FlowSceneMarker.For(Runner);
+        var spawn = marker != null ? marker.VRSpawnPoint : null;
         if (changedStage && entry.Avatar != null && spawn != null)
         {
-            entry.Avatar.GetComponent<NetworkTransform>().Teleport(spawn.position, spawn.rotation);
+            Vector3 position = entry.IsVR ? marker.VRSpawnPosition(player.PlayerId) : spawn.position;
+            entry.Avatar.GetComponent<NetworkTransform>().Teleport(position, spawn.rotation);
             entry.Avatar.GetComponent<NetworkTargetPose>()?.ResetPose();
         }
         EnsureAvatar(player, entry);
@@ -145,17 +147,18 @@ public sealed class NetworkWorld : NetworkBehaviour
         var marker = FlowSceneMarker.For(Runner);
         if (marker == null || marker.Stage != entry.Stage || marker.VRSpawnPoint == null) return;
         var prefab = entry.IsVR ? vrAvatarPrefab : desktopAvatarPrefab;
-        if (prefab != null) SpawnAvatar(player, entry, prefab, marker.VRSpawnPoint);
+        if (prefab != null) SpawnAvatar(player, entry, prefab, marker);
     }
 
-    async void SpawnAvatar(PlayerRef player, PlayerEntry entry, NetworkObject prefab, Transform spawn)
+    async void SpawnAvatar(PlayerRef player, PlayerEntry entry, NetworkObject prefab, FlowSceneMarker marker)
     {
         var runner = Runner;
         int generation = sceneGeneration;
         entry.Spawning = true;
         try
         {
-            var avatar = await runner.SpawnAsync(prefab, spawn.position, spawn.rotation, player,
+            Vector3 position = entry.IsVR ? marker.VRSpawnPosition(player.PlayerId) : marker.VRSpawnPoint.position;
+            var avatar = await runner.SpawnAsync(prefab, position, marker.VRSpawnPoint.rotation, player,
                 flags: NetworkSpawnFlags.DontDestroyOnLoad);
             // A completed spawn may belong to a departed player, an earlier stage or a stopped Runner.
             bool current = this != null && Object != null && Object.IsValid && runner != null && runner.IsRunning

@@ -121,7 +121,8 @@ public sealed class ServerConnectionManager : MonoBehaviour
         if (roomText != null) roomText.text = $"Room: {roomName} | Region: {region}";
         if (statusText != null) statusText.text = Status;
         if (playerCountText != null) playerCountText.text = state == null ? "Connected players: 0"
-            : $"Connected players: {state.PlayerCount} | Loaded: {state.LoadedPlayers}/{state.PlayerCount}";
+            : $"Connected players: {state.PlayerCount} | Loaded: {state.LoadedPlayers}/{state.PlayerCount}"
+                + (state.World != null ? $" | Avatars: {state.World.AvatarCount} | VR alive: {state.World.AliveVRPlayerCount}" : "");
         if (loadMapButton != null) loadMapButton.interactable = !IsBusy && state != null && state.CanLoadMap;
         if (startGameButton != null) startGameButton.interactable = !IsBusy && state != null && state.CanStart;
     }
