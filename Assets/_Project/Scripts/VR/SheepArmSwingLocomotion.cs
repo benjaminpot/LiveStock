@@ -1,9 +1,11 @@
+using System;
+using Oculus.Interaction;
 using Oculus.Interaction.Locomotion;
 using UnityEngine;
 
 namespace LiveStock.VR
 {
-    /// <summary>Steers the sheep toward a controller-selected point and walks it with alternating arm swings.</summary>
+    /// <summary>Walks the sheep with alternating arm swings and optionally steers toward a selected point.</summary>
     [DefaultExecutionOrder(50)]
     [DisallowMultipleComponent]
     public sealed class SheepArmSwingLocomotion : MonoBehaviour
@@ -13,6 +15,10 @@ namespace LiveStock.VR
         [SerializeField] private FirstPersonLocomotor locomotor;
         [Tooltip("Meta controller interactors used to select ground points. Route their events away from teleport movement.")]
         [SerializeField] private TeleportInteractor[] destinationInteractors = System.Array.Empty<TeleportInteractor>();
+
+        [Header("Movement Mode")]
+        [Tooltip("Enable forward-stick targeting and automatic steering toward a selected point. Leave this off to walk freely with arm swings and thumbstick turning.")]
+        [SerializeField] private bool useDestinationSteering;
 
         [Header("Arm Swing")]
         [Tooltip("Minimum forward or backward speed in meters per second for each hand.")]
@@ -38,6 +44,8 @@ namespace LiveStock.VR
         [SerializeField, Min(0.01f)] private float deceleration = 3.8f;
         [Tooltip("Maximum rotation of the sheep and tracking origin in degrees per second.")]
         [SerializeField, Min(1f)] private float turnSpeed = 55f;
+        [Tooltip("Maximum body rotation in degrees per second while holding the thumbstick left or right.")]
+        [SerializeField, Min(1f)] private float thumbstickTurnSpeed = 55f;
         [Tooltip("Horizontal distance from the destination at which to stop walking.")]
         [SerializeField, Min(0.05f)] private float arrivalRadius = 0.25f;
 
@@ -51,12 +59,18 @@ namespace LiveStock.VR
         private float swingHoldRemaining;
         private float speed;
         private Oculus.Interaction.Locomotion.CharacterController characterController;
+        private ThumbstickAim[] thumbstickAims;
+        private Vector3 groundVelocity;
+        private float pendingJumpVelocity;
+
+        /// <summary>Whether forward-stick aiming and destination steering are enabled.</summary>
+        public bool DestinationSteeringEnabled => useDestinationSteering;
 
         /// <summary>Provides the confirmed ground point for the destination marker.</summary>
         public bool TryGetDestination(out Vector3 point)
         {
             point = destination;
-            return hasDestination;
+            return useDestinationSteering && hasDestination;
         }
 
         /// <summary>Clears the previous scene's destination and momentum when the player changes stages.</summary>
@@ -65,15 +79,19 @@ namespace LiveStock.VR
             hasDestination = false;
             hasHandSample = false;
             swing = swingHoldRemaining = speed = 0f;
+            groundVelocity = Vector3.zero;
+            pendingJumpVelocity = 0f;
         }
 
         private void Awake()
         {
             characterController = locomotor.GetComponent<Oculus.Interaction.Locomotion.CharacterController>();
+            thumbstickAims = Array.ConvertAll(destinationInteractors, interactor => new ThumbstickAim(interactor));
         }
 
         private void OnEnable()
         {
+            locomotor.WhenLocomotionEventHandled += RememberJump;
             foreach (TeleportInteractor interactor in destinationInteractors)
             {
                 interactor.AcceptDestination += IsWalkableSurface;
@@ -83,6 +101,7 @@ namespace LiveStock.VR
 
         private void OnDisable()
         {
+            locomotor.WhenLocomotionEventHandled -= RememberJump;
             foreach (TeleportInteractor interactor in destinationInteractors)
             {
                 interactor.AcceptDestination -= IsWalkableSurface;
@@ -91,18 +110,22 @@ namespace LiveStock.VR
 
             hasHandSample = false;
             swing = swingHoldRemaining = speed = 0f;
+            groundVelocity = Vector3.zero;
+            pendingJumpVelocity = 0f;
+            foreach (ThumbstickAim aim in thumbstickAims)
+                aim.Reset();
         }
 
         /// <summary>Uses the locomotor's slope limit so cliffs cannot become walking destinations.</summary>
         private bool IsWalkableSurface(TeleportInteractable surface, Pose target)
         {
-            return Vector3.Angle(Vector3.up, target.up) <= characterController.MaxSlopeAngle;
+            return useDestinationSteering && Vector3.Angle(Vector3.up, target.up) <= characterController.MaxSlopeAngle;
         }
 
         /// <summary>Uses Meta's confirmed ground hit as a destination for walking.</summary>
         private void SelectDestination(LocomotionEvent selection)
         {
-            if (selection.Translation != LocomotionEvent.TranslationType.Absolute)
+            if (!useDestinationSteering || selection.Translation != LocomotionEvent.TranslationType.Absolute)
                 return;
 
             destination = selection.Pose.position;
@@ -111,41 +134,108 @@ namespace LiveStock.VR
 
         private void Update()
         {
-            float deltaTime = Time.deltaTime;
-            if (!hasDestination || deltaTime <= 0f)
-                return;
+            if (!useDestinationSteering)
+                hasDestination = false;
 
-            Vector3 toTarget = Vector3.ProjectOnPlane(destination - cameraRig.centerEyeAnchor.position, Vector3.up);
-            float distance = toTarget.magnitude;
-            float effort = SampleSwing(deltaTime);
-
-            if (distance <= arrivalRadius || locomotor.IgnoringVelocity)
+            float manualTurn = 0f;
+            foreach (ThumbstickAim aim in thumbstickAims)
             {
+                float turnInput = aim.Sample(useDestinationSteering);
+                if (Mathf.Abs(turnInput) > Mathf.Abs(manualTurn))
+                    manualTurn = turnInput;
+            }
+
+            float deltaTime = Time.deltaTime;
+            if (deltaTime <= 0f || locomotor.IgnoringVelocity)
+            {
+                groundVelocity = Vector3.zero;
                 swing = swingHoldRemaining = speed = 0f;
                 return;
             }
 
-            UpdateSwingEffort(effort, deltaTime);
-
             Vector3 forward = Vector3.ProjectOnPlane(cameraRig.transform.forward, Vector3.up).normalized;
-            float yaw = Vector3.SignedAngle(forward, toTarget, Vector3.up);
-            float turn = Mathf.Clamp(yaw, -turnSpeed * deltaTime, turnSpeed * deltaTime);
+            float turn = manualTurn * thumbstickTurnSpeed * deltaTime;
+            float speedLimit = useDestinationSteering
+                ? GetDestinationSpeedLimit(forward, deltaTime, manualTurn == 0f, ref turn) : maxSpeed;
+            UpdateGroundVelocity(forward, speedLimit, deltaTime);
+
+            // An ascending jump already owns the vertical motion. Relative translation would zero it.
+            float step = locomotor.IsGrounded && locomotor.Velocity.y <= 0f
+                ? groundVelocity.magnitude * deltaTime : 0f;
+            if (step > 0.0001f || Mathf.Abs(turn) > 0.001f)
+            {
+                var move = new LocomotionEvent(GetInstanceID(),
+                    new Pose(forward * step, Quaternion.AngleAxis(turn, Vector3.up)),
+                    step > 0.0001f ? LocomotionEvent.TranslationType.Relative : LocomotionEvent.TranslationType.None,
+                    LocomotionEvent.RotationType.Relative);
+                locomotor.HandleLocomotionEvent(move);
+            }
+        }
+
+        /// <summary>Slows the sheep near its destination and lets thumbstick turning override automatic steering.</summary>
+        private float GetDestinationSpeedLimit(Vector3 forward, float deltaTime, bool steerToDestination, ref float turn)
+        {
+            if (!hasDestination)
+                return 0f;
+
+            Vector3 toTarget = Vector3.ProjectOnPlane(destination - cameraRig.centerEyeAnchor.position, Vector3.up);
+            float distance = toTarget.magnitude;
+
+            if (distance <= arrivalRadius)
+                return 0f;
+
+            if (steerToDestination)
+            {
+                float yaw = Vector3.SignedAngle(forward, toTarget, Vector3.up);
+                turn = Mathf.Clamp(yaw, -turnSpeed * deltaTime, turnSpeed * deltaTime);
+            }
 
             // Slow down near the point so the sheep can turn faster than the target bearing changes.
             float steeringSpeed = distance * turnSpeed * Mathf.Deg2Rad * 0.8f;
             float brakingSpeed = Mathf.Sqrt(2f * deceleration * (distance - arrivalRadius));
-            float speedLimit = Mathf.Min(steeringSpeed, brakingSpeed);
+            return Mathf.Min(steeringSpeed, brakingSpeed);
+        }
+
+        /// <summary>Applies the same arm-swing acceleration and coasting in either movement mode.</summary>
+        private void UpdateGroundVelocity(Vector3 forward, float speedLimit, float deltaTime)
+        {
+            if (speedLimit <= 0f)
+            {
+                hasHandSample = false;
+                swing = swingHoldRemaining = speed = 0f;
+                groundVelocity = Vector3.zero;
+                return;
+            }
+
+            UpdateSwingEffort(SampleSwing(deltaTime), deltaTime);
             float requestedSpeed = Mathf.Min(maxSpeed * swing, speedLimit);
             speed = Mathf.MoveTowards(speed, requestedSpeed,
                 (requestedSpeed > speed ? acceleration : deceleration) * deltaTime);
+            groundVelocity = forward * Mathf.Min(speed, speedLimit);
+        }
 
-            float step = locomotor.IsGrounded ? Mathf.Min(speed, speedLimit) * deltaTime : 0f;
-            var move = new LocomotionEvent(GetInstanceID(),
-                new Pose(forward * step, Quaternion.AngleAxis(turn, Vector3.up)),
-                step > 0.0001f ? LocomotionEvent.TranslationType.Relative : LocomotionEvent.TranslationType.None,
-                LocomotionEvent.RotationType.Relative);
-            if (step > 0.0001f || Mathf.Abs(turn) > 0.001f)
-                locomotor.HandleLocomotionEvent(move);
+        /// <summary>Captures a grounded Meta jump before any queued walking step can clear its impulse.</summary>
+        private void RememberJump(LocomotionEvent actionEvent, Pose pose)
+        {
+            if (locomotor.IsGrounded && locomotor.Velocity.y > 0f
+                && LocomotionActionsBroadcaster.TryGetLocomotionActions(actionEvent, out var action)
+                && action == LocomotionActionsBroadcaster.LocomotionAction.Jump)
+                pendingJumpVelocity = locomotor.Velocity.y;
+        }
+
+        private void LateUpdate()
+        {
+            if (pendingJumpVelocity <= 0f)
+                return;
+
+            // Meta processes queued relative steps in LateUpdate before this component (execution order 50).
+            Vector3 velocity = locomotor.Velocity;
+            if (locomotor.IsGrounded && velocity.y <= 0f)
+                velocity.y = pendingJumpVelocity;
+            velocity.x = groundVelocity.x;
+            velocity.z = groundVelocity.z;
+            locomotor.Velocity = velocity;
+            pendingJumpVelocity = 0f;
         }
 
         /// <summary>Bridges brief gaps at arm reversals, then smoothly lets the swing effort fall to zero.</summary>
@@ -195,6 +285,93 @@ namespace LiveStock.VR
 
             float swingSpeed = Mathf.Min(Mathf.Abs(leftSpeed), Mathf.Abs(rightSpeed));
             return Mathf.InverseLerp(swingDeadZone, Mathf.Max(swingDeadZone + 0.01f, fullSpeedSwing), swingSpeed);
+        }
+
+        /// <summary>Starts Meta aim with a forward push and handles sideways input as manual turning.</summary>
+        private sealed class ThumbstickAim : IActiveState, ISelector
+        {
+            private const float AimThreshold = 0.5f;
+            private const float CenterThreshold = 0.25f;
+            private readonly TeleportInteractor interactor;
+            private readonly ControllerAxis2D stick;
+            private bool connected;
+            private bool confirming;
+            private bool waitForCenter;
+
+            public ThumbstickAim(TeleportInteractor interactor)
+            {
+                this.interactor = interactor;
+                stick = interactor.GetComponent<ControllerAxis2D>();
+            }
+
+            public bool Active { get; private set; }
+            public event Action WhenSelected;
+            public event Action WhenUnselected;
+
+            public float Sample(bool allowAim)
+            {
+                if (!interactor.isActiveAndEnabled)
+                {
+                    Reset();
+                    return 0f;
+                }
+
+                // Inactive controller groups may initialize later than the sheep's own Awake.
+                if (!connected)
+                {
+                    interactor.InjectOptionalActiveState(this);
+                    interactor.InjectSelector(this);
+                    connected = true;
+                }
+
+                return UpdateInput(stick.Value(), allowAim);
+            }
+
+            private float UpdateInput(Vector2 input, bool allowAim)
+            {
+                if (confirming || !allowAim)
+                    Reset();
+                bool centered = Mathf.Max(Mathf.Abs(input.x), Mathf.Abs(input.y)) < CenterThreshold;
+                if (allowAim && input.y <= -AimThreshold)
+                {
+                    Active = false;
+                    waitForCenter = true;
+                    return 0f;
+                }
+
+                if (waitForCenter)
+                {
+                    waitForCenter = !centered;
+                    return 0f;
+                }
+
+                if (centered)
+                {
+                    if (Active)
+                    {
+                        confirming = true;
+                        WhenSelected?.Invoke();
+                    }
+                    return 0f;
+                }
+
+                float lateral = Mathf.Abs(input.x);
+                if (lateral > Mathf.Abs(input.y))
+                {
+                    Active = false;
+                    return Mathf.Sign(input.x) * Mathf.InverseLerp(CenterThreshold, 1f, lateral);
+                }
+
+                Active |= allowAim && input.y >= AimThreshold;
+                return 0f;
+            }
+
+            public void Reset()
+            {
+                if (confirming)
+                    WhenUnselected?.Invoke();
+                Active = confirming = waitForCenter = false;
+            }
         }
     }
 }
