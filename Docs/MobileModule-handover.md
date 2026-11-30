@@ -2,7 +2,7 @@
 
 這份給同一個 Unity 專案的隊友用。先拿到程式、Prefab 和網頁修改，再照下面操作；不是只傳三個 Prefab 就能放進別的專案。
 
-**Haohao_MainGame 已接好手機模組。** 要用新版多人流程測試，先照「怎麼測試」指定地圖；不必重掛手機模組。
+**Haohao_MainGame 已接好手機模組。** 房間和地圖已設定好的話，直接照「怎麼測試」開一局，不必重掛手機模組。
 
 ## 1. 要拖哪三個物件
 
@@ -43,23 +43,26 @@ cd WebApp
 npm start
 ```
 
-### 再開 Unity 主機（ServerBootstrap）
+### 每次開一局（ServerBootstrap）
 
-1. 停止 Play。在 Project 開 `Assets/_Project/Scenes/_flow test/ServerBootstrap.unity`，選 **ServerConnectionManager**。把 **Room Name** 設成 `Haohao_MainGame`、**Region** 設成 `asia`，保留 **Start On Play** 勾選。這裡填的是 **Fusion 房名**，不是場景路徑。
-2. 要讓 **Load MainGame** 載入 Haohao 地圖，另外選 `Assets/Resources/NetworkSceneSettings.asset`，把 **Main Game Scene** 設成下列完整路徑。這個場景已在 Build Profiles 的 Scene List 啟用。
+1. 在 Unity 選 **LiveStock → Connection Test → Start Server**。等 **LiveStock Server** 顯示房名 `Haohao_MainGame`、地區 `asia`。
+2. 選 **LiveStock → Connection Test → Open Desktop Client Menu** 新增一位桌面測試玩家。按 **F2** 切到玩家畫面，看到 **Join Fusion** 才填資料。
+3. 把 **Room name** 改成 `Haohao_MainGame`，**Region code** 用 `asia`，按 **CONNECT**。
+4. 按 **F2** 切回 **LiveStock Server**。等 **Loaded: 1/1**（多位玩家時等全員就緒），先按 **Load MainGame**。
+5. 地圖載入完成、**Start Game** 可按後再按下去，才算正式開始。測 CCTV 時讓 Unity 的 **Game** 分頁留在 Server 視角。
+
+這位 Desktop Client 是 Unity 裡的電腦測試玩家，不是手機獵人。手機獵人和觀眾從下方的網頁加入。
+
+### 第一次設定，或換房間／地圖時才改
+
+1. 停止 Play。開 `Assets/_Project/Scenes/_flow test/ServerBootstrap.unity`，選 **ServerConnectionManager**。**Room Name** 設 `Haohao_MainGame`、**Region** 設 `asia`，保留 **Start On Play** 勾選。房名不是場景路徑。
+2. 在 `Assets/Resources/NetworkSceneSettings.asset` 的 **Main Game Scene** 欄位填下列路徑。這個場景已在 Build Profiles 的 Scene List 啟用。
 
    ```text
    Assets/_Project/Scenes/Haohao_test_scene/Haohao_MainGame.unity
    ```
 
-3. 先確認這份測試地圖有啟用的 **Flow Scene Marker**（`Stage = 2`，`VR Spawn Point` 指向地圖內的出生點）。如果沒有，在測試地圖的根物件新增一個 `Map Network Setup` 元件（會一併加入 `Flow Scene Marker`），設定 Stage 與出生點即可。沿用原有 NPC 生成器，不用再拖一份含生成器的 Prefab。缺少這個標記時，地圖可能載入但 **Start Game** 不會解鎖。
-4. 儲存測試設定後，從 **LiveStock → Connection Test → Start Server** 開服。工具會開 Play 並載入 `ServerBootstrap`，不用再開舊 `Menu` 或按 **Start Local Dedicated Server**。
-
-### 加入桌面測試玩家並開始遊戲
-
-1. 等主機 Lobby 開好，選 **LiveStock → Connection Test → Open Desktop Client Menu**。
-2. 在 **Join Fusion** 輸入跟主機相同的 **Room name** `Haohao_MainGame` 和 **Region code** `asia`，按 **CONNECT**。這位是讓 Lobby 能開始的 Unity 桌面測試玩家，不是手機獵人；手機獵人從下面的網頁加入。
-3. 按 **F2** 回到 Server 視角。等 `Loaded` 顯示所有玩家已就緒，按 **Load MainGame**；進地圖後再等一次 `Loaded`，按 **Start Game**。測 CCTV 時保留 Server 視角跟 Game 分頁。
+3. 若載完圖後 **Start Game** 仍不能按，確認地圖裡有啟用的 **Flow Scene Marker**，且 `Stage = 2`、`VR Spawn Point` 指向地圖內的出生點。若沒有，在地圖根物件加 `Map Network Setup`（會一併加入標記），沿用原有 NPC 生成器，不要再加一份。
 
 `NetworkSceneSettings.asset` 是共用設定。如果只是本機改用 Haohao 地圖，測完把 **Main Game Scene** 恢復成原本的值；不要把測試房名或測試地圖設定一起提交。
 
