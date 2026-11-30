@@ -40,7 +40,7 @@ namespace LiveStock.VR
         [SerializeField, Min(0.01f)] private float deceleration = 3.8f;
         [Tooltip("Maximum rotation of the sheep and tracking origin in degrees per second.")]
         [SerializeField, Min(1f)] private float turnSpeed = 55f;
-        [Tooltip("Maximum body rotation in degrees per second while holding the thumbstick left or right to aim.")]
+        [Tooltip("Maximum body rotation in degrees per second while holding the thumbstick left or right.")]
         [SerializeField, Min(1f)] private float thumbstickTurnSpeed = 55f;
         [Tooltip("Horizontal distance from the destination at which to stop walking.")]
         [SerializeField, Min(0.05f)] private float arrivalRadius = 0.25f;
@@ -266,7 +266,7 @@ namespace LiveStock.VR
             return Mathf.InverseLerp(swingDeadZone, Mathf.Max(swingDeadZone + 0.01f, fullSpeedSwing), swingSpeed);
         }
 
-        /// <summary>Drives Meta's existing forward arc and confirms only when the active stick returns to center.</summary>
+        /// <summary>Starts Meta aim with a forward push and handles sideways input as manual turning.</summary>
         private sealed class ThumbstickAim : IActiveState, ISelector
         {
             private const float AimThreshold = 0.5f;
@@ -335,10 +335,14 @@ namespace LiveStock.VR
                 }
 
                 float lateral = Mathf.Abs(input.x);
-                Active |= input.y >= AimThreshold || lateral >= AimThreshold;
-                return Active && lateral > Mathf.Abs(input.y)
-                    ? Mathf.Sign(input.x) * Mathf.InverseLerp(CenterThreshold, 1f, lateral)
-                    : 0f;
+                if (lateral > Mathf.Abs(input.y))
+                {
+                    Active = false;
+                    return Mathf.Sign(input.x) * Mathf.InverseLerp(CenterThreshold, 1f, lateral);
+                }
+
+                Active |= input.y >= AimThreshold;
+                return 0f;
             }
 
             public void Reset()
