@@ -6,8 +6,12 @@ using UnityEngine;
 /// <summary>Server-owned room state that survives Lobby-to-MainGame scene changes.</summary>
 public sealed class LobbySessionState : NetworkBehaviour
 {
-    public enum SessionPhase { Lobby = 1, LoadingMainGame = 2, AwaitingStart = 3, Running = 4 }
+    public enum SessionPhase { Lobby = 1, LoadingMainGame = 2, AwaitingStart = 3, Running = 4, Ended = 5 }
+    public enum RoundWinner { None, Hunters }
+    public const int RoundDurationSeconds = 180;
     [Networked] public SessionPhase Phase { get; set; }
+    [Networked] public TickTimer RoundTimer { get; private set; }
+    [Networked] public RoundWinner Winner { get; private set; }
     [Networked] public int PlayerCount { get; set; }
     [Networked] public int LoadedPlayers { get; set; }
 
@@ -21,7 +25,28 @@ public sealed class LobbySessionState : NetworkBehaviour
     void Awake() => World = GetComponent<NetworkWorld>();
 
     public bool CanLoadMap => ReadyAt(SessionPhase.Lobby);
-    public bool CanStart => ReadyAt(SessionPhase.AwaitingStart);
+    public bool CanStart => ReadyAt(SessionPhase.AwaitingStart) && World != null && World.HasActiveVRPlayers;
+    public int RemainingSeconds => Phase == SessionPhase.Running
+        ? Mathf.Clamp(Mathf.CeilToInt(RoundTimer.RemainingTime(Runner) ?? 0f), 0, RoundDurationSeconds)
+        : Phase == SessionPhase.Ended ? 0 : RoundDurationSeconds;
+    public string ClockText => $"{RemainingSeconds / 60:0}:{RemainingSeconds % 60:00}";
+
+    public bool TryStartRound()
+    {
+        if (!CanStart) return false;
+        Winner = RoundWinner.None;
+        RoundTimer = TickTimer.CreateFromSeconds(Runner, RoundDurationSeconds);
+        Phase = SessionPhase.Running;
+        return true;
+    }
+
+    public void EndHuntersWin()
+    {
+        if (!Object.HasStateAuthority || Phase != SessionPhase.Running) return;
+        Winner = RoundWinner.Hunters;
+        RoundTimer = default;
+        Phase = SessionPhase.Ended;
+    }
 
     bool ReadyAt(SessionPhase phase) => Object != null && Object.IsValid && Object.HasStateAuthority
         && Phase == phase && PlayerCount > 0 && LoadedPlayers == PlayerCount
@@ -52,6 +77,7 @@ public sealed class LobbySessionState : NetworkBehaviour
         if (Phase == SessionPhase.LoadingMainGame && !Runner.IsSceneManagerBusy
             && marker != null && marker.Stage == 2 && LoadedPlayers == PlayerCount)
             Phase = SessionPhase.AwaitingStart;
+        if (Phase == SessionPhase.Running && RoundTimer.Expired(Runner)) EndHuntersWin();
     }
 
     void Update()

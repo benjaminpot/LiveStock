@@ -5,9 +5,16 @@ export function formatMissionStatus(state) {
       state.required < 1 || state.collected < 0 || state.collected > state.required ||
       (state.completed !== undefined && typeof state.completed !== 'boolean') ||
       (state.running !== undefined && typeof state.running !== 'boolean') ||
+      (state.remainingSeconds !== undefined && (!Number.isInteger(state.remainingSeconds) || state.remainingSeconds < 0 || state.remainingSeconds > 180)) ||
+      (state.winner !== undefined && !['', 'hunters'].includes(state.winner)) ||
       (state.completed === true && state.collected !== state.required)) return null;
-  return state.completed && state.collected === state.required ? '蘋果已收集完成！'
+  const mission = state.completed && state.collected === state.required ? '蘋果已收集完成！'
     : state.running ? `羊方已收集 ${state.collected}/${state.required} 顆蘋果` : '等待羊方開始收集';
+  const alive = Number.isInteger(state.alivePlayers) && state.alivePlayers >= 0
+    ? `　·　VR 存活 ${state.alivePlayers} 人` : '';
+  const clock = state.running && Number.isInteger(state.remainingSeconds)
+    ? `　·　剩餘 ${Math.floor(state.remainingSeconds / 60)}:${String(state.remainingSeconds % 60).padStart(2, '0')}` : '';
+  return `${mission}${alive}${clock}`;
 }
 
 // Layout is kept separate from VideoPlayer so the page can be redesigned later.
@@ -69,7 +76,10 @@ export class CCTVPanel {
       }
       if (state?.type === 'mission-status') {
         const text = formatMissionStatus(state);
-        if (text !== null && this.mission) this.mission.textContent = text;
+        if (text !== null) {
+          if (this.mission) this.mission.textContent = text;
+          this.onMissionStatus?.(state);
+        }
         return;
       }
       if (state?.type === 'money-state') {

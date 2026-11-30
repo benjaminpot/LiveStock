@@ -264,7 +264,7 @@ GameObject:
   m_Component:
   - component: {fileID: 367464865565828589}
   - component: {fileID: 6118032243220613127}
-  m_Layer: 7
+  m_Layer: 0
   m_Name: SheepWhite22
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1416,7 +1416,7 @@ GameObject:
   m_Component:
   - component: {fileID: 6736725964587952120}
   - component: {fileID: 8540644154765966232}
-  m_Layer: 7
+  m_Layer: 0
   m_Name: SheepWhite17(horn)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1510,7 +1510,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8637470804529783531}
   - component: {fileID: 1955744461481908075}
-  m_Layer: 7
+  m_Layer: 0
   m_Name: SheepWhite19(neck)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1822,7 +1822,7 @@ GameObject:
   m_Component:
   - component: {fileID: 327587337277287445}
   - component: {fileID: 845459990528766825}
-  m_Layer: 7
+  m_Layer: 0
   m_Name: SheepWhite1(jaw)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -2301,7 +2301,7 @@ GameObject:
   m_Component:
   - component: {fileID: 278566656539143489}
   - component: {fileID: 7447355076440443387}
-  m_Layer: 7
+  m_Layer: 0
   m_Name: SheepWhite5(head)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -3364,6 +3364,7 @@ GameObject:
   - component: {fileID: 1526668204617744768}
   - component: {fileID: 6570794608164051047}
   - component: {fileID: 8961714670493895856}
+  - component: {fileID: 8827908112901996389}
   m_Layer: 0
   m_Name: NetworkVRSheep
   m_TagString: Untagged
@@ -3483,6 +3484,27 @@ MonoBehaviour:
   captureOnServer: 0
   _HasPose:
     RawValue: 0
+--- !u!65 &8827908112901996389
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5031742066727269652}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.55, y: 1.3, z: 1.65}
+  m_Center: {x: 0, y: 0.6, z: 0.2}
 --- !u!1 &5063770829547129872
 GameObject:
   m_ObjectHideFlags: 0
@@ -4312,13 +4334,13 @@ MonoBehaviour:
   solvers:
     leftFoot:
       executedInEditor: 0
-      IKPosition: {x: 1.3729693, y: 1.2929444, z: 20.750708}
+      IKPosition: {x: -0.1645328, y: 0.09134328, z: -0.5698717}
       IKPositionWeight: 0.23
       root: {fileID: 3882302767402778936}
       target: {fileID: 2889389641998474026}
       IKRotationWeight: 0.03
-      IKRotation: {x: 0.1639726, y: -0.7380491, z: -0.1332561, w: 0.6408114}
-      bendNormal: {x: -0.03731085, y: 0.00048784472, z: -0.0021645923}
+      IKRotation: {x: 0.26398167, y: -0.68169725, z: -0.2569057, w: 0.63214076}
+      bendNormal: {x: -0.03736472, y: 0.0005170443, z: 0.00078009616}
       bone1:
         transform: {fileID: 5352950252913886526}
         weight: 1
@@ -4356,13 +4378,13 @@ MonoBehaviour:
       bendGoal: {fileID: 0}
     rightFoot:
       executedInEditor: 0
-      IKPosition: {x: 1.6870106, y: 1.2929444, z: 20.750708}
+      IKPosition: {x: 0.14866002, y: 0.09677273, z: -0.5922942}
       IKPositionWeight: 0.23
       root: {fileID: 3882302767402778936}
       target: {fileID: 4671414948484021735}
       IKRotationWeight: 0.03
-      IKRotation: {x: 0.6408114, y: 0.13325611, z: -0.7380491, w: -0.16397259}
-      bendNormal: {x: -0.03731085, y: -0.00048784472, z: 0.0021645923}
+      IKRotation: {x: 0.57731813, y: 0.24829274, z: -0.7295538, w: -0.26982513}
+      bendNormal: {x: -0.03705471, y: -0.0018072035, z: 0.0045478074}
       bone1:
         transform: {fileID: 93724009095693768}
         weight: 1
@@ -4400,13 +4422,13 @@ MonoBehaviour:
       bendGoal: {fileID: 0}
     leftHand:
       executedInEditor: 0
-      IKPosition: {x: 1.4173186, y: 1.2930379, z: 21.450335}
+      IKPosition: {x: -0.09330489, y: -0.06392604, z: -0.23549867}
       IKPositionWeight: 0
       root: {fileID: 3882302767402778936}
       target: {fileID: 0}
       IKRotationWeight: 0
-      IKRotation: {x: -0.14520913, y: 0.6919841, z: 0.14538778, w: -0.69205123}
-      bendNormal: {x: -0.005262415, y: -0.000000016552804, z: 0.000002303913}
+      IKRotation: {x: -0.39659566, y: 0.53007936, z: 0.42588872, w: -0.6167228}
+      bendNormal: {x: -0.005218774, y: -0.00020021627, z: 0.00064988085}
       bone1:
         transform: {fileID: 7452498520475787715}
         weight: 1
@@ -4444,13 +4466,13 @@ MonoBehaviour:
       bendGoal: {fileID: 0}
     rightHand:
       executedInEditor: 0
-      IKPosition: {x: 1.6426615, y: 1.2929437, z: 21.443075}
+      IKPosition: {x: 0.12934831, y: -0.05014646, z: -0.2681752}
       IKPositionWeight: 0
       root: {fileID: 3882302767402778936}
       target: {fileID: 0}
       IKRotationWeight: 0
-      IKRotation: {x: -0.69112366, y: -0.1497396, z: 0.6910555, w: 0.14956136}
-      bendNormal: {x: -0.005262227, y: 0.000000045545676, z: -0.0000023035223}
+      IKRotation: {x: -0.5277118, y: -0.40007064, z: 0.61390287, w: 0.42963612}
+      bendNormal: {x: -0.0052192817, y: -0.00019676375, z: 0.0006468332}
       bone1:
         transform: {fileID: 6909434378246366306}
         weight: 1
@@ -4488,7 +4510,7 @@ MonoBehaviour:
       bendGoal: {fileID: 0}
     spine:
       executedInEditor: 0
-      IKPosition: {x: 1.5299901, y: 2.0423667, z: 21.54336}
+      IKPosition: {x: 0.07783056, y: 0.37823376, z: 0.36287335}
       IKPositionWeight: 0.176
       root: {fileID: 3882302767402778936}
       target: {fileID: 1187720270110767931}
@@ -4499,34 +4521,34 @@ MonoBehaviour:
       bones:
       - transform: {fileID: 6319766389225246126}
         weight: 1
-        solverPosition: {x: 1.52999, y: 1.942885, z: 21.064106}
-        solverRotation: {x: -0.7070742, y: 0.006787071, z: 0.7070742, w: -0.006787071}
+        solverPosition: {x: 0.01940766, y: 0.6074712, z: -0.07482119}
+        solverRotation: {x: -0.64336056, y: -0.18325399, z: 0.72108406, w: 0.18039708}
         defaultLocalPosition: {x: -0.26782662, y: 1.4210854e-16, z: 7.89542e-16}
-        defaultLocalRotation: {x: 1.32100844e-14, y: 1.8200959e-16, z: 0.045802362, w: 0.99895054}
-        length: 0.24806587
+        defaultLocalRotation: {x: 0.0008452088, y: -0.018434007, z: -0.05894233, w: 0.99809086}
+        length: 0.24806558
         sqrMag: 0
-        axis: {x: -0.24806589, y: 0.000000020667876, z: -0.00000012900277}
+        axis: {x: -0.24806562, y: 0.000000054832107, z: -0.000000011258245}
       - transform: {fileID: 5764669118229466006}
         weight: 1
-        solverPosition: {x: 1.5299901, y: 1.9476469, z: 21.312126}
-        solverRotation: {x: -0.693789, y: 0.13659045, z: 0.693789, w: -0.13659045}
+        solverPosition: {x: 0.045972563, y: 0.48444068, z: 0.13894111}
+        solverRotation: {x: -0.64298296, y: -0.15804073, z: 0.73400927, w: 0.15108472}
         defaultLocalPosition: {x: -0.24806556, y: -2.842171e-16, z: -9.82903e-15}
-        defaultLocalRotation: {x: 4.6081155e-15, y: -1.1370914e-15, z: 0.18374158, w: 0.9829746}
-        length: 0.24988164
+        defaultLocalRotation: {x: 0.0017591489, y: -0.00941099, z: 0.03962037, w: 0.999169}
+        length: 0.24988095
         sqrMag: 0
-        axis: {x: -0.2498817, y: 0.00000016665257, z: -0.00000006029886}
+        axis: {x: -0.249881, y: 0.000000012477578, z: -0.000000014660004}
       - transform: {fileID: 7298862380535563374}
         weight: 1
-        solverPosition: {x: 1.5299901, y: 2.0423667, z: 21.54336}
-        solverRotation: {x: -0.6407934, y: 0.29897135, z: 0.6407934, w: -0.29897135}
+        solverPosition: {x: 0.07783056, y: 0.37823376, z: 0.36287335}
+        solverRotation: {x: -0.56130624, y: -0.31499422, z: 0.69175345, w: 0.32740065}
         defaultLocalPosition: {x: -0.249881, y: 2.842171e-16, z: -1.2045783e-14}
-        defaultLocalRotation: {x: 3.771381e-15, y: -2.9101424e-15, z: 0.23979348, w: 0.97082394}
+        defaultLocalRotation: {x: 0.003824857, y: -0.028629985, z: -0.24962837, w: 0.9679108}
         length: 0
         sqrMag: 0
-        axis: {x: -0.38413793, y: 0.3033461, z: -0.00000014777504}
+        axis: {x: -0.4436045, y: -0.22281933, z: 0.03325935}
     lookAt:
       executedInEditor: 0
-      IKPosition: {x: 1.5299901, y: 2.0423667, z: 24.54336}
+      IKPosition: {x: 0.07783056, y: 0.37823376, z: 3.3628733}
       IKPositionWeight: 0
       root: {fileID: 3882302767402778936}
       target: {fileID: 0}
@@ -4536,30 +4558,30 @@ MonoBehaviour:
         solverPosition: {x: 0, y: 0, z: 0}
         solverRotation: {x: 0, y: 0, z: 0, w: 1}
         defaultLocalPosition: {x: -0.26782662, y: 1.4210854e-16, z: 7.89542e-16}
-        defaultLocalRotation: {x: 1.32100844e-14, y: 1.8200959e-16, z: 0.045802362, w: 0.99895054}
+        defaultLocalRotation: {x: 0.0008452088, y: -0.018434007, z: -0.05894233, w: 0.99809086}
         length: 0
         sqrMag: 0
-        axis: {x: -0.99981576, y: 0.019195853, z: -0.000000039486622}
+        axis: {x: -0.8617171, y: -0.49640378, z: 0.105010346}
         baseForwardOffsetEuler: {x: 0, y: 0, z: 0}
       - transform: {fileID: 5764669118229466006}
         weight: 1
         solverPosition: {x: 0, y: 0, z: 0}
         solverRotation: {x: 0, y: 0, z: 0, w: 1}
         defaultLocalPosition: {x: -0.24806556, y: -2.842171e-16, z: -9.82903e-15}
-        defaultLocalRotation: {x: 4.6081155e-15, y: -1.1370914e-15, z: 0.18374158, w: 0.9829746}
+        defaultLocalRotation: {x: 0.0017591489, y: -0.00941099, z: 0.03962037, w: 0.999169}
         length: 0
         sqrMag: 0
-        axis: {x: -0.9253725, y: 0.37905982, z: -0.00000026077032}
+        axis: {x: -0.89615583, y: -0.42629653, z: 0.12319209}
         baseForwardOffsetEuler: {x: 0, y: 0, z: 0}
       - transform: {fileID: 7298862380535563374}
         weight: 1
         solverPosition: {x: 0, y: 0, z: 0}
         solverRotation: {x: 0, y: 0, z: 0, w: 1}
         defaultLocalPosition: {x: -0.249881, y: 2.842171e-16, z: -1.2045783e-14}
-        defaultLocalRotation: {x: 3.771381e-15, y: -2.9101424e-15, z: 0.23979348, w: 0.97082394}
+        defaultLocalRotation: {x: 0.003824857, y: -0.028629985, z: -0.24962837, w: 0.9679108}
         length: 0
         sqrMag: 0
-        axis: {x: -0.6424646, y: 0.76631546, z: -0.000000059604645}
+        axis: {x: -0.5703124, y: -0.80334073, z: 0.17142789}
         baseForwardOffsetEuler: {x: 0, y: 0, z: 0}
       head:
         transform: {fileID: 6210820516191533150}
@@ -4567,10 +4589,10 @@ MonoBehaviour:
         solverPosition: {x: 0, y: 0, z: 0}
         solverRotation: {x: 0, y: 0, z: 0, w: 1}
         defaultLocalPosition: {x: -0.14511472, y: 5.32907e-16, z: -1.1839491e-14}
-        defaultLocalRotation: {x: 0, y: 0, z: 0.3401824, w: 0.94035953}
+        defaultLocalRotation: {x: 0.0590134, y: 0.07145088, z: 0.94772613, w: 0.30533165}
         length: 0
         sqrMag: 0
-        axis: {x: 0.015821695, y: 0.9998752, z: -0.00000035762787}
+        axis: {x: 0.00000011920929, y: 1.0000004, z: -0.00000035762787}
         baseForwardOffsetEuler: {x: 0, y: 0, z: 0}
       eyes:
       - transform: {fileID: 4701649281826865727}
@@ -4581,7 +4603,7 @@ MonoBehaviour:
         defaultLocalRotation: {x: -0.42487657, y: 0.56522554, z: 0.42487657, w: 0.56522554}
         length: 0
         sqrMag: 0
-        axis: {x: 0, y: 0.26268655, z: 0.96488124}
+        axis: {x: -0.00000017851757, y: 0.2779199, z: 0.96060425}
         baseForwardOffsetEuler: {x: 0, y: 0, z: 0}
       - transform: {fileID: 5908158772286397475}
         weight: 1
@@ -4591,7 +4613,7 @@ MonoBehaviour:
         defaultLocalRotation: {x: -0.42487657, y: 0.56522554, z: 0.42487657, w: 0.56522554}
         length: 0
         sqrMag: 0
-        axis: {x: 0, y: 0.26268655, z: 0.96488124}
+        axis: {x: -0.00000017851757, y: 0.2779199, z: 0.96060425}
         baseForwardOffsetEuler: {x: 0, y: 0, z: 0}
       bodyWeight: 0.5
       headWeight: 1
@@ -4641,7 +4663,7 @@ MonoBehaviour:
         solverPosition: {x: 0, y: 0, z: 0}
         solverRotation: {x: 0, y: 0, z: 0, w: 1}
         defaultLocalPosition: {x: -0.26782662, y: 1.4210854e-16, z: 7.89542e-16}
-        defaultLocalRotation: {x: 1.32100844e-14, y: 1.8200959e-16, z: 0.045802362, w: 0.99895054}
+        defaultLocalRotation: {x: 0.0008452088, y: -0.018434007, z: -0.05894233, w: 0.99809086}
         length: 0
         sqrMag: 0
         axis: {x: -1, y: -0, z: -0}
@@ -4650,7 +4672,7 @@ MonoBehaviour:
         solverPosition: {x: 0, y: 0, z: 0}
         solverRotation: {x: 0, y: 0, z: 0, w: 1}
         defaultLocalPosition: {x: -0.24806556, y: -2.842171e-16, z: -9.82903e-15}
-        defaultLocalRotation: {x: 4.6081155e-15, y: -1.1370914e-15, z: 0.18374158, w: 0.9829746}
+        defaultLocalRotation: {x: 0.0017591489, y: -0.00941099, z: 0.03962037, w: 0.999169}
         length: 0
         sqrMag: 0
         axis: {x: -1, y: -0, z: -0}
@@ -4659,7 +4681,7 @@ MonoBehaviour:
         solverPosition: {x: 0, y: 0, z: 0}
         solverRotation: {x: 0, y: 0, z: 0, w: 1}
         defaultLocalPosition: {x: -0.249881, y: 2.842171e-16, z: -1.2045783e-14}
-        defaultLocalRotation: {x: 3.771381e-15, y: -2.9101424e-15, z: 0.23979348, w: 0.97082394}
+        defaultLocalRotation: {x: 0.003824857, y: -0.028629985, z: -0.24962837, w: 0.9679108}
         length: 0
         sqrMag: 0
         axis: {x: -1, y: -0, z: -0}
@@ -4675,10 +4697,10 @@ MonoBehaviour:
       transform: {fileID: 2239235637594556810}
       target: {fileID: 0}
       positionOffset: {x: 0, y: 0, z: 0}
-      position: {x: 1.52999, y: 1.9622693, z: 20.796982}
+      position: {x: -8.077936e-30, y: 0.71226937, z: -0.32052788}
       positionWeight: 0
       rotationOffset: {x: 0, y: 0, z: 0}
-      rotation: {x: -0, y: 270, z: 175.8495}
+      rotation: {x: 0.9906625, y: 274.09497, z: 156.9615}
       rotationWeight: 0
 --- !u!1 &6448504955523965752
 GameObject:

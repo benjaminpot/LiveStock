@@ -171,9 +171,11 @@ npm start
 
 現在可以買道具、放進物品欄、選取後發射，並對 NPC 造成傷害；也可以由 Unity 切進瘋狂模式，改用每發付費的連發槍。
 
-**四種道具目前都用球體測試。寶貝球還不能捕捉、狙擊槍還不是射線、炸彈還沒有範圍爆炸。這個模組也還沒接 VR 玩家受擊與淘汰。**
+**四種道具目前都用球體測試。寶貝球還不能捕捉、狙擊槍還不是射線、炸彈還沒有範圍爆炸。** 投射物現在可與 `NetworkVRSheep` 根物件的實體 BoxCollider 碰撞，並透過 `NetworkWorld.TryEliminateVRPlayer` 觸發 VR 淘汰；此跨連線流程尚待重新 Play 驗收，也沒有專用的 VR 命中特效。
 
-原 MainGame 沒有一起改成這套接法；請先用上面的測試場景。實體手機和 Safari 尚未完成驗收，先前測的是電腦 Chromium。
+`Assets/_Project/Scenes/_flow test/MainGame.unity` 現在也已在 `ServerOnly` 下放入三個管理器，並將 ShopManager、ItemUseManager 和 CCTV View Switcher 的五個引用接到場景物件。場景中的 FruitManager 也已接到 CCTV View Switcher，收滿場景設定的水果時可呼叫 `EnterCrazyMode()`。`NetworkSceneSettings` 原本就指向此場景，正常 flow 不必再切到 Haohao 測試場景。`_flow test` 的商品測試價格與 Haohao 場景相同：10,000／10,000／59,900／59,900。
+
+目前 `_flow test` 的 FruitManager 設定為 **3 顆**，且只有 3 個水果圖示；交接文件中的已確認玩法規則是 **5 顆**。這次整合保留場景原值，尚未把玩法與 UI 改成 5 顆。實體手機和 Safari 尚未完成驗收，先前測的是電腦 Chromium；`_flow test` 的實際連線流程仍需驗收。
 
 ## 想調整什麼，就看哪一份
 

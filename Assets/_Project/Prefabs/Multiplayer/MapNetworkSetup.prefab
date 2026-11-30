@@ -138,7 +138,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LiveStock.Multiplayer.RandomNPCSpawner
   Groups:
-  - Prefab: {fileID: 1066903083972310515, guid: f2c6d83234b37884fa694b2eddfc36ee, type: 3}
+  - Prefab: {fileID: 1066903083972310515, guid: 41e45b28b64bafe418becf92388f90a0, type: 3}
     MinCount: 60
     MaxCount: 60
   AreaSize: {x: 50, y: 50}

@@ -10,16 +10,24 @@ public sealed class VRNetworkAvatar : NetworkBehaviour
     NetworkTargetPose targets;
     static readonly Dictionary<NetworkRunner, VRNetworkAvatar> localAvatars = new();
     public bool HasPose => targets != null && targets.HasPose;
+    public PlayerRef Player => Object != null && Object.IsValid ? Object.InputAuthority : PlayerRef.None;
     [Networked] public NetworkBool TrackingValid { get; private set; }
     [Networked] public NetworkBool IsSpottedByCCTV { get; private set; }
     public VRTrackedPose Pose => new VRTrackedPose
     {
         RootPosition = transform.position, RootRotation = transform.rotation,
         Head = targets.State.Head, LeftHand = targets.State.Left, RightHand = targets.State.Right,
+        ViewHead = targets.State.ViewHead, ViewHeadRotation = targets.State.ViewHeadRotation,
         HeadRotation = targets.State.HeadRotation, LeftRotation = targets.State.LeftRotation,
         RightRotation = targets.State.RightRotation
     };
     public RemoteVRPoseTargets VisualTargets => visualTargets;
+    public bool TryGetViewHeadPose(out Vector3 position, out Quaternion rotation)
+    {
+        position = default;
+        rotation = Quaternion.identity;
+        return targets != null && targets.TryGetViewHeadPose(out position, out rotation);
+    }
 
     /// <summary>Returns this Runner's locally controlled sheep, or null before spawn/after despawn.</summary>
     public static VRNetworkAvatar LocalFor(NetworkRunner runner) =>

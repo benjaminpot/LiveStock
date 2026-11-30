@@ -22,12 +22,24 @@ public sealed class PlayerGameplay : MonoBehaviour
     private FruitPickup hovered;
     private int previousCount = -1;
     private NetworkWorld previousWorld;
+    private bool eliminated;
+    private Canvas vrGameplayCanvas;
+    private bool vrGameplayCanvasWasEnabled;
+    private bool roundResultHidden;
+    private bool roundResultCanvasWasEnabled;
+    public bool IsEliminated => eliminated;
     public string Feedback => stateText != null ? stateText.text : feedback;
     public bool CanInteract => owner != null && owner.IsConnected && !owner.IsBusy
         && !owner.Runner.IsSceneManagerBusy && owner.State != null
-        && owner.State.Phase == LobbySessionState.SessionPhase.Running;
+        && owner.State.Phase == LobbySessionState.SessionPhase.Running && !eliminated;
 
-    void Awake() => owner = GetComponent<ConnectionManager>();
+    void Awake()
+    {
+        owner = GetComponent<ConnectionManager>();
+        if (owner.IsDesktop || stateText == null) return;
+        vrGameplayCanvas = stateText.GetComponentInParent<Canvas>();
+        if (VRGameplayFont.Asset != null) stateText.font = VRGameplayFont.Asset;
+    }
 
     /// <summary>Samples only this client's body; desktop uses the original test-player capsule dimensions.</summary>
     public PlayerBodyPose ReadBody()
@@ -68,6 +80,42 @@ public sealed class PlayerGameplay : MonoBehaviour
         owner.SetGameplayFeedback(message);
     }
 
+    public void MarkEliminated()
+    {
+        eliminated = true;
+        feedbackUntil = 0;
+        hovered = null;
+        hoverFrame = -1;
+        if (vrGameplayCanvas != null)
+        {
+            vrGameplayCanvasWasEnabled = vrGameplayCanvas.enabled;
+            vrGameplayCanvas.enabled = false;
+        }
+    }
+
+    public void ResetEliminated()
+    {
+        bool wasEliminated = eliminated;
+        eliminated = false;
+        feedbackUntil = 0;
+        if (wasEliminated && vrGameplayCanvas != null) vrGameplayCanvas.enabled = vrGameplayCanvasWasEnabled;
+    }
+
+    public void HideForRoundResult()
+    {
+        if (roundResultHidden || vrGameplayCanvas == null) return;
+        roundResultHidden = true;
+        roundResultCanvasWasEnabled = vrGameplayCanvas.enabled;
+        vrGameplayCanvas.enabled = false;
+    }
+
+    public void RestoreRoundResult()
+    {
+        if (!roundResultHidden) return;
+        roundResultHidden = false;
+        if (vrGameplayCanvas != null) vrGameplayCanvas.enabled = roundResultCanvasWasEnabled;
+    }
+
     void Update()
     {
         if (!owner.IsDesktop || !owner.ViewSelected || !CanInteract) return;
@@ -102,12 +150,17 @@ public sealed class PlayerGameplay : MonoBehaviour
         if (world != null && previousCount >= 0 && count > previousCount)
             ShowFeedback(world.MissionComplete ? "蘋果已收集完成！" : $"已收集蘋果 {count}/{required}");
         previousCount = count;
-        string message = world != null && world.MissionComplete ? $"蘋果已收集完成！　{count}/{required}"
+        string message = eliminated
+            ? $"你已遭淘汰　·　存活 { (world != null ? world.AliveVRPlayerCount : 0) } 人\n觀戰：左手 X 上一位／右手 A 下一位　{GetComponent<VRSpectatorController>()?.TargetLabel}"
+            : world != null && world.MissionComplete ? $"蘋果已收集完成！　{count}/{required}"
             : Time.unscaledTime < feedbackUntil ? feedback
             : !CanInteract ? "等待遊戲開始"
             : hoverFrame >= Time.frameCount - 1 && hovered != null && !hovered.IsCollected
                 ? hovered.IsNearby(ReadBody()) ? $"按扳機收集蘋果　{count}/{required}" : $"請靠近蘋果　{count}/{required}"
                 : $"瞄準蘋果　{count}/{required}";
+        if (!eliminated && owner != null && !owner.IsDesktop && world != null
+            && owner.State != null && owner.State.Phase == LobbySessionState.SessionPhase.Running)
+            message += $"　·　存活 {world.AliveVRPlayerCount} 人　·　{owner.State.ClockText}";
         if (stateText != null) stateText.text = message;
         owner.SetGameplayFeedback(message);
     }
