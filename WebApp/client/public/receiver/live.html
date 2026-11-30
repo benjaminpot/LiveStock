@@ -7,9 +7,16 @@
   <link rel="icon" href="../images/favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="../css/main.css">
   <link rel="stylesheet" href="css/demo.css">
+  <link rel="stylesheet" href="css/round-result.css">
   <title>LiveStock — Farm Watch</title>
 </head>
 <body>
+  <section class="round-result" data-round-result hidden role="dialog" aria-modal="true" aria-labelledby="round-result-title">
+    <div class="round-result-card">
+      <h2 id="round-result-title" data-round-result-title>獵殺方獲勝</h2>
+      <button type="button" data-round-result-leave>返回選單</button>
+    </div>
+  </section>
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="./live.html" aria-label="LiveStock Farm Watch home">
@@ -84,6 +91,8 @@
           <div class="cctv-screens">
             <div class="cctv-screen main-screen">
               <div id="player"></div>
+              <p data-cctv-warmup role="status" hidden>鏡頭暖機中，暫時無法射擊</p>
+              <p data-cctv-disruption role="status" hidden>觀眾干擾中</p>
               <div id="cctvBlackout" class="feed-overlay blackout" role="status" hidden></div>
               <div id="switchingOverlay" class="feed-overlay switching" role="status" hidden>
                 <div class="scanner" aria-hidden="true"></div>
@@ -168,6 +177,12 @@
             <input id="chatInput" type="text" maxlength="160" autocomplete="off" placeholder="輸入情報…" disabled>
             <button type="submit" aria-label="送出訊息" disabled>➤</button>
           </form>
+          <section class="audience-vote" data-audience-vote aria-labelledby="audienceVoteTitle" hidden>
+            <h3 id="audienceVoteTitle">觀眾投票</h3>
+            <p data-vote-status role="status"></p>
+            <p data-vote-timer role="timer"></p>
+            <div data-vote-options></div>
+          </section>
         </section>
 
         <section id="store" class="store-panel" data-shop-panel data-player-only aria-label="Hunting gear store and inventory" hidden>

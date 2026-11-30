@@ -39,6 +39,7 @@ public class ConnectionManager : MonoBehaviour
     public bool IsDesktop => desktopMode || FlowLaunchOptions.DesktopClient;
     public bool IsVRPreview => !IsDesktop && (vrPreviewMode || FlowLaunchOptions.VRPreview);
     public bool ViewSelected { get; private set; } = true;
+    public Camera PreviewCamera => desktopCamera;
     public static IReadOnlyList<ConnectionManager> Clients => instances;
     public void ConfigureDesktop(bool desktop) => desktopMode = desktop;
     static readonly List<ConnectionManager> instances = new();
@@ -263,7 +264,13 @@ public class ConnectionManager : MonoBehaviour
     {
         if (IsBusy || Runner == null) return;
         IsBusy = true;
-        try { await session.ShutdownAsync(); SetStatus("Disconnected. Return to Menu to join again."); }
+        try
+        {
+            await session.ShutdownAsync();
+            GetComponent<PlayerGameplay>()?.ResetEliminated();
+            GetComponent<VRSpectatorController>()?.EndSpectating();
+            SetStatus("Disconnected. Return to Menu to join again.");
+        }
         finally { IsBusy = false; }
     }
 
@@ -273,11 +280,17 @@ public class ConnectionManager : MonoBehaviour
         if (IsBusy || returning) return;
         returning = true;
         await DisconnectAsync();
+        GetComponent<VRSpectatorController>()?.EndSpectating();
+        GetComponent<PlayerGameplay>()?.ResetEliminated();
         if (NetworkProjectConfig.Global.PeerMode == NetworkProjectConfig.PeerModes.Multiple)
         {
             shownStage = 0;
             foreach (var root in menuWorldRoots) if (root != null) root.SetActive(true);
-            if (localVRRig != null) localVRRig.transform.SetPositionAndRotation(menuRigPosition, menuRigRotation);
+            if (localVRRig != null)
+            {
+                localVRRig.GetComponent<LiveStock.VR.SheepArmSwingLocomotion>()?.ClearDestination();
+                localVRRig.transform.SetPositionAndRotation(menuRigPosition, menuRigRotation);
+            }
             if (menuCanvas != null) menuCanvas.gameObject.SetActive(true);
             if (sessionCanvas != null) sessionCanvas.gameObject.SetActive(false);
             if (desktopCamera != null && (IsDesktop || IsVRPreview))
@@ -303,21 +316,24 @@ public class ConnectionManager : MonoBehaviour
         if (marker != null && marker.Stage != shownStage)
         {
             shownStage = marker.Stage;
+            if (localVRRig != null)
+                localVRRig.GetComponent<LiveStock.VR.SheepArmSwingLocomotion>()?.ClearDestination();
             foreach (var root in menuWorldRoots) if (root != null) root.SetActive(false);
             if (menuCanvas != null) menuCanvas.gameObject.SetActive(false);
             if (sessionCanvas != null) sessionCanvas.gameObject.SetActive(true);
             var spawn = marker.VRSpawnPoint;
             if (spawn != null)
             {
-                if (localVRRig != null) localVRRig.transform.SetPositionAndRotation(spawn.position, spawn.rotation);
+                Vector3 playerSpawn = IsDesktop ? spawn.position : marker.VRSpawnPosition(Runner.LocalPlayer.PlayerId);
+                if (localVRRig != null) localVRRig.transform.SetPositionAndRotation(playerSpawn, spawn.rotation);
                 if (desktopCamera != null && desktopCamera.gameObject.activeSelf)
                 {
                     if (desktopPlayer != null) desktopPlayer.Warp(spawn);
-                    else desktopCamera.transform.SetPositionAndRotation(spawn.position + Vector3.up * 1.65f, spawn.rotation);
+                    else desktopCamera.transform.SetPositionAndRotation(playerSpawn + Vector3.up * 1.65f, spawn.rotation);
                     desktopCamera.cullingMask = desktopWorldMask;
                 }
                 if (sessionCanvas != null)
-                    sessionCanvas.transform.SetPositionAndRotation(spawn.position + spawn.rotation * new Vector3(0, 1.5f, 2), spawn.rotation);
+                    sessionCanvas.transform.SetPositionAndRotation(playerSpawn + spawn.rotation * new Vector3(0, 1.5f, 2), spawn.rotation);
             }
         }
         if (state != null)

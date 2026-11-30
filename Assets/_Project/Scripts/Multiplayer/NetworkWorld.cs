@@ -24,6 +24,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     sealed class PlayerEntry
     {
         public bool IsVR;
+        public bool Eliminated;
         public int Stage;
         public bool Spawning;
         public NetworkObject Avatar;
@@ -34,15 +35,17 @@ public sealed class NetworkWorld : NetworkBehaviour
     readonly Dictionary<PlayerRef, PlayerEntry> players = new();
     readonly List<PlayerRef> departed = new();
     LobbySessionState state;
+    CCTVViewSwitcher cctv;
     int sceneGeneration;
     bool npcsStarted;
     [Networked] public int CollectedFruitCount { get; private set; }
     [Networked] public int RequiredFruitCount { get; private set; }
+    [Networked] public int AliveVRPlayerCount { get; private set; }
     public bool MissionComplete => RequiredFruitCount > 0 && CollectedFruitCount >= RequiredFruitCount;
 
     public override void Spawned()
     {
-        if (Object.HasStateAuthority) RequiredFruitCount = 3;
+        if (Object.HasStateAuthority) { RequiredFruitCount = 3; AliveVRPlayerCount = 0; }
     }
     [Header("Runtime diagnostics")]
     [SerializeField, Tooltip("Number of accepted input samples on this Server. Client replicas keep their own zero counter.")]
@@ -51,11 +54,15 @@ public sealed class NetworkWorld : NetworkBehaviour
 
     public int RegisteredPlayerCount => players.Count;
     public int AvatarCount => players.Values.Count(p => p.Avatar != null && p.Avatar.IsValid);
+    public bool HasActiveVRPlayers => players.Any(p => p.Value.IsVR && p.Value.Stage == 2
+        && !p.Value.Eliminated && Runner.ActivePlayers.Contains(p.Key));
 
     /// <summary>Finds the world through that Runner's replicated room object.</summary>
     public static NetworkWorld For(NetworkRunner runner) => LobbySessionState.For(runner)?.World;
 
     void Awake() => state = GetComponent<LobbySessionState>();
+
+    internal void SetCctvSource(CCTVViewSwitcher source) => cctv = source;
 
     /// <summary>Looks up the server-owned avatar belonging to an authenticated player.</summary>
     public bool TryGetPlayer(PlayerRef player, out NetworkObject avatar)
@@ -75,11 +82,14 @@ public sealed class NetworkWorld : NetworkBehaviour
         }
         if (entry.IsVR != isVR) return false;
         bool changedStage = entry.Stage != stage;
+        if (stage == 1) entry.Eliminated = false;
         entry.Stage = stage;
-        var spawn = FlowSceneMarker.For(Runner)?.VRSpawnPoint;
+        var marker = FlowSceneMarker.For(Runner);
+        var spawn = marker != null ? marker.VRSpawnPoint : null;
         if (changedStage && entry.Avatar != null && spawn != null)
         {
-            entry.Avatar.GetComponent<NetworkTransform>().Teleport(spawn.position, spawn.rotation);
+            Vector3 position = entry.IsVR ? marker.VRSpawnPosition(player.PlayerId) : spawn.position;
+            entry.Avatar.GetComponent<NetworkTransform>().Teleport(position, spawn.rotation);
             entry.Avatar.GetComponent<NetworkTargetPose>()?.ResetPose();
         }
         EnsureAvatar(player, entry);
@@ -97,7 +107,9 @@ public sealed class NetworkWorld : NetworkBehaviour
         npcsStarted = false;
         CollectedFruitCount = 0;
         RequiredFruitCount = 3;
-        foreach (var entry in players.Values) { entry.Stage = 0; InvalidateInput(entry); }
+        foreach (var entry in players.Values) { entry.Stage = 0; entry.Eliminated = false; InvalidateInput(entry); }
+        AliveVRPlayerCount = 0;
+        RPC_ResetEliminations();
     }
 
     /// <summary>Removes a departed player's avatar and its registration on the server.</summary>
@@ -105,6 +117,8 @@ public sealed class NetworkWorld : NetworkBehaviour
     {
         if (!Object.HasStateAuthority || !players.Remove(player, out var entry)) return;
         if (entry.Avatar != null && entry.Avatar.IsValid) Runner.Despawn(entry.Avatar);
+        RefreshAliveVRPlayerCount();
+        if (state.Phase == LobbySessionState.SessionPhase.Running && !HasActiveVRPlayers) state.EndHuntersWin();
     }
 
     public override void FixedUpdateNetwork()
@@ -115,6 +129,8 @@ public sealed class NetworkWorld : NetworkBehaviour
             npcsStarted = true;
             FlowSceneMarker.For(Runner)?.GetComponent<MapNetworkSetup>()?.StartGameplay(this);
         }
+        bool allowCctvExposure = state.Phase == LobbySessionState.SessionPhase.Running &&
+            !Runner.IsSceneManagerBusy && cctv != null;
         departed.Clear();
         foreach (var pair in players)
         {
@@ -124,28 +140,38 @@ public sealed class NetworkWorld : NetworkBehaviour
                 EnsureAvatar(pair.Key, pair.Value);
                 if (Runner.TryGetInputForPlayer(pair.Key, out PlayerNetworkInput input)) ApplyInput(pair.Value, input);
                 else if (pair.Value.InputExpiry.ExpiredOrNotRunning(Runner)) InvalidateInput(pair.Value);
+                var entry = pair.Value;
+                if (entry.IsVR && entry.Avatar != null && entry.Avatar.IsValid &&
+                    entry.Avatar.TryGetComponent<VRNetworkAvatar>(out var sheep))
+                {
+                    bool seen = allowCctvExposure && entry.Stage == 2 && entry.Body.IsValid &&
+                        cctv.IsTargetLit(entry.Body.Center, sheep.transform);
+                    sheep.SetCctvExposure(seen);
+                }
             }
         }
         foreach (var player in departed) RemovePlayer(player);
+        RefreshAliveVRPlayerCount();
     }
 
     void EnsureAvatar(PlayerRef player, PlayerEntry entry)
     {
-        if (entry.Avatar != null || entry.Spawning || entry.Stage == 0 || Runner.IsSceneManagerBusy) return;
+        if (entry.Avatar != null || entry.Spawning || entry.Stage == 0 || entry.Eliminated || Runner.IsSceneManagerBusy) return;
         var marker = FlowSceneMarker.For(Runner);
         if (marker == null || marker.Stage != entry.Stage || marker.VRSpawnPoint == null) return;
         var prefab = entry.IsVR ? vrAvatarPrefab : desktopAvatarPrefab;
-        if (prefab != null) SpawnAvatar(player, entry, prefab, marker.VRSpawnPoint);
+        if (prefab != null) SpawnAvatar(player, entry, prefab, marker);
     }
 
-    async void SpawnAvatar(PlayerRef player, PlayerEntry entry, NetworkObject prefab, Transform spawn)
+    async void SpawnAvatar(PlayerRef player, PlayerEntry entry, NetworkObject prefab, FlowSceneMarker marker)
     {
         var runner = Runner;
         int generation = sceneGeneration;
         entry.Spawning = true;
         try
         {
-            var avatar = await runner.SpawnAsync(prefab, spawn.position, spawn.rotation, player,
+            Vector3 position = entry.IsVR ? marker.VRSpawnPosition(player.PlayerId) : marker.VRSpawnPoint.position;
+            var avatar = await runner.SpawnAsync(prefab, position, marker.VRSpawnPoint.rotation, player,
                 flags: NetworkSpawnFlags.DontDestroyOnLoad);
             // A completed spawn may belong to a departed player, an earlier stage or a stopped Runner.
             bool current = this != null && Object != null && Object.IsValid && runner != null && runner.IsRunning
@@ -164,9 +190,10 @@ public sealed class NetworkWorld : NetworkBehaviour
     /// <summary>Consumes tick input identified by Fusion and accepts the owner's movement result.</summary>
     void ApplyInput(PlayerEntry entry, PlayerNetworkInput input)
     {
-        if (input.IsVR != entry.IsVR || entry.Stage == 0
+        if (input.IsVR != entry.IsVR || entry.Eliminated || entry.Stage == 0
             || input.Stage != entry.Stage || Runner.IsSceneManagerBusy || entry.Avatar == null
             || state.Phase == LobbySessionState.SessionPhase.LoadingMainGame
+            || state.Phase == LobbySessionState.SessionPhase.Ended
             || !input.HasPose || !input.Pose.IsFinite)
         {
             InvalidateInput(entry);
@@ -193,6 +220,55 @@ public sealed class NetworkWorld : NetworkBehaviour
             entry.Avatar.GetComponent<VRNetworkAvatar>().SetTrackingValid(false);
     }
 
+    /// <summary>Accepts a VR elimination only for the currently registered avatar on State Authority.</summary>
+    public bool TryEliminateVRPlayer(VRNetworkAvatar avatar)
+    {
+        if (!Object.HasStateAuthority || avatar == null || avatar.Object == null || !avatar.Object.IsValid
+            || state.Phase != LobbySessionState.SessionPhase.Running || Runner.IsSceneManagerBusy) return false;
+
+        PlayerRef player = avatar.Object.InputAuthority;
+        if (!players.TryGetValue(player, out var entry) || !entry.IsVR || entry.Eliminated
+            || entry.Stage != 2 || entry.Avatar != avatar.Object || !Runner.ActivePlayers.Contains(player)) return false;
+
+        entry.Eliminated = true;
+        entry.Body = default;
+        entry.InputExpiry = default;
+        entry.Avatar = null;
+        bool lastPlayer = !HasActiveVRPlayers;
+        if (lastPlayer) state.EndHuntersWin();
+        RPC_PlayerEliminated(player, lastPlayer);
+        Runner.Despawn(avatar.Object);
+        RefreshAliveVRPlayerCount();
+        if (cctv != null)
+            cctv.BroadcastSystemMessage($"VR 玩家 {player.PlayerId} 被抓了！");
+        return true;
+    }
+
+    void RefreshAliveVRPlayerCount()
+    {
+        if (Object.HasStateAuthority)
+            AliveVRPlayerCount = players.Values.Count(p => p.IsVR && p.Stage == 2 && !p.Eliminated);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    void RPC_PlayerEliminated(PlayerRef player, bool roundEnded)
+    {
+        if (Runner.LocalPlayer != player) return;
+        var owner = ConnectionManager.For(Runner);
+        owner?.GetComponent<PlayerGameplay>()?.MarkEliminated();
+        var spectator = owner?.GetComponent<VRSpectatorController>();
+        if (roundEnded) spectator?.ShowRoundResult();
+        else spectator?.ShowDeathScreen();
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    void RPC_ResetEliminations()
+    {
+        var owner = ConnectionManager.For(Runner);
+        owner?.GetComponent<PlayerGameplay>()?.ResetEliminated();
+        owner?.GetComponent<VRSpectatorController>()?.EndSpectating();
+    }
+
     /// <summary>Creates a registered Fusion prefab on this Server and tracks its scene lifetime.</summary>
     public NetworkObject SpawnObject(NetworkObject prefab, Vector3 position, Quaternion rotation)
     {
@@ -212,7 +288,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     void RPC_RequestToggle(NetworkId targetId, RpcInfo info = default)
     {
         if (state.Phase != LobbySessionState.SessionPhase.Running || !players.TryGetValue(info.Source, out var player)
-            || player.Stage != 2 || player.Avatar == null || !Runner.TryFindObject(targetId, out var target)
+            || player.Eliminated || player.Stage != 2 || player.Avatar == null || !Runner.TryFindObject(targetId, out var target)
             || Vector3.Distance(player.Avatar.transform.position, target.transform.position) > 3f) return;
         target.GetComponent<NetworkSwitch>()?.ToggleAsServer();
     }
@@ -229,7 +305,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     {
         string feedback = "玩家尚未準備完成";
         if (state.Phase == LobbySessionState.SessionPhase.Running && !Runner.IsSceneManagerBusy
-            && players.TryGetValue(info.Source, out var player) && player.Stage == 2 && player.Avatar != null
+            && players.TryGetValue(info.Source, out var player) && !player.Eliminated && player.Stage == 2 && player.Avatar != null
             && Runner.TryFindObject(fruitId, out var target) && spawnedSceneObjects.Contains(target)
             && target.TryGetComponent<FruitPickup>(out var fruit))
         {

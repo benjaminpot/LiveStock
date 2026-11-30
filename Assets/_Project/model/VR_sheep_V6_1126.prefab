@@ -16148,7 +16148,7 @@ GameObject:
   m_Component:
   - component: {fileID: 5385039805452373568}
   - component: {fileID: 831160348455290209}
-  m_Layer: 7
+  m_Layer: 8
   m_Name: SheepWhite1(jaw)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -54820,7 +54820,7 @@ GameObject:
   m_Component:
   - component: {fileID: 7528107452093879090}
   - component: {fileID: 7322573703896485130}
-  m_Layer: 7
+  m_Layer: 8
   m_Name: SheepWhite17(horn)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -59240,7 +59240,7 @@ GameObject:
   m_Component:
   - component: {fileID: 7268651786751522119}
   - component: {fileID: 4032807049063570740}
-  m_Layer: 7
+  m_Layer: 8
   m_Name: SheepWhite19(neck)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -63280,7 +63280,7 @@ GameObject:
   m_Component:
   - component: {fileID: 5851694141919836222}
   - component: {fileID: 6858675374635084951}
-  m_Layer: 7
+  m_Layer: 8
   m_Name: SheepWhite5(head)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -83659,7 +83659,6 @@ GameObject:
   - component: {fileID: 2813384420372463046}
   - component: {fileID: 6924290995019308137}
   - component: {fileID: 5317359519131963325}
-  - component: {fileID: 4643485636468480358}
   - component: {fileID: 1800814734568565040}
   - component: {fileID: 559674455240735556}
   m_Layer: 6
@@ -83866,19 +83865,6 @@ MonoBehaviour:
   onRecenterFailed:
     m_PersistentCalls:
       m_Calls: []
---- !u!114 &4643485636468480358
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8309403115944875732}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8893add5a18b041488b633f541ff28b7, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: '::'
-  transformOffset: {x: 0, y: 1.28, z: 0}
 --- !u!114 &1800814734568565040
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -83896,6 +83882,7 @@ MonoBehaviour:
   destinationInteractors:
   - {fileID: 8535037324788638404}
   - {fileID: 7211909126679177235}
+  useDestinationSteering: 0
   swingDeadZone: 0.16
   fullSpeedSwing: 1.35
   handsBelowHead: 0.25
@@ -83906,6 +83893,7 @@ MonoBehaviour:
   acceleration: 2.8
   deceleration: 3.8
   turnSpeed: 55
+  thumbstickTurnSpeed: 55
   arrivalRadius: 0.25
 --- !u!114 &559674455240735556
 MonoBehaviour:

@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 public class FruitManager : MonoBehaviour
 {
+    public CCTVViewSwitcher cctvViewSwitcher;
     public static FruitManager Instance;
     [SerializeField] private int requiredFruitCount = 3;
     [SerializeField] private Image[] appleIcons;
@@ -21,7 +22,7 @@ public class FruitManager : MonoBehaviour
         UpdateAppleUI();
         if (collectedFruitCount >= requiredFruitCount)
         {
-            Debug.Log("任務完成！出口開啟！");
+            cctvViewSwitcher.EnterCrazyMode();
         }
     }
     private void UpdateAppleUI()

@@ -41,19 +41,22 @@ public sealed class NetworkInputSource : MonoBehaviour
     {
         Clear();
         if (owner == null || !owner.IsConnected || owner.Runner.IsSceneManagerBusy || owner.State == null
-            || owner.State.Phase == LobbySessionState.SessionPhase.LoadingMainGame) return;
+            || owner.State.Phase == LobbySessionState.SessionPhase.LoadingMainGame
+            || owner.State.Phase == LobbySessionState.SessionPhase.Ended) return;
         var marker = FlowSceneMarker.For(owner.Runner);
         if (marker == null) return;
+        var gameplay = owner.GetComponent<PlayerGameplay>();
+        if (gameplay != null && gameplay.IsEliminated) return;
         cached.Stage = marker.Stage;
         cached.IsVR = !owner.IsDesktop;
-        var gameplay = owner.GetComponent<PlayerGameplay>();
         if (gameplay != null) cached.Body = gameplay.ReadBody();
         if (owner.IsDesktop && desktop != null && desktop.isActiveAndEnabled)
         {
             cached.Pose = new VRTrackedPose
             {
                 RootPosition = desktop.transform.position, RootRotation = desktop.transform.rotation,
-                HeadRotation = Quaternion.identity, LeftRotation = Quaternion.identity, RightRotation = Quaternion.identity
+                HeadRotation = Quaternion.identity, LeftRotation = Quaternion.identity, RightRotation = Quaternion.identity,
+                ViewHead = Vector3.up * 1.65f, ViewHeadRotation = Quaternion.identity
             };
             cached.HasPose = true;
         }

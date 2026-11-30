@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { CCTVPanel } from '../public/receiver/js/cctv-panel.js';
 import { CCTVAim } from '../public/receiver/js/cctv-aim.js';
+import { AudienceVotePanel } from '../public/receiver/js/audience-vote-panel.js';
 import { InventoryPanel } from '../public/receiver/js/inventory-panel.js';
 import { ShopPanel } from '../public/receiver/js/shop-panel.js';
 import { ItemUseController } from '../public/receiver/js/item-use-controller.js';
@@ -124,6 +125,42 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
   });
 
   afterEach(() => { aim.dispose(); jest.restoreAllMocks(); jest.useRealTimers(); });
+
+  test('spectators vote yes or no and hunters keep shooting even after switching blurred feeds', () => {
+    const panel = document.querySelector('[data-audience-vote]');
+    const notice = document.querySelector('[data-cctv-disruption]');
+    const vote = new AudienceVotePanel(panel, notice, command => cctv.send(command));
+    let spectator = true;
+    cctv.onState = state => { vote.setState(state, spectator); aim.setState(state); };
+    const ballot = {
+      ...cameraState, audienceVotingEnabled: true,
+      monitors: [...cameraState.monitors, { name: 'Barn', status: 'ready', heat: 0, viewers: 0 }],
+      audienceVote: { roundId: 4, secondsLeft: 15, secondsToNext: 0, votedChoice: 0 }
+    };
+    channel.receive(ballot);
+    const [yes, no] = panel.querySelectorAll('[data-vote-options] button');
+    expect([yes.textContent, no.textContent]).toEqual(['要', '不要']);
+    no.click();
+    channel.receive({ ...ballot, audienceVote: { ...ballot.audienceVote, votedChoice: 2 } });
+    yes.click();
+    expect(channel.sent.filter(command => command.type === 'audience-vote')).toEqual([
+      { type: 'audience-vote', voteRoundId: 4, voteChoice: 2 }
+    ]);
+    expect(no.getAttribute('aria-pressed')).toBe('true');
+
+    spectator = false;
+    channel.receive({ ...ballot, allCamerasDisrupted: true });
+    expect(panel.querySelector('[data-vote-options] button')).toBeNull();
+    expect(notice.hidden).toBe(false);
+    channel.receive({ ...ballot, selectedIndex: 1, selectedIndices: [1, -1], allCamerasDisrupted: true });
+    expect(notice.hidden).toBe(false);
+    ready();
+    click();
+    expect(shots()).toEqual([{ type: 'item-use', requestId: 1, itemId: 'capture-ball',
+      slot: 0, index: 1, x: 0.5, y: 0.5 }]);
+    channel.receive({ ...ballot, selectedIndex: 1, selectedIndices: [1, -1], allCamerasDisrupted: false });
+    expect(notice.hidden).toBe(true);
+  });
 
   test('legacy scenes fire unchanged until a valid item-state opts in', () => {
     for (const state of [itemState(-1), itemState(0.5), itemState('0'), itemState(2147483648), {}]) {
@@ -296,6 +333,51 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     expect(document.querySelector('[data-crosshair]').hidden).toBe(false);
     expect(sound).toHaveBeenCalledWith('shoot');
   });
+  test.each(['normal', 'crazy'])('switch warmup blocks %s shots until the host clears it', mode => {
+    const shoot = mode === 'crazy' ? () => pointer('pointerdown') : click;
+    if (mode === 'crazy') crazy();
+    else ready();
+    shoot();
+    channel.receive(result(shots()[0], 'launched'));
+    const switched = { ...cameraState, selectedIndex: 1, selectedIndices: [1, -1],
+      monitors: [...cameraState.monitors, { ...cameraState.monitors[0], name: 'Barn' }],
+      cooldownRemaining: 3, warmupDuration: 2, warmupRemaining: 2 };
+    channel.receive(switched);
+    expect(document.querySelector('[data-cctv-warmup]').hidden).toBe(false);
+    expect(document.querySelector('[data-crosshair]').hidden).toBe(true);
+    advance(300);
+    shoot();
+    expect(shots()).toHaveLength(1);
+    advance(2200);
+    expect(shots()).toHaveLength(1);
+    channel.receive({ ...switched, warmupRemaining: 0 });
+    expect(document.querySelector('[data-cctv-warmup]').hidden).toBe(true);
+    shoot();
+    expect(shots()[1]).toMatchObject({ index: 1 });
+  });
+
+  test('mouse sway resets on leave and shots use the displayed video position', () => {
+    const screen = video.closest('.cctv-screen');
+    const rect = { left: 0, top: 0, width: 800, height: 450 };
+    screen.getBoundingClientRect = () => rect;
+    video.getBoundingClientRect = () => ({
+      ...rect, left: Number.parseFloat(screen.style.getPropertyValue('--cctv-sway-x')) || 0
+    });
+    const move = pointerType => {
+      const event = new MouseEvent('pointermove', { bubbles: true, clientX: 710, clientY: 225 });
+      Object.defineProperty(event, 'pointerType', { value: pointerType });
+      video.dispatchEvent(event);
+    };
+    move('touch');
+    expect(screen.style.getPropertyValue('--cctv-sway-x')).toBe('');
+    move('mouse');
+    expect(Number.parseFloat(screen.style.getPropertyValue('--cctv-sway-x'))).toBeCloseTo(-3.1);
+    click();
+    expect(shots()[0].x).toBeCloseTo((400 + 3.1) / 800, 5);
+    screen.dispatchEvent(new MouseEvent('pointerleave'));
+    expect(screen.style.getPropertyValue('--cctv-sway-x')).toBe('');
+  });
+
   test('crazy equips the paid gun, preserves stock and blocks ordinary purchases and selection', () => {
     crazy();
     expect(inventory.selectedItemId).toBe('crazy-gun');

@@ -2,7 +2,7 @@
 
 這份給同一個 Unity 專案的隊友用。先拿到程式、Prefab 和網頁修改，再照下面操作；不是只傳三個 Prefab 就能放進別的專案。
 
-**Haohao_MainGame 測試場景已經接好，直接跳到「怎麼測試」。要接到另一個場景，才需要重新拖物件。**
+**正式 `MainGame` 和 `Haohao_MainGame` 都已接好金錢、商店、道具、CCTV 和圍欄。** 正常測試直接用正式 `MainGame`，不用切換場景設定。
 
 ## 1. 要拖哪三個物件
 
@@ -43,23 +43,36 @@ cd WebApp
 npm start
 ```
 
-### 再開 Unity 主機
+### 每次開一局（ServerBootstrap）
 
-1. 開測試用的 `Assets/_Project/Scenes/_ALPHA_DEMO/Menu.unity`，按 Play。
-2. 在 Hierarchy 找到執行中的 **SessionLauncher**。
-3. 啟動主機前，把 Inspector 的 **Network Scene Path** 填成：
+1. 在 Unity 選 **LiveStock → Connection Test → Start Server**。預設房名是 `LIVESTOCK-DEV`，地區是 `asia`。
+2. 戴頭盔時開 **Open VR Client Menu**；沒有頭盔時選 **Open VR Client Menu (no headset)**。**只開 Desktop Client 不能開始本局，至少要有一位存活的 VR 玩家。**
+3. 在 **Join Fusion** 填伺服器顯示的房名及地區，再按 **CONNECT**。
+4. 按 **F2** 切回 **LiveStock Server**。等 **Loaded: 1/1**（多位玩家時等全員就緒），先按 **Load MainGame**。
+5. 地圖載入完成、**Start Game** 可按後再按下去，才算正式開始。測 CCTV 時讓 Unity 的 **Game** 分頁留在 Server 視角。
+
+手機獵人和觀眾從下方的網頁加入，不使用 Unity 的 Desktop Client 選單。
+
+### 第一次設定，或換房間／地圖時才改
+
+1. 要用自己的測試房才改這一步。停止 Play，開 `Assets/_Project/Scenes/_flow test/ServerBootstrap.unity`，選 **ServerConnectionManager**，將 **Room Name** 改成 `Haohao_MainGame`，保留 **Region** 為 `asia`、**Start On Play** 勾選。房名不是場景路徑。
+2. 在 `Assets/Resources/NetworkSceneSettings.asset` 的 **Main Game Scene** 欄位填下列路徑。這個場景已在 Build Profiles 的 Scene List 啟用。
 
    ```text
    Assets/_Project/Scenes/Haohao_test_scene/Haohao_MainGame.unity
    ```
 
-4. 按 **Start Local Dedicated Server**。不要按 Start Farm，它目前仍指向舊場景路徑。
+3. Haohao 測試地圖沿用正式地圖的 **MapNetworkSetup → VRSpawnPoint**，並保留正式地圖的遊戲流程，不用再拖物件。若換成自己的地圖，確認裡面有啟用的 **Flow Scene Marker**，且 `Stage = 2`、`VR Spawn Point` 有指定；否則就算看得到地圖，**Start Game** 仍不會解鎖。
 
-以上是已接好的測試場景入口。測自己接好的其他場景時，改填那個場景的路徑，並確認它已加入 Build Settings。這個欄位只在 Play 中改，不要存回 Menu。
+這兩項都是共用設定。測完把 **Room Name** 改回 `LIVESTOCK-DEV`、**Main Game Scene** 改回 `Assets/_Project/Scenes/_flow test/MainGame.unity`；不要提交本機測試值。
 
 ### 最後開手機頁面
 
 電腦瀏覽器開 [監視器網頁](http://127.0.0.1/receiver/live.html)，輸入暱稱，再按 **加入玩家**。買道具和射擊要進玩家房；聊天兩邊都可以。更新程式後，請重開 Unity 的 Play，讓主機載入新程式。
+
+**有餘額或聊天，但影片全黑？** 如果是用 Unity Editor 開主機，先點回 Unity 的 **Game** 分頁，讓它保持顯示，不要停在 **Scene**。Editor 切離 Game 時，WebRTC 可能停止送影格，聊天室和餘額仍會更新。切回 Game 後先看網頁畫面是否恢復，不用重開主機。
+
+如果還要在 Unity 的 **Scene** 裡工作，把 **Game** 分頁拖出來成為獨立視窗，開主機時保持該視窗顯示，不要關閉或最小化。這樣可以在主視窗查看 Scene，同時在網頁切換 CCTV。
 
 實體手機要跟電腦在同一個網路，把網址中的 `127.0.0.1` 換成電腦的區網 IP；電腦的防火牆也要允許連線。
 
@@ -83,13 +96,13 @@ npm start
 5. 試著切換監視器、切到其他視窗，或讓監視器過熱。連發都應停止，需要重新按住才能繼續。
 6. 在同一元件選 **測試 → 結束本局**。網頁應顯示本局結束，不能再射，還在飛的球也會回收。
 
-給負責遊戲流程的隊友：在決定進入瘋狂模式時，呼叫這個元件的 `EnterCrazyMode()`；勝負確定後，呼叫 `EndRound()`。**勝負判斷尚未接入，不能只切結算畫面卻忘了呼叫結束。**
+正式流程由 Unity 主機判定勝負；倒數歸零或最後一位 VR 淘汰時，CCTV 會自動停射並回收飛行中的球。不用再手動呼叫 `EndRound()`。要另外觸發瘋狂模式，可呼叫 `EnterCrazyMode()`。
 
 這局進入瘋狂模式後不會切回一般模式；測下一局請停止 Play，再重新啟動主機。
 
 連發間隔在 **ItemUseManager → Crazy Fire Interval** 調整，預設 0.2 秒。槍的速度、大小、傷害在 `Assets/_Project/Prefabs/Items/CrazyGunProjectile.prefab` 調整，沿用原本的球體碰撞，不是射線。
 
-同步遠端後，網頁也會顯示蘋果收集進度。**看到「蘋果已收集完成」不代表已自動進入瘋狂模式或判定勝負**；遊戲流程仍要呼叫上面的兩個接口。
+正式場景的 `FruitManager` 可在收滿它設定的水果時觸發瘋狂模式。蘋果進度和勝負是不同狀態；看到「蘋果已收集完成」不代表獵人已贏。
 
 已用真實 Unity 與兩個 Chromium 頁面測過扣款、停收入、晚加入同步、結束停射及回收球。[同步後的測試紀錄](ItemUse.md#同步遠端後的驗證)。
 
@@ -101,12 +114,12 @@ npm start
 2. 玩家送出「CCTV 02 有動靜」，觀眾應看到「玩家的暱稱：CCTV 02 有動靜」。再用觀眾分頁回覆，確認玩家也看得到觀眾的暱稱和訊息。
 3. 聊天室只顯示即時訊息。每則最多 160 字，畫面最多保留 50 則。離開後再加入，就算使用同一個暱稱，也只會收到新訊息。留在房內的人不受影響。
 
-### 系統公告：隊友怎麼接
+### 系統公告
 
-**不用新增物件。** 在 Unity 主機的遊戲流程腳本加 `CCTVViewSwitcher` 引用，Inspector 拖入同場景 **ServerOnly → CCTV Points** 上的元件。
+瘋狂模式和 VR 淘汰公告都已接好，不用拖新物件或再呼叫一次廣播。
 
 - **進入瘋狂模式**：照原本呼叫 `EnterCrazyMode()`。切換成功後，聊天室會自動顯示「【系統】已進入瘋狂模式！」，不用再手動送一次。
-- **VR 玩家被抓**：主機確認該玩家正式淘汰時，呼叫 `cctv.BroadcastSystemMessage($"{playerName} 被抓了！")`。`cctv` 是上面拖好的元件，`playerName` 是主機知道的玩家顯示名稱。只在第一次確認淘汰時呼叫；扣血、斷線不算淘汰。VR 淘汰判定目前還沒接。
+- **VR 玩家被抓**：主機確認淘汰後，網頁獵人和觀眾各收到一則「【系統】VR 玩家 2 被抓了！」。VR 沒有暱稱欄，這裡顯示 Fusion 的玩家編號。沒命中、斷線或時間到都不會發這則公告。[雙 VR 驗收步驟](VR_Elimination_Spectator.md#雙-vr-怎麼測淘汰公告)
 
 公告和一般聊天分開標示，當下在線的網頁玩家和觀眾都會收到，不補發。測試時，在 Unity 的 **CCTV View Switcher → ⋮ → 測試 → 進入瘋狂模式** 操作；玩家和觀眾的分頁都應收到一則公告，重複點不會再發。
 
@@ -123,13 +136,46 @@ npm start
 
 玩家離開或關閉分頁便會釋出名額；離開的人日後也可以再按「加入玩家」，但同樣要有空位。分享給區網隊友時，把網址中的 `127.0.0.1` 換成主機電腦的區網 IP。
 
+## 7. 切台暖機怎麼測
+
+用獵人身分加入，選好道具，再切到另一台 CCTV。約 2 秒內影片會由模糊變清楚；滑鼠移到影片上時會顯示禁止游標，準星也會隱藏。暖機期間不能射擊，不會扣錢或道具。提示消失後，游標恢復正常，才可以再次射擊；瘋狂模式要重新按住才會連發。請兩位獵人各開一頁，確認一人切台不會鎖住另一人。
+
+要調秒數，到 **ServerOnly → CCTV Points → CCTV View Switcher → Monitor rules → Switch Warmup**。這是射擊的等待時間，不是旁邊 `Switch Cooldown`（限制多久才能再切台）。暖機由 Unity 主機判斷，網頁只負責顯示。
+
+## 8. 聚光燈與 VR 警告怎麼接
+
+**不用拖燈，也不用改正式場景。** 更新 Unity 程式後，主機會在每台 CCTV 的串流相機下建立 `CCTV Spotlight`，照相機朝向。至少一位獵人正在看、且鏡頭沒過熱才會亮；切台暖機時也會亮，觀眾跟拍不算。想調光，在 **CCTV View Switcher → CCTV spotlight** 調距離、角度和亮度；遮擋用 `Spotlight Occluders`，牆和地形的 Collider 必須在選中的 Layer。
+
+**給佳霓：主機已做好 Raycast 和結果同步，VR 端只要接 UI。**
+
+1. 把「我被看到了」的 UI 子物件拖進 `warningPanel`。控制腳本要掛在不會跟著隱藏的外層，別掛在 `warningPanel` 自己身上。
+2. 在現有 UI 的 `Update()`，用這位玩家已經拿得到的 `Runner` 呼叫 `VRNetworkAvatar.LocalFor(runner)`。找到自己的羊後讀 `IsSpottedByCCTV`：`true` 顯示，`false` 或還沒生成羊就隱藏。如果這段已經寫好，只要做第 1 步。
+
+不必再拖 `ConnectionManager`、CCTV 或相機，也不用做一次 Raycast。若 UI 還拿不到自己的 `Runner`，才從這位玩家現有的 `ConnectionManager.Runner` 取得；不要全場景搜尋第一隻羊，避免多人測試時讀到別人的狀態。
+
+**怎麼測：** 在多人流程開始遊戲，開一個獵人網頁和至少一個 VR Client。獵人切到有羊的 CCTV，確認暖機時燈已亮；羊走到光錐內應被標記，躲到有 Collider 的牆後應解除。再用另一個獵人盯同一隻羊，第一位切走時，只要第二位還照得到，警告就應保留。單獨開觀眾頁不應點亮燈。VR 警告畫面由隊友接線後驗收。
+
+## 9. 滑鼠跟隨效果怎麼測
+
+用電腦加入獵人房，把滑鼠移到 CCTV 畫面左右兩側。影片會輕微偏移，滑鼠離開就回正；點影片時仍以畫面上點到的位置瞄準。不用改 Unity 相機。觀眾、觸控、暖機、過熱，以及系統設為「減少動態效果」時都不晃。
+
+## 10. 觀眾投票怎麼測
+
+同一場開兩個獵人分頁，讓獵人看不同的鏡頭，再開觀眾分頁。聊天室下方會自動開一輪 **15 秒**投票：「要不要干擾所有監視器？」只有觀眾能投「要／不要」，每個觀眾連線一票；離開房間會撤掉這輪的票。
+
+時間到後，聊天室會公布結果。「要」比「不要」多時，**所有 CCTV 一起模糊 5 秒**。確認兩個獵人和觀眾都看到「觀眾干擾中」。獵人仍可射擊或切台，但切台不會避開模糊。平票、無票或「不要」較多都不干擾，至少等 **60 秒**才開下一輪。
+
+主機和網頁一起更新即可，不用掛新物件。這不是切台暖機，也不會改過熱、收入或道具規則。
+
 ## 目前做了什麼、還沒做什麼
 
 現在可以買道具、放進物品欄、選取後發射，並對 NPC 造成傷害；也可以由 Unity 切進瘋狂模式，改用每發付費的連發槍。
 
-**四種道具目前都用球體測試。寶貝球還不能捕捉、狙擊槍還不是射線、炸彈還沒有範圍爆炸。這個模組也還沒接 VR 玩家受擊與淘汰。**
+**四種道具目前都用球體測試。寶貝球還不能捕捉、狙擊槍還不是射線、炸彈還沒有範圍爆炸。** 投射物現在可與 `NetworkVRSheep` 根物件的實體 BoxCollider 碰撞，並透過 `NetworkWorld.TryEliminateVRPlayer` 觸發 VR 淘汰；此跨連線流程尚待重新 Play 驗收，也沒有專用的 VR 命中特效。
 
-原 MainGame 沒有一起改成這套接法；請先用上面的測試場景。實體手機和 Safari 尚未完成驗收，先前測的是電腦 Chromium。
+`Assets/_Project/Scenes/_flow test/MainGame.unity` 現在也已在 `ServerOnly` 下放入三個管理器，並將 ShopManager、ItemUseManager 和 CCTV View Switcher 的五個引用接到場景物件。場景中的 FruitManager 也已接到 CCTV View Switcher，收滿場景設定的水果時可呼叫 `EnterCrazyMode()`。`NetworkSceneSettings` 原本就指向此場景，正常 flow 不必再切到 Haohao 測試場景。`_flow test` 的商品測試價格與 Haohao 場景相同：10,000／10,000／59,900／59,900。
+
+目前 `_flow test` 的 FruitManager 設定為 **3 顆**，且只有 3 個水果圖示；交接文件中的已確認玩法規則是 **5 顆**。這次整合保留場景原值，尚未把玩法與 UI 改成 5 顆。實體手機和 Safari 尚未完成驗收，先前測的是電腦 Chromium；`_flow test` 的實際連線流程仍需驗收。
 
 ## 想調整什麼，就看哪一份
 

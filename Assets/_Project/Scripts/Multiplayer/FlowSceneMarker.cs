@@ -5,9 +5,13 @@ using System.Collections.Generic;
 /// <summary>Identifies the stage and local VR standing point inside one Runner's scene.</summary>
 public sealed class FlowSceneMarker : MonoBehaviour
 {
+    const float VRSpawnSpacing = 2.5f;
     [Tooltip("1 = Lobby, 2 = MainGame. This is a local scene marker, not network authority.")]
     public int Stage = 1;
     public Transform VRSpawnPoint;
+    /// <summary>Keep each player's local rig and server avatar at the same distinct starting position.</summary>
+    public Vector3 VRSpawnPosition(int playerId) => VRSpawnPoint.position
+        + VRSpawnPoint.rotation * (Vector3.right * Mathf.Max(0, playerId - 1) * VRSpawnSpacing);
     static readonly List<FlowSceneMarker> instances = new();
     void Awake() => instances.Add(this);
     void OnDestroy() => instances.Remove(this);

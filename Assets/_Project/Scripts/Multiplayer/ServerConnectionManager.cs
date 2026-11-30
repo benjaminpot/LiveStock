@@ -96,8 +96,8 @@ public sealed class ServerConnectionManager : MonoBehaviour
     public void StartGame()
     {
         var state = State;
-        if (IsBusy || state == null || !state.CanStart) return;
-        state.Phase = LobbySessionState.SessionPhase.Running;
+        if (IsBusy || state == null) return;
+        state.TryStartRound();
     }
 
     public async void StopServer() => await StopServerAsync();
@@ -114,11 +114,15 @@ public sealed class ServerConnectionManager : MonoBehaviour
         var state = State;
         if (state != null)
             Status = state.Phase == LobbySessionState.SessionPhase.Lobby ? "Lobby - ready to load map."
-                : state.Phase == LobbySessionState.SessionPhase.LoadingMainGame ? "Loading MainGame..." : state.Phase == LobbySessionState.SessionPhase.AwaitingStart ? "Map ready. Waiting for Start Game." : "Game running.";
+                : state.Phase == LobbySessionState.SessionPhase.LoadingMainGame ? "Loading MainGame..."
+                : state.Phase == LobbySessionState.SessionPhase.AwaitingStart ? "Map ready. Waiting for Start Game."
+                : state.Phase == LobbySessionState.SessionPhase.Ended ? "Round ended. Hunters win."
+                : $"Game running. {state.ClockText}";
         if (roomText != null) roomText.text = $"Room: {roomName} | Region: {region}";
         if (statusText != null) statusText.text = Status;
         if (playerCountText != null) playerCountText.text = state == null ? "Connected players: 0"
-            : $"Connected players: {state.PlayerCount} | Loaded: {state.LoadedPlayers}/{state.PlayerCount}";
+            : $"Connected players: {state.PlayerCount} | Loaded: {state.LoadedPlayers}/{state.PlayerCount}"
+                + (state.World != null ? $" | Avatars: {state.World.AvatarCount} | VR alive: {state.World.AliveVRPlayerCount}" : "");
         if (loadMapButton != null) loadMapButton.interactable = !IsBusy && state != null && state.CanLoadMap;
         if (startGameButton != null) startGameButton.interactable = !IsBusy && state != null && state.CanStart;
     }

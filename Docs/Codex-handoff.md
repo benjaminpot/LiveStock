@@ -49,7 +49,7 @@
 - Economy Prefab：`Assets/_Project/Prefabs/Economy/`。
 - 道具 Prefab：`Assets/_Project/Prefabs/Items/`，含 CaptureBall、BowProjectile、SniperProjectile、BombProjectile 及 ItemUseManager。
 - 移植需包含程式、assembly、Prefab、場景與 `.meta`，不是只拖走 Hierarchy 的物件。
-- 不把場景引用 Apply 回共用 CCTV Prefab；原 MainGame 尚未回填新管理器，保留既有行為。
+- 不把場景引用 Apply 回共用 CCTV Prefab。交接當時原 MainGame 尚未回填新管理器；2026-11-27 依使用者後續要求，已在 `_flow test/MainGame` 的 `ServerOnly` 接入三個管理器及 CCTV 引用，未改共用 Prefab。
 
 ### 目前測試數值
 
@@ -60,8 +60,7 @@
 
 ### 執行與驗證紀錄
 
-- 由 Menu 進 Play，在執行中的 SessionLauncher 設定上述測試場景完整路徑，再按 Start Local Dedicated Server。
-- 不使用既有 Start Farm 作本次驗收：先前確認它指向未註冊舊路徑，本輪沒有順手修改。
+- [每次測試的固定流程](MobileModule-handover.md#3-怎麼測試)：**Start Server → Open VR Client Menu（無頭盔可開 no headset）→ CONNECT → 回 Server → Load MainGame → Start Game**。正式預設 `LIVESTOCK-DEV`、`asia`；至少要有一位 VR 玩家，不能只開 Desktop Client。
 - WebApp signaling server 能沿用就沿用；否則在 `WebApp` 執行 `npm start`。
 - 手機頁面：`/receiver/live.html`、`/receiver/index.html`。實體手機需使用電腦區網 IP。
 - 快測：連線看餘額 → 購買扣款及庫存 → 選取並點影片使用 → 消耗一份、收到命中回報 → 第二頁確認隔離 → 斷線重連確認清除。
@@ -91,15 +90,17 @@
 3. 所有 VR 玩家被淘汰：手機隊伍獲勝。
 4. 兩個條件都未成立：繼續逃生，不立即判輸。
 
+**目前 `_flow test` 實作補充（2026-11-30）：**主機按 Start Game 才開始 3 分鐘倒數；時間到或最後一位 VR 玩家被射殺／斷線，獵殺方獲勝，VR 玩家看到敗北結算。這是目前測試流程，與上列「其他情況繼續」的設計規則不同；後續需一起確認正式規則。現有程式的蘋果目標是 **3 顆**，而上列設計寫 **5 顆**，此次沒有修改蘋果任務或實作逃生門／VR 勝利。
+
 原 Excel 已同步果實收集、瘋狂模式、逃生門、勝負判定、VR 任務進度及出局等待／逃生提示，共六項工作名稱，並在右側加上上述規則。**這是工作清單與規則更新，不代表這些玩法已在程式中全部實作。**
 
 沒有在本次確認的細節，例如果實是否全隊共享、時間耗盡如何判定，不要自行補成既定規則。
 
 ### 在 Unity 看圍欄與四座逃生門
 
-開 `Assets/_Project/Scenes/Haohao_test_scene/Haohao_MainGame.unity`，在 Hierarchy 搜尋 `Map_Perimeter_Fence`，展開底下的 `EscapeGates`。`EXIT 01／02` 在森林兩側，`EXIT 03` 在草地側，`EXIT 04` 在農場側。全高鐵網約 10 個 Unity 單位，沿乾地外緣走；河口不跨水接欄。
+打開 `Assets/_Project/Scenes/_flow test/MainGame.unity`，在 Hierarchy 搜尋 `Map_Perimeter_Fence`，展開 `EscapeGates`。`EXIT 01／02` 在森林兩側，`EXIT 03` 在草地側，`EXIT 04` 在農場雞飼料旁的步道。木橋保持暢通；鐵網沿乾地外緣，不跨水接欄。
 
-選一座門，開 **Window → Animation → Animation**，選 `EscapeGate_Opening` 預覽 2 秒開門。門已放好，還沒接瘋狂模式或逃生判定。正式 `MainGame.unity` 未掛這套 Prefab。
+選一座門，開 **Window → Animation → Animation**，選 `EscapeGate_Opening` 預覽 2 秒開門。門已放好，還沒接瘋狂模式或逃生判定。要比對整合前的場景，開同一資料夾裡的 `1130_MainGame.unity`；這份備份不在 Build Profiles 的場景清單。
 
 ## 企畫與流程圖在哪裡
 

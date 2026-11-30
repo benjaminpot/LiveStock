@@ -38,6 +38,8 @@ export class CCTVAim {
     this.screens = screens;
     this.result = result;
     this.send = send;
+    this.warmupNotice = screens[0]?.querySelector('[data-cctv-warmup]');
+    this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.listeners = [];
     const listen = (target, type, handler) => {
       target.addEventListener(type, handler);
@@ -63,6 +65,7 @@ export class CCTVAim {
         this.tick();
       });
       listen(screen, 'pointermove', event => {
+        if (slot === 0) this.sway(event);
         const hold = this.hold;
         if (!hold || hold.slot !== slot || hold.pointerId !== event.pointerId) return;
         if (event.buttons === 0 || !this.readAim(hold.video, slot, event.clientX, event.clientY)) {
@@ -72,7 +75,10 @@ export class CCTVAim {
         hold.clientX = event.clientX;
         hold.clientY = event.clientY;
       });
-      listen(screen, 'pointerleave', () => this.stopFiring());
+      listen(screen, 'pointerleave', () => {
+        if (slot === 0) this.resetSway();
+        this.stopFiring();
+      });
       listen(screen, 'lostpointercapture', () => this.stopFiring());
     }
     const release = event => {
@@ -80,20 +86,42 @@ export class CCTVAim {
     };
     listen(window, 'pointerup', release);
     listen(window, 'pointercancel', release);
-    listen(window, 'blur', () => this.stopFiring());
-    listen(document, 'visibilitychange', () => {
-      if (document.hidden) this.stopFiring();
-    });
+    const cancel = () => { this.stopFiring(); this.resetSway(); };
+    listen(window, 'blur', cancel);
+    listen(document, 'visibilitychange', () => { if (document.hidden) cancel(); });
+    listen(document, 'pointerlockchange', () => this.resetSway());
     this.reset();
     this.resize = new ResizeObserver(() => this.render());
     screens.forEach(screen => this.resize.observe(screen));
+  }
+
+  sway(event) {
+    const index = this.state?.selectedIndices?.[0] ?? this.state?.selectedIndex;
+    const monitor = this.state?.monitors?.[index];
+    if (event.pointerType !== 'mouse' || event.target.tagName !== 'VIDEO' || !event.target.videoWidth ||
+        !monitor || monitor.status === 'overheated' || this.state.warmupRemaining > 0 ||
+        this.mode === 'ended' || document.pointerLockElement || this.reducedMotion?.matches) {
+      this.resetSway();
+      return;
+    }
+    const screen = this.screens[0];
+    const box = screen.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const shift = progress => `${(-4 * Math.max(-1, Math.min(1, progress * 2 - 1))).toFixed(2)}px`;
+    screen.style.setProperty('--cctv-sway-x', shift((event.clientX - box.left) / box.width));
+    screen.style.setProperty('--cctv-sway-y', shift((event.clientY - box.top) / box.height));
+  }
+
+  resetSway() {
+    this.screens[0]?.style.removeProperty('--cctv-sway-x');
+    this.screens[0]?.style.removeProperty('--cctv-sway-y');
   }
 
   readAim(video, slot, clientX, clientY) {
     const index = this.state?.selectedIndices?.[slot] ??
       (slot === 0 ? this.state?.selectedIndex : -1);
     const monitor = this.state?.monitors?.[index];
-    if (!(index >= 0) || !monitor || monitor.status === 'overheated') return null;
+    if (this.state?.warmupRemaining > 0 || !(index >= 0) || !monitor || monitor.status === 'overheated') return null;
     const point = videoPoint(video, clientX, clientY);
     return point ? { slot, index, ...point } : null;
   }
@@ -142,6 +170,7 @@ export class CCTVAim {
     this.fireInterval = interval;
     this.itemActive = !!state;
     this.aim = null;
+    if (mode === 'ended') this.resetSway();
     this.result.textContent = mode === 'ended' ? '本局已結束，無法發射'
       : mode === 'crazy' ? '按住影片畫面即可連發，放開即停止'
       : state ? '選取持有的道具後，點擊影片使用' : '點擊影片即可發射';
@@ -152,12 +181,14 @@ export class CCTVAim {
     const previous = this.state?.selectedIndices ?? [this.state?.selectedIndex, -1];
     const indices = state.selectedIndices ?? [state.selectedIndex, -1];
     this.state = state;
+    if (indices[0] !== previous[0] || state.warmupRemaining > 0 ||
+        state.monitors[indices[0]]?.status === 'overheated') this.resetSway();
     if (this.hold && (indices[this.hold.slot] !== previous[this.hold.slot] ||
         !this.readAim(this.hold.video, this.hold.slot, this.hold.clientX, this.hold.clientY))) {
       this.stopFiring();
     }
     if (this.aim && (indices[this.aim.slot] !== this.aim.index ||
-        state.monitors[this.aim.index]?.status === 'overheated')) {
+        state.warmupRemaining > 0 || state.monitors[this.aim.index]?.status === 'overheated')) {
       this.aim = null;
       this.result.textContent = '畫面已切換或過熱，請重新瞄準';
     }
@@ -179,6 +210,7 @@ export class CCTVAim {
 
   reset() {
     this.stopFiring();
+    this.resetSway();
     this.state = null;
     this.aim = null;
     this.mode = 'normal';
@@ -191,11 +223,22 @@ export class CCTVAim {
 
   dispose() {
     this.stopFiring();
+    this.resetSway();
     this.listeners.forEach(remove => remove());
     this.resize.disconnect();
   }
 
   render() {
+    if (this.warmupNotice) {
+      const remaining = this.state?.warmupRemaining ?? 0;
+      const duration = this.state?.warmupDuration ?? 0;
+      this.warmupNotice.hidden = remaining <= 0;
+      const screen = this.screens[0];
+      if (remaining > 0 && duration > 0)
+        screen.style.setProperty('--cctv-blur', `${8 * Math.min(1, remaining / duration)}px`);
+      else
+        screen.style.removeProperty('--cctv-blur');
+    }
     this.screens.forEach((screen, slot) => {
       screen.classList.toggle('is-crazy', this.mode === 'crazy');
       const marker = screen.querySelector('[data-crosshair]');
@@ -205,11 +248,13 @@ export class CCTVAim {
       if (!video?.videoWidth || !video.videoHeight) { marker.hidden = true; return; }
       const box = video.getBoundingClientRect();
       const parent = screen.getBoundingClientRect();
+      // The main marker uses the player's fixed box; CSS then moves it with its video.
+      const origin = slot === 0 ? video.parentElement.getBoundingClientRect() : box;
       const scale = Math.min(box.width / video.videoWidth, box.height / video.videoHeight);
       const width = video.videoWidth * scale;
       const height = video.videoHeight * scale;
-      marker.style.left = `${box.left - parent.left + (box.width - width) / 2 + this.aim.x * width}px`;
-      marker.style.top = `${box.top - parent.top + (box.height - height) / 2 + (1 - this.aim.y) * height}px`;
+      marker.style.left = `${origin.left - parent.left + (box.width - width) / 2 + this.aim.x * width}px`;
+      marker.style.top = `${origin.top - parent.top + (box.height - height) / 2 + (1 - this.aim.y) * height}px`;
     });
   }
 }

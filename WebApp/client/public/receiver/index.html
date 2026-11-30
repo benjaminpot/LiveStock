@@ -7,10 +7,17 @@
   <link rel="icon" href="../images/favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="../css/main.css" />
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/round-result.css" />
   <title>LiveStock 監視器</title>
 </head>
 
 <body>
+  <section class="round-result" data-round-result hidden role="dialog" aria-modal="true" aria-labelledby="round-result-title">
+    <div class="round-result-card">
+      <h2 id="round-result-title" data-round-result-title>獵殺方獲勝</h2>
+      <button type="button" data-round-result-leave>返回選單</button>
+    </div>
+  </section>
 
   <div id="container">
     <h1>LiveStock 監視器</h1>
@@ -50,6 +57,8 @@
     <div class="cctv-screens" data-room-live hidden>
     <div class="cctv-screen">
       <div id="player"></div>
+      <p data-cctv-warmup role="status" hidden>鏡頭暖機中，暫時無法射擊</p>
+      <p data-cctv-disruption role="status" hidden>觀眾干擾中</p>
       <div id="cctvBlackout" role="status" hidden></div>
       <span data-crosshair aria-label="準星" hidden>＋</span>
     </div>
@@ -110,6 +119,12 @@
         <input id="chatInput" type="text" maxlength="160" autocomplete="off" placeholder="輸入情報…" disabled>
         <button type="submit" disabled>送出</button>
       </form>
+      <section class="audience-vote" data-audience-vote aria-labelledby="audienceVoteTitle" hidden>
+        <h3 id="audienceVoteTitle">觀眾投票</h3>
+        <p data-vote-status role="status"></p>
+        <p data-vote-timer role="timer"></p>
+        <div data-vote-options></div>
+      </section>
     </section>
 
     <section class="shop-panel" data-shop-panel data-player-only aria-label="商店與個人庫存" hidden>

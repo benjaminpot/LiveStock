@@ -11,6 +11,7 @@ import { ShopPanel } from "./shop-panel.js";
 import { InventoryPanel } from "./inventory-panel.js";
 import { ItemUseController } from "./item-use-controller.js";
 import { ChatPanel } from "./chat-panel.js";
+import { AudienceVotePanel } from "./audience-vote-panel.js";
 import { sfx } from "./sfx.js";
 
 /** @type {RenderStreaming} */
@@ -24,6 +25,9 @@ const roomFields = roomForm.querySelector('fieldset');
 const roomName = roomForm.elements.displayName;
 const roomStatus = document.querySelector('[data-room-status]');
 const leaveRoom = document.querySelector('[data-room-leave]');
+const roundResult = document.querySelector('[data-round-result]');
+const roundResultTitle = roundResult.querySelector('[data-round-result-title]');
+roundResult.querySelector('[data-round-result-leave]').addEventListener('click', () => closeRoom('已離開房間。'));
 const fullDialog = document.querySelector('[data-room-full]');
 const liveControls = document.querySelectorAll('[data-room-live]');
 const playerControls = document.querySelectorAll('[data-player-only]');
@@ -45,6 +49,8 @@ const lockMouseCheck = document.getElementById('lockMouseCheck');
 const videoPlayer = new VideoPlayer();
 const cctvPanel = new CCTVPanel(document.getElementById('cctvPanel'), document.getElementById('cctvBlackout'));
 const chatPanel = new ChatPanel(document.querySelector('[data-chat-panel]'), command => cctvPanel.send(command));
+const audienceVote = new AudienceVotePanel(document.querySelector('[data-audience-vote]'),
+  document.querySelector('[data-cctv-disruption]'), command => cctvPanel.send(command));
 for (const button of hunterButtons) {
   button.addEventListener('click', () => {
     const hunterId = Number(button.value);
@@ -104,6 +110,13 @@ cctvPanel.onShopState = state => {
 };
 cctvPanel.onShopResult = result => shopPanel.showResult(result);
 cctvPanel.onChat = message => chatPanel.receive(message);
+cctvPanel.onMissionStatus = state => {
+  if (!state.winner) return;
+  cctvAim.stopFiring();
+  roundResultTitle.textContent = roomRole === 'spectator'
+    ? '本局結束：獵殺方獲勝' : '獵殺方獲勝';
+  roundResult.hidden = false;
+};
 cctvPanel.onRoomState = ({ status, displayName }) => {
   if (roomRole || !renderstreaming) return;
   if (status !== 'player' && status !== 'spectator') {
@@ -131,10 +144,12 @@ cctvPanel.onReset = () => {
   shopPanel.reset();
   inventoryPanel.reset();
   chatPanel.reset();
+  audienceVote.setState(null);
 };
 cctvPanel.onState = state => {
   cctvVideo.setState(state);
   videoPlayer.resizeVideo();
+  if (roomRole) audienceVote.setState(state, roomRole === 'spectator');
   if (roomRole === 'player') cctvAim.setState(state);
   if (roomRole === 'spectator') renderSpectatorViews(state);
 };
@@ -238,6 +253,7 @@ async function closeRoom(status) {
   if (!connection) return;
   renderstreaming = null;
   roomRole = null;
+  roundResult.hidden = true;
   roomStatus.textContent = status;
   leaveRoom.hidden = true;
   for (const control of liveControls) control.hidden = true;
