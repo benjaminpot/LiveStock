@@ -2,7 +2,7 @@
 
 這份給同一個 Unity 專案的隊友用。先拿到程式、Prefab 和網頁修改，再照下面操作；不是只傳三個 Prefab 就能放進別的專案。
 
-**Haohao_MainGame 已接好手機模組。** 房間和地圖已設定好的話，直接照「怎麼測試」開一局，不必重掛手機模組。
+**Haohao_MainGame 以正式 MainGame 為底，另外保留手機商店、道具、圍欄和四座出口。** 房間和地圖已設定好就直接照「怎麼測試」開一局，不用重新拖物件。
 
 ## 1. 要拖哪三個物件
 
@@ -62,7 +62,7 @@ npm start
    Assets/_Project/Scenes/Haohao_test_scene/Haohao_MainGame.unity
    ```
 
-3. 若載完圖後 **Start Game** 仍不能按，確認地圖裡有啟用的 **Flow Scene Marker**，且 `Stage = 2`、`VR Spawn Point` 指向地圖內的出生點。若沒有，在地圖根物件加 `Map Network Setup`（會一併加入標記），沿用原有 NPC 生成器，不要再加一份。
+3. Haohao 測試地圖沿用正式地圖的 **MapNetworkSetup → VRSpawnPoint**，並保留正式地圖的遊戲流程，不用再拖物件。若換成自己的地圖，確認裡面有啟用的 **Flow Scene Marker**，且 `Stage = 2`、`VR Spawn Point` 有指定；否則就算看得到地圖，**Start Game** 仍不會解鎖。
 
 `NetworkSceneSettings.asset` 是共用設定。如果只是本機改用 Haohao 地圖，測完把 **Main Game Scene** 恢復成原本的值；不要把測試房名或測試地圖設定一起提交。
 
