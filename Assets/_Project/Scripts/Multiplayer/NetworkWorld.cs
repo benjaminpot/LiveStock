@@ -35,7 +35,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     readonly Dictionary<PlayerRef, PlayerEntry> players = new();
     readonly List<PlayerRef> departed = new();
     LobbySessionState state;
-    CCTVViewSwitcher cctvSpotlight;
+    CCTVViewSwitcher cctv;
     int sceneGeneration;
     bool npcsStarted;
     [Networked] public int CollectedFruitCount { get; private set; }
@@ -62,7 +62,7 @@ public sealed class NetworkWorld : NetworkBehaviour
 
     void Awake() => state = GetComponent<LobbySessionState>();
 
-    internal void SetCctvSpotlightSource(CCTVViewSwitcher source) => cctvSpotlight = source;
+    internal void SetCctvSource(CCTVViewSwitcher source) => cctv = source;
 
     /// <summary>Looks up the server-owned avatar belonging to an authenticated player.</summary>
     public bool TryGetPlayer(PlayerRef player, out NetworkObject avatar)
@@ -130,7 +130,7 @@ public sealed class NetworkWorld : NetworkBehaviour
             FlowSceneMarker.For(Runner)?.GetComponent<MapNetworkSetup>()?.StartGameplay(this);
         }
         bool allowCctvExposure = state.Phase == LobbySessionState.SessionPhase.Running &&
-            !Runner.IsSceneManagerBusy && cctvSpotlight != null;
+            !Runner.IsSceneManagerBusy && cctv != null;
         departed.Clear();
         foreach (var pair in players)
         {
@@ -145,7 +145,7 @@ public sealed class NetworkWorld : NetworkBehaviour
                     entry.Avatar.TryGetComponent<VRNetworkAvatar>(out var sheep))
                 {
                     bool seen = allowCctvExposure && entry.Stage == 2 && entry.Body.IsValid &&
-                        cctvSpotlight.IsTargetLit(entry.Body.Center, sheep.transform);
+                        cctv.IsTargetLit(entry.Body.Center, sheep.transform);
                     sheep.SetCctvExposure(seen);
                 }
             }
@@ -239,6 +239,8 @@ public sealed class NetworkWorld : NetworkBehaviour
         RPC_PlayerEliminated(player, lastPlayer);
         Runner.Despawn(avatar.Object);
         RefreshAliveVRPlayerCount();
+        if (cctv != null)
+            cctv.BroadcastSystemMessage($"VR 玩家 {player.PlayerId} 被抓了！");
         return true;
     }
 

@@ -52,7 +52,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     private int previewIndex;
     private CCTVMonitorState state;
     private Light[] spotlights;
-    private NetworkWorld spotlightWorld;
+    private NetworkWorld cctvWorld;
     private SignalingManager signalingManager;
     private Broadcast sourceBroadcast;
     private InputReceiver inputTemplate;
@@ -508,7 +508,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
 
     private void UpdateSpotlights()
     {
-        if (spotlightWorld == null)
+        if (cctvWorld == null)
         {
             var runner = Fusion.NetworkRunner.GetRunnerForGameObject(gameObject);
             if (runner != null && runner.IsRunning && runner.IsServer)
@@ -516,8 +516,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
                 var world = NetworkWorld.For(runner);
                 if (world != null && world.Object != null && world.Object.IsValid && world.Object.HasStateAuthority)
                 {
-                    spotlightWorld = world;
-                    world.SetCctvSpotlightSource(this);
+                    cctvWorld = world;
+                    world.SetCctvSource(this);
                 }
             }
         }
