@@ -126,7 +126,7 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
 
   afterEach(() => { aim.dispose(); jest.restoreAllMocks(); jest.useRealTimers(); });
 
-  test('spectators get one camera ballot while hunters can still fire through the blur', () => {
+  test('spectators vote yes or no and hunters keep shooting even after switching blurred feeds', () => {
     const panel = document.querySelector('[data-audience-vote]');
     const notice = document.querySelector('[data-cctv-disruption]');
     const vote = new AudienceVotePanel(panel, notice, command => cctv.send(command));
@@ -134,28 +134,31 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     cctv.onState = state => { vote.setState(state, spectator); aim.setState(state); };
     const ballot = {
       ...cameraState, audienceVotingEnabled: true,
-      audienceVote: { roundId: 4, secondsLeft: 15, secondsToNext: 0, options: [0], votedIndex: -1 }
+      monitors: [...cameraState.monitors, { name: 'Barn', status: 'ready', heat: 0, viewers: 0 }],
+      audienceVote: { roundId: 4, secondsLeft: 15, secondsToNext: 0, votedChoice: 0 }
     };
     channel.receive(ballot);
-    const choice = panel.querySelector('[data-vote-options] button');
-    expect(choice.textContent).toBe('Farm');
-    choice.click();
-    channel.receive({ ...ballot, audienceVote: { ...ballot.audienceVote, votedIndex: 0 } });
-    choice.click();
+    const [yes, no] = panel.querySelectorAll('[data-vote-options] button');
+    expect([yes.textContent, no.textContent]).toEqual(['要', '不要']);
+    no.click();
+    channel.receive({ ...ballot, audienceVote: { ...ballot.audienceVote, votedChoice: 2 } });
+    yes.click();
     expect(channel.sent.filter(command => command.type === 'audience-vote')).toEqual([
-      { type: 'audience-vote', voteRoundId: 4, voteCameraNumber: 1 }
+      { type: 'audience-vote', voteRoundId: 4, voteChoice: 2 }
     ]);
-    expect(choice.getAttribute('aria-pressed')).toBe('true');
+    expect(no.getAttribute('aria-pressed')).toBe('true');
 
     spectator = false;
-    channel.receive({ ...ballot, cameraDisrupted: true });
+    channel.receive({ ...ballot, allCamerasDisrupted: true });
     expect(panel.querySelector('[data-vote-options] button')).toBeNull();
+    expect(notice.hidden).toBe(false);
+    channel.receive({ ...ballot, selectedIndex: 1, selectedIndices: [1, -1], allCamerasDisrupted: true });
     expect(notice.hidden).toBe(false);
     ready();
     click();
     expect(shots()).toEqual([{ type: 'item-use', requestId: 1, itemId: 'capture-ball',
-      slot: 0, index: 0, x: 0.5, y: 0.5 }]);
-    channel.receive({ ...ballot, cameraDisrupted: false });
+      slot: 0, index: 1, x: 0.5, y: 0.5 }]);
+    channel.receive({ ...ballot, selectedIndex: 1, selectedIndices: [1, -1], allCamerasDisrupted: false });
     expect(notice.hidden).toBe(true);
   });
 
