@@ -23,13 +23,21 @@ public sealed class PlayerGameplay : MonoBehaviour
     private int previousCount = -1;
     private NetworkWorld previousWorld;
     private bool eliminated;
+    private Canvas vrGameplayCanvas;
+    private bool vrGameplayCanvasWasEnabled;
     public bool IsEliminated => eliminated;
     public string Feedback => stateText != null ? stateText.text : feedback;
     public bool CanInteract => owner != null && owner.IsConnected && !owner.IsBusy
         && !owner.Runner.IsSceneManagerBusy && owner.State != null
         && owner.State.Phase == LobbySessionState.SessionPhase.Running && !eliminated;
 
-    void Awake() => owner = GetComponent<ConnectionManager>();
+    void Awake()
+    {
+        owner = GetComponent<ConnectionManager>();
+        if (owner.IsDesktop || stateText == null) return;
+        vrGameplayCanvas = stateText.GetComponentInParent<Canvas>();
+        if (VRGameplayFont.Asset != null) stateText.font = VRGameplayFont.Asset;
+    }
 
     /// <summary>Samples only this client's body; desktop uses the original test-player capsule dimensions.</summary>
     public PlayerBodyPose ReadBody()
@@ -76,12 +84,19 @@ public sealed class PlayerGameplay : MonoBehaviour
         feedbackUntil = 0;
         hovered = null;
         hoverFrame = -1;
+        if (vrGameplayCanvas != null)
+        {
+            vrGameplayCanvasWasEnabled = vrGameplayCanvas.enabled;
+            vrGameplayCanvas.enabled = false;
+        }
     }
 
     public void ResetEliminated()
     {
+        bool wasEliminated = eliminated;
         eliminated = false;
         feedbackUntil = 0;
+        if (wasEliminated && vrGameplayCanvas != null) vrGameplayCanvas.enabled = vrGameplayCanvasWasEnabled;
     }
 
     void Update()

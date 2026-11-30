@@ -1,24 +1,37 @@
 using System.Collections.Generic;
 using System.Linq;
+using LiveStock.VR;
+using Oculus.Interaction;
 using Oculus.Interaction.Locomotion;
+using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
-/// <summary>Moves the eliminated VR client's local camera behind living VR avatars.</summary>
+/// <summary>Owns the eliminated VR client's death prompt and local first-person spectator camera.</summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(ConnectionManager))]
 public sealed class VRSpectatorController : MonoBehaviour
 {
-    [SerializeField, Min(0f)] private float followDistance = 2.5f;
-    [SerializeField, Min(0f)] private float followHeight = 1.6f;
+    private enum SpectatorState { Playing, DeathPrompt, Spectating }
 
     private ConnectionManager owner;
     private VRClientPoseSource poseSource;
-    private FirstPersonLocomotor[] locomotors;
-    private bool[] locomotorDefaults;
+    private SpectatorState state;
+    private readonly List<Behaviour> blockedInputs = new();
+    private readonly List<bool> inputDefaults = new();
+    private readonly List<Renderer> localVisuals = new();
+    private readonly List<bool> localVisualDefaults = new();
+    private readonly List<Renderer> targetVisuals = new();
+    private readonly List<bool> targetVisualDefaults = new();
     private readonly List<VRNetworkAvatar> candidates = new();
     private VRNetworkAvatar target;
-    private bool spectating;
     private float nextRefresh;
+    private bool waitForARelease;
+    private Canvas overlay;
+    private GameObject deathPanel;
+    private GameObject spectatorPanel;
+    private TMP_Text spectatorStatus;
 
     public string TargetLabel => IsValid(target) ? $"玩家 {target.Player}" : "等待存活玩家";
 
@@ -26,68 +39,255 @@ public sealed class VRSpectatorController : MonoBehaviour
     {
         owner = GetComponent<ConnectionManager>();
         poseSource = GetComponent<VRClientPoseSource>();
-        locomotors = GetComponentsInChildren<FirstPersonLocomotor>(true);
-        locomotorDefaults = locomotors.Select(item => item != null && item.enabled).ToArray();
     }
 
-    public void BeginSpectating()
+    /// <summary>Called on the eliminated player's client after the server confirms the hit.</summary>
+    public void ShowDeathScreen()
     {
-        if (owner == null || owner.IsDesktop) return;
-        spectating = true;
-        for (int i = 0; i < locomotors.Length; i++)
-            if (locomotors[i] != null) locomotors[i].enabled = false;
-        RefreshCandidates();
-        target = candidates.Count > 0 ? candidates[0] : null;
+        if (owner == null || owner.IsDesktop || state != SpectatorState.Playing) return;
+        state = SpectatorState.DeathPrompt;
+        BlockLocalInteraction();
+        EnsureOverlay();
+        if (deathPanel != null) deathPanel.SetActive(true);
+        if (spectatorPanel != null) spectatorPanel.SetActive(false);
     }
 
     public void EndSpectating()
     {
-        spectating = false;
+        if (state == SpectatorState.Playing) return;
+        state = SpectatorState.Playing;
         target = null;
-        for (int i = 0; i < locomotors.Length; i++)
-            if (locomotors[i] != null) locomotors[i].enabled = locomotorDefaults[i];
+        waitForARelease = false;
+        RestoreTargetVisuals();
+        RestoreLocalInteraction();
+        if (overlay != null) overlay.gameObject.SetActive(false);
     }
+
+    private void OnEnable() => Application.onBeforeRender += FollowTargetHead;
+    private void OnDisable() => Application.onBeforeRender -= FollowTargetHead;
+    private void OnDestroy() => RestoreTargetVisuals();
 
     private void Update()
     {
-        if (!spectating || owner == null || !owner.IsConnected) return;
-
-        if (OVRInput.GetDown(OVRInput.Button.Three, OVRInput.Controller.LTouch)) Cycle(-1);
-        if (OVRInput.GetDown(OVRInput.Button.One, OVRInput.Controller.RTouch)) Cycle(1);
-        if (Time.unscaledTime >= nextRefresh || !IsValid(target))
+        if (state == SpectatorState.Playing || owner == null || !owner.IsConnected) return;
+        if (state == SpectatorState.DeathPrompt)
         {
-            nextRefresh = Time.unscaledTime + 0.25f;
-            RefreshCandidates();
-            if (!IsValid(target)) target = candidates.Count > 0 ? candidates[0] : null;
+            if (PressedA()) EnterSpectating();
+            return;
         }
+
+        if (waitForARelease && !HeldA()) waitForARelease = false;
+        if (PressedX()) Cycle(-1);
+        if (!waitForARelease && PressedA()) Cycle(1);
+        if (Time.unscaledTime >= nextRefresh || !IsValid(target) || !target.HasPose)
+        {
+            nextRefresh = Time.unscaledTime + .25f;
+            RefreshCandidates();
+            if (!IsValid(target) || !target.HasPose) SelectTarget(candidates.Count > 0 ? candidates[0] : null);
+        }
+        UpdateSpectatorStatus();
     }
 
-    private void LateUpdate()
+    private void LateUpdate() => FollowTargetHead();
+
+    private bool PressedA() => owner.IsVRPreview
+        ? Keyboard.current != null && Keyboard.current.aKey.wasPressedThisFrame
+        : OVRInput.GetDown(OVRInput.Button.One, OVRInput.Controller.RTouch);
+
+    private bool HeldA() => owner.IsVRPreview
+        ? Keyboard.current != null && Keyboard.current.aKey.isPressed
+        : OVRInput.Get(OVRInput.Button.One, OVRInput.Controller.RTouch);
+
+    private bool PressedX() => owner.IsVRPreview
+        ? Keyboard.current != null && Keyboard.current.xKey.wasPressedThisFrame
+        : OVRInput.GetDown(OVRInput.Button.Three, OVRInput.Controller.LTouch);
+
+    private void EnterSpectating()
     {
-        if (!spectating || !IsValid(target) || poseSource == null || poseSource.RigRoot == null) return;
+        state = SpectatorState.Spectating;
+        waitForARelease = true;
+        if (deathPanel != null) deathPanel.SetActive(false);
+        if (spectatorPanel != null) spectatorPanel.SetActive(true);
+        RefreshCandidates();
+        SelectTarget(candidates.Count > 0 ? candidates[0] : null);
+        UpdateSpectatorStatus();
+    }
+
+    private void FollowTargetHead()
+    {
+        if (state != SpectatorState.Spectating || !IsValid(target) || !target.HasPose || poseSource == null) return;
+        var head = target.GetComponent<NetworkTargetPose>()?.HeadTarget;
+        if (head == null) return;
+        if (owner.IsVRPreview)
+        {
+            var preview = owner.PreviewCamera;
+            if (preview != null) preview.transform.SetPositionAndRotation(head.position, head.rotation);
+            return;
+        }
+
         var root = poseSource.RigRoot;
-        Quaternion heading = Quaternion.Euler(0f, target.transform.eulerAngles.y, 0f);
-        root.SetPositionAndRotation(target.transform.position + heading * new Vector3(0f, followHeight, -followDistance), heading);
+        var eye = poseSource.TrackingRig != null ? poseSource.TrackingRig.centerEyeAnchor : null;
+        if (root == null || eye == null) return;
+        // Solve the root transform so the tracked center eye lands on the replicated head pose.
+        Vector3 eyeLocalPosition = root.InverseTransformPoint(eye.position);
+        Quaternion eyeLocalRotation = Quaternion.Inverse(root.rotation) * eye.rotation;
+        Quaternion rootRotation = head.rotation * Quaternion.Inverse(eyeLocalRotation);
+        root.SetPositionAndRotation(head.position - rootRotation * eyeLocalPosition, rootRotation);
     }
 
     private void Cycle(int direction)
     {
         RefreshCandidates();
-        if (candidates.Count == 0) { target = null; return; }
+        if (candidates.Count == 0) { SelectTarget(null); return; }
         int index = candidates.IndexOf(target);
         if (index < 0) index = direction > 0 ? -1 : 0;
-        index = (index + direction + candidates.Count) % candidates.Count;
-        target = candidates[index];
+        SelectTarget(candidates[(index + direction + candidates.Count) % candidates.Count]);
+    }
+
+    private void SelectTarget(VRNetworkAvatar next)
+    {
+        if (target == next) return;
+        RestoreTargetVisuals();
+        target = next;
+        if (!IsValid(target)) return;
+        // Only the spectator's client hides the observed sheep's head from its own camera.
+        foreach (var visual in target.GetComponentsInChildren<Renderer>(true))
+        {
+            targetVisuals.Add(visual);
+            targetVisualDefaults.Add(visual.forceRenderingOff);
+            visual.forceRenderingOff = true;
+        }
+    }
+
+    private void RestoreTargetVisuals()
+    {
+        for (int i = 0; i < targetVisuals.Count; i++)
+            if (targetVisuals[i] != null) targetVisuals[i].forceRenderingOff = targetVisualDefaults[i];
+        targetVisuals.Clear();
+        targetVisualDefaults.Clear();
     }
 
     private void RefreshCandidates()
     {
         candidates.Clear();
-        if (owner == null || !owner.IsConnected) return;
+        if (!owner.IsConnected) return;
         candidates.AddRange(FindObjectsByType<VRNetworkAvatar>(FindObjectsSortMode.None)
-            .Where(avatar => IsValid(avatar) && avatar.Runner == owner.Runner && avatar.Player != owner.Runner.LocalPlayer)
+            .Where(avatar => IsValid(avatar) && avatar.HasPose && avatar.Runner == owner.Runner
+                && avatar.Player != owner.Runner.LocalPlayer)
             .OrderBy(avatar => avatar.Player.ToString()));
     }
 
     private static bool IsValid(VRNetworkAvatar avatar) => avatar != null && avatar.Object != null && avatar.Object.IsValid;
+
+    private void BlockLocalInteraction()
+    {
+        foreach (var component in GetComponentsInChildren<MonoBehaviour>(true))
+        {
+            if (component is not (IInteractor or ISelector or FruitRayInteractor or VRLocomotionActions
+                or SheepArmSwingLocomotion or FirstPersonLocomotor)) continue;
+            blockedInputs.Add(component);
+            inputDefaults.Add(component.enabled);
+            if (component is SheepArmSwingLocomotion armSwing) armSwing.ClearDestination();
+            component.enabled = false;
+        }
+        if (poseSource == null || poseSource.RigRoot == null) return;
+        foreach (var visual in poseSource.RigRoot.GetComponentsInChildren<Renderer>(true))
+        {
+            localVisuals.Add(visual);
+            localVisualDefaults.Add(visual.forceRenderingOff);
+            visual.forceRenderingOff = true;
+        }
+    }
+
+    private void RestoreLocalInteraction()
+    {
+        for (int i = 0; i < blockedInputs.Count; i++)
+            if (blockedInputs[i] != null) blockedInputs[i].enabled = inputDefaults[i];
+        blockedInputs.Clear();
+        inputDefaults.Clear();
+        for (int i = 0; i < localVisuals.Count; i++)
+            if (localVisuals[i] != null) localVisuals[i].forceRenderingOff = localVisualDefaults[i] || !owner.ViewSelected;
+        localVisuals.Clear();
+        localVisualDefaults.Clear();
+    }
+
+    private void UpdateSpectatorStatus()
+    {
+        if (spectatorStatus == null) return;
+        var world = NetworkWorld.For(owner.Runner);
+        spectatorStatus.text = $"觀戰 {TargetLabel}　·　存活 {(world != null ? world.AliveVRPlayerCount : 0)} 人\n左手 X 上一位　／　右手 A 下一位";
+    }
+
+    private void EnsureOverlay()
+    {
+        if (overlay != null) { overlay.gameObject.SetActive(true); return; }
+        Transform eye = owner.IsVRPreview && owner.PreviewCamera != null
+            ? owner.PreviewCamera.transform
+            : poseSource != null && poseSource.TrackingRig != null ? poseSource.TrackingRig.centerEyeAnchor : null;
+        if (eye == null) { Debug.LogError("[VRSpectatorController] No VR eye camera for death UI.", this); return; }
+
+        var root = new GameObject("VR Death And Spectator UI", typeof(RectTransform), typeof(Canvas));
+        root.transform.SetParent(eye, false);
+        root.transform.localPosition = new Vector3(0f, 0f, 1f);
+        root.transform.localRotation = Quaternion.identity;
+        root.transform.localScale = Vector3.one * .0015f;
+        overlay = root.GetComponent<Canvas>();
+        overlay.renderMode = RenderMode.WorldSpace;
+        overlay.sortingOrder = 500;
+        root.GetComponent<RectTransform>().sizeDelta = new Vector2(3000, 3000);
+
+        deathPanel = CreatePanel(root.transform, "Death Panel");
+        var shade = CreateImage(deathPanel.transform, "Black Veil", new Vector2(3000, 3000), Vector2.zero,
+            new Color(0f, 0f, 0f, .76f));
+        shade.transform.SetAsFirstSibling();
+        CreateText(deathPanel.transform, "Death Title", "YOU DIED", 140, new Color(.64f, .015f, .025f),
+            new Vector2(1200, 220), new Vector2(0, 200));
+        CreateImage(deathPanel.transform, "Spectate Button", new Vector2(960, 170), new Vector2(0, -120),
+            new Color(.12f, .12f, .12f, .9f));
+        CreateText(deathPanel.transform, "Spectate Button Label", "A  進入觀戰模式", 68, Color.white,
+            new Vector2(900, 150), new Vector2(0, -120));
+
+        spectatorPanel = CreatePanel(root.transform, "Spectator Panel");
+        CreateImage(spectatorPanel.transform, "Status Backing", new Vector2(1800, 260), new Vector2(0, -650),
+            new Color(0f, 0f, 0f, .62f));
+        spectatorStatus = CreateText(spectatorPanel.transform, "Spectator Status", "", 50, Color.white,
+            new Vector2(1740, 230), new Vector2(0, -650));
+        spectatorPanel.SetActive(false);
+    }
+
+    private static GameObject CreatePanel(Transform parent, string name)
+    {
+        var panel = new GameObject(name, typeof(RectTransform));
+        panel.transform.SetParent(parent, false);
+        panel.GetComponent<RectTransform>().sizeDelta = new Vector2(3000, 3000);
+        return panel;
+    }
+
+    private static Image CreateImage(Transform parent, string name, Vector2 size, Vector2 position, Color color)
+    {
+        var image = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)).GetComponent<Image>();
+        image.transform.SetParent(parent, false);
+        image.rectTransform.sizeDelta = size;
+        image.rectTransform.anchoredPosition = position;
+        image.color = color;
+        image.raycastTarget = false;
+        return image;
+    }
+
+    private static TextMeshProUGUI CreateText(Transform parent, string name, string value, float size,
+        Color color, Vector2 bounds, Vector2 position)
+    {
+        var label = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI))
+            .GetComponent<TextMeshProUGUI>();
+        label.transform.SetParent(parent, false);
+        label.rectTransform.sizeDelta = bounds;
+        label.rectTransform.anchoredPosition = position;
+        label.font = VRGameplayFont.Asset;
+        label.text = value;
+        label.fontSize = size;
+        label.color = color;
+        label.alignment = TextAlignmentOptions.Center;
+        label.raycastTarget = false;
+        return label;
+    }
 }

@@ -39,6 +39,7 @@ public class ConnectionManager : MonoBehaviour
     public bool IsDesktop => desktopMode || FlowLaunchOptions.DesktopClient;
     public bool IsVRPreview => !IsDesktop && (vrPreviewMode || FlowLaunchOptions.VRPreview);
     public bool ViewSelected { get; private set; } = true;
+    public Camera PreviewCamera => desktopCamera;
     public static IReadOnlyList<ConnectionManager> Clients => instances;
     public void ConfigureDesktop(bool desktop) => desktopMode = desktop;
     static readonly List<ConnectionManager> instances = new();

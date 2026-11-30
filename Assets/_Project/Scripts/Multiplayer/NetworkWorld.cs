@@ -232,7 +232,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         if (Runner.LocalPlayer != player) return;
         var owner = ConnectionManager.For(Runner);
         owner?.GetComponent<PlayerGameplay>()?.MarkEliminated();
-        owner?.GetComponent<VRSpectatorController>()?.BeginSpectating();
+        owner?.GetComponent<VRSpectatorController>()?.ShowDeathScreen();
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
