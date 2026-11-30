@@ -34,6 +34,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     readonly Dictionary<PlayerRef, PlayerEntry> players = new();
     readonly List<PlayerRef> departed = new();
     LobbySessionState state;
+    CCTVViewSwitcher cctvSpotlight;
     int sceneGeneration;
     bool npcsStarted;
     [Networked] public int CollectedFruitCount { get; private set; }
@@ -56,6 +57,8 @@ public sealed class NetworkWorld : NetworkBehaviour
     public static NetworkWorld For(NetworkRunner runner) => LobbySessionState.For(runner)?.World;
 
     void Awake() => state = GetComponent<LobbySessionState>();
+
+    internal void SetCctvSpotlightSource(CCTVViewSwitcher source) => cctvSpotlight = source;
 
     /// <summary>Looks up the server-owned avatar belonging to an authenticated player.</summary>
     public bool TryGetPlayer(PlayerRef player, out NetworkObject avatar)
@@ -115,6 +118,8 @@ public sealed class NetworkWorld : NetworkBehaviour
             npcsStarted = true;
             FlowSceneMarker.For(Runner)?.GetComponent<MapNetworkSetup>()?.StartGameplay(this);
         }
+        bool allowCctvExposure = state.Phase == LobbySessionState.SessionPhase.Running &&
+            !Runner.IsSceneManagerBusy && cctvSpotlight != null;
         departed.Clear();
         foreach (var pair in players)
         {
@@ -124,6 +129,14 @@ public sealed class NetworkWorld : NetworkBehaviour
                 EnsureAvatar(pair.Key, pair.Value);
                 if (Runner.TryGetInputForPlayer(pair.Key, out PlayerNetworkInput input)) ApplyInput(pair.Value, input);
                 else if (pair.Value.InputExpiry.ExpiredOrNotRunning(Runner)) InvalidateInput(pair.Value);
+                var entry = pair.Value;
+                if (entry.IsVR && entry.Avatar != null && entry.Avatar.IsValid &&
+                    entry.Avatar.TryGetComponent<VRNetworkAvatar>(out var sheep))
+                {
+                    bool seen = allowCctvExposure && entry.Stage == 2 && entry.Body.IsValid &&
+                        cctvSpotlight.IsTargetLit(entry.Body.Center, sheep.transform);
+                    sheep.SetCctvExposure(seen);
+                }
             }
         }
         foreach (var player in departed) RemovePlayer(player);

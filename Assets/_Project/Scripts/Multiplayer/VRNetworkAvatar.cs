@@ -1,4 +1,5 @@
 using Fusion;
+using System.Collections.Generic;
 using LiveStock.Multiplayer;
 using UnityEngine;
 
@@ -7,8 +8,10 @@ public sealed class VRNetworkAvatar : NetworkBehaviour
 {
     [SerializeField] RemoteVRPoseTargets visualTargets;
     NetworkTargetPose targets;
+    static readonly Dictionary<NetworkRunner, VRNetworkAvatar> localAvatars = new();
     public bool HasPose => targets != null && targets.HasPose;
     [Networked] public NetworkBool TrackingValid { get; private set; }
+    [Networked] public NetworkBool IsSpottedByCCTV { get; private set; }
     public VRTrackedPose Pose => new VRTrackedPose
     {
         RootPosition = transform.position, RootRotation = transform.rotation,
@@ -18,6 +21,19 @@ public sealed class VRNetworkAvatar : NetworkBehaviour
     };
     public RemoteVRPoseTargets VisualTargets => visualTargets;
 
+    /// <summary>Returns this Runner's locally controlled sheep, or null before spawn/after despawn.</summary>
+    public static VRNetworkAvatar LocalFor(NetworkRunner runner) =>
+        runner != null && localAvatars.TryGetValue(runner, out var avatar) &&
+        avatar != null && avatar.Object != null && avatar.Object.IsValid ? avatar : null;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ClearLocalAvatars() => localAvatars.Clear();
+
+    internal void SetCctvExposure(bool seen)
+    {
+        if (Object.HasStateAuthority && (bool)IsSpottedByCCTV != seen) IsSpottedByCCTV = seen;
+    }
+
     public void SetTrackingValid(bool valid)
     {
         if (Object.HasStateAuthority) TrackingValid = valid;
@@ -26,11 +42,17 @@ public sealed class VRNetworkAvatar : NetworkBehaviour
     public override void Spawned()
     {
         targets = GetComponent<NetworkTargetPose>();
+        if (Object.HasInputAuthority) localAvatars[Runner] = this;
         foreach (var animator in GetComponentsInChildren<Animator>(true))
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
         // Runner visibility may re-enable Renderers when switching views; keep the owner's duplicate hidden.
         foreach (var visual in GetComponentsInChildren<Renderer>(true))
             visual.forceRenderingOff = Object.InputAuthority == Runner.LocalPlayer;
+    }
+
+    public override void Despawned(NetworkRunner runner, bool hasState)
+    {
+        if (localAvatars.TryGetValue(runner, out var avatar) && avatar == this) localAvatars.Remove(runner);
     }
 
     /// <summary>Called only by the session's state authority after validating the sender.</summary>

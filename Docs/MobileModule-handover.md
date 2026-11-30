@@ -129,6 +129,14 @@ npm start
 
 要調秒數，到 **ServerOnly → CCTV Points → CCTV View Switcher → Monitor rules → Switch Warmup**。這是射擊的等待時間，不是旁邊 `Switch Cooldown`（限制多久才能再切台）。暖機由 Unity 主機判斷，網頁只負責顯示。
 
+## 8. 聚光燈與 VR 警告怎麼接
+
+**不用拖燈，也不用改正式場景。** 更新 Unity 程式後，主機會在每台 CCTV 的串流相機下建立 `CCTV Spotlight`，照相機朝向。至少一位獵人正在看、且鏡頭沒過熱才會亮；切台暖機時也會亮，觀眾跟拍不算。想調光，在 **CCTV View Switcher → CCTV spotlight** 調距離、角度和亮度；遮擋用 `Spotlight Occluders`，牆和地形的 Collider 必須在選中的 Layer。
+
+**給佳霓：** 在 VR 警告 UI 腳本用該玩家 `ConnectionManager.Runner` 找自己的羊。拿到 `VRNetworkAvatar.LocalFor(runner)` 後讀 `IsSpottedByCCTV`：`true` 顯示警告，`false` 或尚未取得羊就隱藏。不要用 `FindFirstObjectByType`，同一 Editor 開多個玩家時會找到別人的羊。主機已判斷遮擋，UI 不用再做一次 raycast。
+
+**怎麼測：** 在多人流程開始遊戲，開一個獵人網頁和至少一個 VR Client。獵人切到有羊的 CCTV，確認暖機時燈已亮；羊走到光錐內應被標記，躲到有 Collider 的牆後應解除。再用另一個獵人盯同一隻羊，第一位切走時，只要第二位還照得到，警告就應保留。單獨開觀眾頁不應點亮燈。VR 警告畫面由隊友接線後驗收。
+
 ## 目前做了什麼、還沒做什麼
 
 現在可以買道具、放進物品欄、選取後發射，並對 NPC 造成傷害；也可以由 Unity 切進瘋狂模式，改用每發付費的連發槍。

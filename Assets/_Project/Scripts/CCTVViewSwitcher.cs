@@ -7,6 +7,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Utilities;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 
 [DisallowMultipleComponent]
 [DefaultExecutionOrder(-100)]
@@ -39,11 +40,19 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     [SerializeField, Min(0)] private float switchCooldown = 3;
     [SerializeField, Min(0)] private float switchWarmup = 2;
 
+    [Header("CCTV spotlight")]
+    [SerializeField, Min(0)] private float spotlightRange = 24;
+    [SerializeField, Range(1, 179)] private float spotlightAngle = 48;
+    [SerializeField, Min(0)] private float spotlightIntensity = 5;
+    [SerializeField] private LayerMask spotlightOccluders = ~0;
+
     [Header("Test projectile")]
     [SerializeField] private CCTVTestProjectile projectilePrefab;
 
     private int previewIndex;
     private CCTVMonitorState state;
+    private Light[] spotlights;
+    private NetworkWorld spotlightWorld;
     private SignalingManager signalingManager;
     private Broadcast sourceBroadcast;
     private InputReceiver inputTemplate;
@@ -367,7 +376,22 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         if (moneyManager != null) moneyManager.BalanceChanged += OnMoneyChanged;
         if (itemUseManager != null) itemUseManager.Impact += OnItemImpact;
         if (itemUseManager != null) itemUseManager.ModeChanged += OnItemModeChanged;
-        foreach (var view in views) view.streamCamera.enabled = false;
+        spotlights = new Light[views.Length];
+        for (int i = 0; i < views.Length; i++)
+        {
+            var camera = views[i].streamCamera;
+            camera.enabled = false;
+            var lightObject = new GameObject("CCTV Spotlight");
+            lightObject.transform.SetParent(camera.transform, false);
+            var light = lightObject.AddComponent<Light>();
+            light.enabled = false;
+            light.type = LightType.Spot;
+            light.range = spotlightRange;
+            light.spotAngle = spotlightAngle;
+            light.intensity = spotlightIntensity;
+            light.shadows = LightShadows.Hard;
+            spotlights[i] = light;
+        }
         ApplyPreview();
     }
 
@@ -411,6 +435,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     {
         if (state == null) return;
         state.Tick(Time.unscaledDeltaTime, ConnectedViewers());
+        UpdateSpotlights();
         foreach (var session in sessions.Values) ApplySessionViews(session);
         ApplyPreview();
         if (Time.unscaledTime >= nextStatusTime)
@@ -418,6 +443,59 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             SendStatus();
             nextStatusTime = Time.unscaledTime + 0.2f;
         }
+    }
+
+    private void UpdateSpotlights()
+    {
+        if (spotlightWorld == null)
+        {
+            var runner = Fusion.NetworkRunner.GetRunnerForGameObject(gameObject);
+            if (runner != null && runner.IsRunning && runner.IsServer)
+            {
+                var world = NetworkWorld.For(runner);
+                if (world != null && world.Object != null && world.Object.IsValid && world.Object.HasStateAuthority)
+                {
+                    spotlightWorld = world;
+                    world.SetCctvSpotlightSource(this);
+                }
+            }
+        }
+        for (int i = 0; i < spotlights.Length; i++)
+        {
+            var monitor = state.Monitors[i];
+            spotlights[i].enabled = spotlightRange > 0 && spotlightIntensity > 0 &&
+                monitor.Viewers > 0 && !monitor.Overheated;
+        }
+    }
+
+    internal bool IsTargetLit(Vector3 point, Transform target)
+    {
+        if (!isActiveAndEnabled || spotlights == null) return false;
+        var physics = gameObject.scene.GetPhysicsScene();
+        foreach (var light in spotlights)
+            if (light != null && light.isActiveAndEnabled && HitsSpotlight(physics, light, point, target, spotlightOccluders))
+                return true;
+        return false;
+    }
+
+    internal static bool HitsSpotlight(PhysicsScene physics, Light light, Vector3 point, Transform target, int occluders)
+    {
+        var source = light.transform;
+        var offset = point - source.position;
+        float distanceSquared = offset.sqrMagnitude;
+        if (distanceSquared <= Mathf.Epsilon || distanceSquared > light.range * light.range) return false;
+        float distance = Mathf.Sqrt(distanceSquared);
+        Vector3 direction = offset / distance;
+        if (Vector3.Dot(source.forward, direction) < Mathf.Cos(light.spotAngle * .5f * Mathf.Deg2Rad)) return false;
+        return !physics.Raycast(source.position, direction, out var hit, distance, occluders, QueryTriggerInteraction.Ignore)
+            || hit.collider.transform.IsChildOf(target);
+    }
+
+    private void OnDisable()
+    {
+        if (spotlights == null) return;
+        foreach (var light in spotlights)
+            if (light != null) light.enabled = false;
     }
 
     private IEnumerable<string> ConnectedViewers()
@@ -1072,6 +1150,9 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
 
     private void OnDestroy()
     {
+        if (spotlights != null)
+            foreach (var light in spotlights)
+                if (light != null) Destroy(light.gameObject);
         if (moneyManager != null) moneyManager.BalanceChanged -= OnMoneyChanged;
         if (itemUseManager != null) itemUseManager.Impact -= OnItemImpact;
         if (itemUseManager != null) itemUseManager.ModeChanged -= OnItemModeChanged;
