@@ -169,6 +169,10 @@ div#message {
   }
 }
 
+.cctv-screen:has(> [data-cctv-warmup]:not([hidden])) #player video {
+  cursor: not-allowed;
+}
+
 .cctv-screen [data-cctv-warmup]:not([hidden]) {
   position: absolute;
   z-index: 6;
