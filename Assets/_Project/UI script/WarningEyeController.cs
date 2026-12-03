@@ -98,9 +98,10 @@ public class WarningEyeController : MonoBehaviour
 
     public void SetDetected(bool isDetected)
     {
+        if (detected == isDetected) return;
         detected = isDetected;
 
-        // 每次呼叫都重新設定動畫
+        // Restart the eye animation only when exposure changes.
         openTimer = 0f;
         pulseTimer = 0f;
 
@@ -109,16 +110,12 @@ public class WarningEyeController : MonoBehaviour
 
         if (warningText != null)
         {
-            Color c = originalTextColor;
-            c.a = 0f;
-            warningText.color = c;
+            warningText.color = originalTextColor;
         }
 
         if (glowText != null)
         {
-            Color c = originalGlowColor;
-            c.a = 0f;
-            glowText.color = c;
+            glowText.color = originalGlowColor;
         }
 
         if (warningPanel != null)

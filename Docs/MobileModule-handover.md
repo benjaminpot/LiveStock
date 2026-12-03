@@ -142,18 +142,15 @@ npm start
 
 要調秒數，到 **ServerOnly → CCTV Points → CCTV View Switcher → Monitor rules → Switch Warmup**。這是射擊的等待時間，不是旁邊 `Switch Cooldown`（限制多久才能再切台）。暖機由 Unity 主機判斷，網頁只負責顯示。
 
-## 8. 聚光燈與 VR 警告怎麼接
+## 8. 怎麼驗證聚光燈和 VR 警告
 
-**不用拖燈，也不用改正式場景。** 更新 Unity 程式後，主機會在每台 CCTV 的串流相機下建立 `CCTV Spotlight`，照相機朝向。至少一位獵人正在看、且鏡頭沒過熱才會亮；切台暖機時也會亮，觀眾跟拍不算。想調光，在 **CCTV View Switcher → CCTV spotlight** 調距離、角度和亮度；遮擋用 `Spotlight Occluders`，牆和地形的 Collider 必須在選中的 Layer。
+**正式 VR 客戶端已裝好佳霓的眼睛警告，不用拖元件。** 外觀在 `Assets/_Project/Prefabs/Multiplayer/WarningUI.prefab`；正式入口 `Menu_VRClient` 的 `PlayerGameplay` 持有引用。警告只讀自己角色同步的 `IsSpottedByCCTV`，不用在 VR 端再做 Raycast。
 
-**給佳霓：主機已做好 Raycast 和結果同步，VR 端只要接 UI。**
+1. 開一局，讓 VR 羊走進獵人正在看的 CCTV 光錐。VR 會立刻看到 **You are seen!**，眼睛會逐漸張開；躲到有碰撞的牆後或走出光錐，警告就消失。
+2. 只開觀眾網頁時燈不亮；兩位獵人同時照到時，只有一位切走，另一位仍照得到就繼續顯示。
+3. 獵人切台後，光照判定會立刻生效，讓 VR 先收到警告。獵人的畫面約 2 秒從模糊轉清楚，暖機中游標顯示禁止、不能射擊也不扣道具。
 
-1. 把「我被看到了」的 UI 子物件拖進 `warningPanel`。控制腳本要掛在不會跟著隱藏的外層，別掛在 `warningPanel` 自己身上。
-2. 在現有 UI 的 `Update()`，用這位玩家已經拿得到的 `Runner` 呼叫 `VRNetworkAvatar.LocalFor(runner)`。找到自己的羊後讀 `IsSpottedByCCTV`：`true` 顯示，`false` 或還沒生成羊就隱藏。如果這段已經寫好，只要做第 1 步。
-
-不必再拖 `ConnectionManager`、CCTV 或相機，也不用做一次 Raycast。若 UI 還拿不到自己的 `Runner`，才從這位玩家現有的 `ConnectionManager.Runner` 取得；不要全場景搜尋第一隻羊，避免多人測試時讀到別人的狀態。
-
-**怎麼測：** 在多人流程開始遊戲，開一個獵人網頁和至少一個 VR Client。獵人切到有羊的 CCTV，確認暖機時燈已亮；羊走到光錐內應被標記，躲到有 Collider 的牆後應解除。再用另一個獵人盯同一隻羊，第一位切走時，只要第二位還照得到，警告就應保留。單獨開觀眾頁不應點亮燈。VR 警告畫面由隊友接線後驗收。
+想調光，到 **ServerOnly → CCTV Points → CCTV View Switcher → CCTV spotlight**。`Spotlight Occluders` 要包含用來擋光的牆和地形 Layer。
 
 ## 9. 滑鼠跟隨效果怎麼測
 
