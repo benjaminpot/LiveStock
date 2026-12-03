@@ -5641,14 +5641,17 @@ MonoBehaviour:
   vrLeftFrontFootTarget: {fileID: 1598826752}
   vrRightFrontFootTarget: {fileID: 1598826751}
   npcAnimator: {fileID: 8619932775625065460, guid: 41e45b28b64bafe418becf92388f90a0, type: 3}
-  clipName: test right hand
-  bodyParts: 4
+  clipName: random_walk
+  takeInstructions: 
+  bodyParts: 1
   countdownSeconds: 3
-  durationSeconds: 6
+  durationSeconds: 15.09
+  handReturnWaitSeconds: 3
   samplesPerSecond: 60
   outputFolder: {fileID: 0}
   exportRange: {x: 0, y: 0}
-  loop: 0
+  loop: 1
+  splitByBodyPart: 1
 --- !u!1 &1601162248
 GameObject:
   m_ObjectHideFlags: 0
@@ -8703,6 +8706,42 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 4709849611113317751, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+      propertyPath: clips.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4709849611113317751, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+      propertyPath: 'clips.Array.data[1]'
+      value: 
+      objectReference: {fileID: 7400000, guid: 1978add42dee2bf46a1e17559f6ccb4d, type: 2}
+    - target: {fileID: 4709849611113317751, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+      propertyPath: preparedClips.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4709849611113317751, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+      propertyPath: 'preparedClips.Array.data[1]'
+      value: 
+      objectReference: {fileID: 7400000, guid: 1978add42dee2bf46a1e17559f6ccb4d, type: 2}
+    - target: {fileID: 6397092473319535258, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+      propertyPath: m_Layer
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6588592218116650450, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+      propertyPath: m_Layer
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6663417600914378715, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+      propertyPath: m_Layer
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6932248865056622287, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+      propertyPath: m_Layer
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7881313977166863351, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+      propertyPath: m_Layer
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 8808411370888397295, guid: cb7205390841ab84489efc26fbb34328, type: 3}
       propertyPath: m_LocalPosition.x
       value: 8.59
@@ -8745,7 +8784,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8826841630949444407, guid: cb7205390841ab84489efc26fbb34328, type: 3}
       propertyPath: m_Name
-      value: SK_Sheep_white_V6
+      value: Sample_Anim_Sheep
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
