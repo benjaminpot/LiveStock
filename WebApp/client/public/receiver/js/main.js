@@ -249,6 +249,7 @@ async function setupRenderStreaming(roomCode, displayName) {
 }
 
 async function closeRoom(status) {
+  document.dispatchEvent(new Event('livestock:room-closed'));
   const connection = renderstreaming;
   if (!connection) return;
   renderstreaming = null;

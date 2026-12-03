@@ -1,0 +1,56 @@
+.background-music {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+  padding: 6px 10px;
+  border: 1px solid #3b414d;
+  border-radius: 6px;
+  background: #171b23;
+  color: #e8ebf2;
+  font-size: 0.875rem;
+}
+
+.background-music button {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid #59647a;
+  border-radius: 4px;
+  background: #242b39;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.background-music button:hover {
+  background: #303a4c;
+}
+
+.background-music label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.background-music input[type="range"] {
+  width: 6rem;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  accent-color: #a5c3fa;
+}
+
+.background-music :is(button, input):focus-visible {
+  outline: 2px solid #a5c3fa;
+  outline-offset: 2px;
+}
+
+.background-music [data-music-status]:not(:empty) {
+  flex-basis: 100%;
+  color: #ffc0c0;
+}
