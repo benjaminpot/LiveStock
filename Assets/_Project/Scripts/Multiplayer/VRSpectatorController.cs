@@ -34,6 +34,7 @@ public sealed class VRSpectatorController : MonoBehaviour
     private TMP_Text spectatorStatus;
     private TMP_Text deathClock;
     private GameObject resultPanel;
+    private TMP_Text resultTitle;
 
     public string TargetLabel => IsValid(target) ? $"玩家 {target.Player}" : "等待存活玩家";
 
@@ -76,6 +77,16 @@ public sealed class VRSpectatorController : MonoBehaviour
 
     public void ShowRoundResult()
     {
+        ShowRoundResult(false);
+    }
+
+    public void ShowRoundWin()
+    {
+        ShowRoundResult(true);
+    }
+
+    private void ShowRoundResult(bool won)
+    {
         if (owner == null || owner.IsDesktop || state == SpectatorState.Result) return;
         if (state == SpectatorState.Playing) BlockLocalInteraction();
         state = SpectatorState.Result;
@@ -86,13 +97,18 @@ public sealed class VRSpectatorController : MonoBehaviour
         if (deathPanel != null) deathPanel.SetActive(false);
         if (spectatorPanel != null) spectatorPanel.SetActive(false);
         if (resultPanel != null) resultPanel.SetActive(true);
+        if (resultTitle != null) resultTitle.text = won ? "YOU WIN" : "YOU LOSE";
     }
 
     private void Update()
     {
         if (owner == null || !owner.IsConnected) return;
         var round = LobbySessionState.For(owner.Runner);
-        if (round != null && round.Phase == LobbySessionState.SessionPhase.Ended) ShowRoundResult();
+        if (round != null && round.Phase == LobbySessionState.SessionPhase.Ended)
+        {
+            if (round.Winner == LobbySessionState.RoundWinner.VRPlayers) ShowRoundWin();
+            else ShowRoundResult();
+        }
         if (state == SpectatorState.Playing) return;
         if (state == SpectatorState.Result)
         {
@@ -290,7 +306,7 @@ public sealed class VRSpectatorController : MonoBehaviour
         resultPanel = CreatePanel(root.transform, "Round Result Panel");
         CreateImage(resultPanel.transform, "Result Veil", new Vector2(3000, 3000), Vector2.zero,
             new Color(0f, 0f, 0f, .85f));
-        CreateText(resultPanel.transform, "Result Title", "YOU LOSE", 140, new Color(.64f, .015f, .025f),
+        resultTitle = CreateText(resultPanel.transform, "Result Title", "YOU LOSE", 140, new Color(.64f, .015f, .025f),
             new Vector2(1200, 220), new Vector2(0, 170));
         CreateText(resultPanel.transform, "Result Action", "A  返回選單", 68, Color.white,
             new Vector2(1000, 160), new Vector2(0, -150));

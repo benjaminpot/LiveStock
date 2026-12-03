@@ -1017,7 +1017,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         var round = LobbySessionState.For(runner);
         bool running = round.Phase == LobbySessionState.SessionPhase.Running;
         int remainingSeconds = round.RemainingSeconds;
-        string winner = round.Winner == LobbySessionState.RoundWinner.Hunters ? "hunters" : "";
+        string winner = round.Winner == LobbySessionState.RoundWinner.Hunters ? "hunters"
+            : round.Winner == LobbySessionState.RoundWinner.VRPlayers ? "vr" : "";
         if (session.missionCollected == world.CollectedFruitCount && session.missionAlivePlayers == world.AliveVRPlayerCount
             && session.missionRunning == running && session.missionRemainingSeconds == remainingSeconds
             && session.missionWinner == winner) return;

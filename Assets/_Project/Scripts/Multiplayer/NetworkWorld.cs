@@ -29,6 +29,8 @@ public sealed class NetworkWorld : NetworkBehaviour
         public bool Spawning;
         public NetworkObject Avatar;
         public PlayerBodyPose Body;
+        public Vector3 PreviousBodyCenter;
+        public bool HasPreviousBodyCenter;
         public TickTimer InputExpiry;
     }
 
@@ -37,6 +39,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     LobbySessionState state;
     int sceneGeneration;
     bool npcsStarted;
+    readonly List<NetworkEscapeGate> escapeGates = new();
     [Networked] public int CollectedFruitCount { get; private set; }
     [Networked] public int RequiredFruitCount { get; private set; }
     [Networked] public int AliveVRPlayerCount { get; private set; }
@@ -105,6 +108,9 @@ public sealed class NetworkWorld : NetworkBehaviour
         CollectedFruitCount = 0;
         RequiredFruitCount = 3;
         foreach (var entry in players.Values) { entry.Stage = 0; entry.Eliminated = false; InvalidateInput(entry); }
+        foreach (var entry in players.Values) entry.HasPreviousBodyCenter = false;
+        escapeGates.Clear();
+        foreach (var gate in FindObjectsByType<NetworkEscapeGate>(FindObjectsSortMode.None)) gate.ResetGate();
         AliveVRPlayerCount = 0;
         RPC_ResetEliminations();
     }
@@ -126,6 +132,7 @@ public sealed class NetworkWorld : NetworkBehaviour
             npcsStarted = true;
             FlowSceneMarker.For(Runner)?.GetComponent<MapNetworkSetup>()?.StartGameplay(this);
         }
+        if (state.Phase != LobbySessionState.SessionPhase.Running) return;
         departed.Clear();
         foreach (var pair in players)
         {
@@ -139,6 +146,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         }
         foreach (var player in departed) RemovePlayer(player);
         RefreshAliveVRPlayerCount();
+        if (state.Phase == LobbySessionState.SessionPhase.Running && state.RoundTimer.Expired(Runner)) state.EndHuntersWin();
     }
 
     void EnsureAvatar(PlayerRef player, PlayerEntry entry)
@@ -193,6 +201,21 @@ public sealed class NetworkWorld : NetworkBehaviour
         // Collection uses body proximity even when one controller is unavailable for the full sheep pose.
         entry.Body = input.Body.IsValid && Vector3.Distance(input.Body.Center, input.Pose.RootPosition) < 4f
             ? input.Body : default;
+        if (entry.IsVR && entry.Body.IsValid)
+        {
+            Vector3 current = entry.Body.Center;
+            if (entry.HasPreviousBodyCenter)
+                foreach (var gate in GetEscapeGates())
+                    if (gate != null && gate.TryCross(entry.PreviousBodyCenter, current, out _))
+                    {
+                        entry.PreviousBodyCenter = current;
+                        state.EndVRPlayersWin();
+                        return;
+                    }
+            entry.PreviousBodyCenter = current;
+            entry.HasPreviousBodyCenter = true;
+        }
+        else entry.HasPreviousBodyCenter = false;
         if (entry.IsVR) entry.Avatar.GetComponent<VRNetworkAvatar>().SetPose(input.Pose);
         else entry.Avatar.transform.SetPositionAndRotation(input.Pose.RootPosition, input.Pose.RootRotation.normalized);
         acceptedInputCount++;
@@ -202,6 +225,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     void InvalidateInput(PlayerEntry entry)
     {
         entry.Body = default;
+        entry.HasPreviousBodyCenter = false;
         entry.InputExpiry = default;
         if (entry.IsVR && entry.Avatar != null && entry.Avatar.IsValid)
             entry.Avatar.GetComponent<VRNetworkAvatar>().SetTrackingValid(false);
@@ -219,14 +243,21 @@ public sealed class NetworkWorld : NetworkBehaviour
 
         entry.Eliminated = true;
         entry.Body = default;
+        entry.HasPreviousBodyCenter = false;
         entry.InputExpiry = default;
         entry.Avatar = null;
         bool lastPlayer = !HasActiveVRPlayers;
-        if (lastPlayer) state.EndHuntersWin();
+        if (lastPlayer && state.Phase == LobbySessionState.SessionPhase.Running) state.EndHuntersWin();
         RPC_PlayerEliminated(player, lastPlayer);
         Runner.Despawn(avatar.Object);
         RefreshAliveVRPlayerCount();
         return true;
+    }
+
+    NetworkEscapeGate[] GetEscapeGates()
+    {
+        if (escapeGates.Count == 0) escapeGates.AddRange(FindObjectsByType<NetworkEscapeGate>(FindObjectsSortMode.None));
+        return escapeGates.ToArray();
     }
 
     void RefreshAliveVRPlayerCount()

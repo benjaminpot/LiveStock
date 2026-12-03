@@ -110,8 +110,9 @@ cctvPanel.onChat = message => chatPanel.receive(message);
 cctvPanel.onMissionStatus = state => {
   if (!state.winner) return;
   cctvAim.stopFiring();
-  roundResultTitle.textContent = roomRole === 'spectator'
-    ? '本局結束：獵殺方獲勝' : '獵殺方獲勝';
+  roundResultTitle.textContent = state.winner === 'vr'
+    ? (roomRole === 'spectator' ? '本局結束：獵殺方輸' : '獵殺方輸')
+    : (roomRole === 'spectator' ? '本局結束：獵殺方獲勝' : '獵殺方獲勝');
   roundResult.hidden = false;
 };
 cctvPanel.onRoomState = ({ status, displayName }) => {
