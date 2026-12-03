@@ -4278,6 +4278,7 @@ MonoBehaviour:
   - {fileID: 1681867944}
   - {fileID: 1681867943}
   body: {fileID: 1681867933}
+  warningPrefab: {fileID: 119855601, guid: 0aabbbff23af4830a9769cb3c0b385f5, type: 3}
 --- !u!114 &1053384245
 MonoBehaviour:
   m_ObjectHideFlags: 0

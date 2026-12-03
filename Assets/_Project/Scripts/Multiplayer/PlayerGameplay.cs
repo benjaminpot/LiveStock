@@ -14,6 +14,8 @@ public sealed class PlayerGameplay : MonoBehaviour
     private UnityEngine.UI.Image[] appleIcons;
     [SerializeField, Tooltip("The existing Locomotor's body capsule, not a hand collider.")]
     private CapsuleCollider body;
+    [SerializeField] private WarningEyeController warningPrefab;
+    private WarningEyeController cctvWarning;
     private ConnectionManager owner;
     private DesktopTestPlayer desktop;
     private string feedback;
@@ -36,6 +38,11 @@ public sealed class PlayerGameplay : MonoBehaviour
     void Awake()
     {
         owner = GetComponent<ConnectionManager>();
+        if (warningPrefab != null && !owner.IsDesktop)
+        {
+            var eye = owner.IsVRPreview ? owner.PreviewCamera.transform : GetComponent<VRClientPoseSource>().HeadAnchor;
+            cctvWarning = Instantiate(warningPrefab, eye, false);
+        }
         if (owner.IsDesktop || stateText == null) return;
         vrGameplayCanvas = stateText.GetComponentInParent<Canvas>();
         if (VRGameplayFont.Asset != null) stateText.font = VRGameplayFont.Asset;
@@ -45,7 +52,9 @@ public sealed class PlayerGameplay : MonoBehaviour
     public PlayerBodyPose ReadBody()
     {
         if (owner == null) return default;
-        if (!owner.IsDesktop) return body != null && body.gameObject.activeInHierarchy ? PlayerBodyPose.From(body) : default;
+        if (!owner.IsDesktop)
+            return body != null && (owner.IsVRPreview || body.gameObject.activeInHierarchy)
+                ? PlayerBodyPose.From(body) : default;
         if (desktop == null) desktop = GetComponentInChildren<DesktopTestPlayer>(true);
         return desktop == null ? default : new PlayerBodyPose { Center = desktop.transform.position + Vector3.up,
             Axis = Vector3.up, Height = 2f, Radius = .5f };
@@ -132,6 +141,11 @@ public sealed class PlayerGameplay : MonoBehaviour
     /// <summary>Updates the original icons and status text from this room's replicated apple progress.</summary>
     void LateUpdate()
     {
+        if (cctvWarning != null)
+        {
+            var avatar = CanInteract ? VRNetworkAvatar.LocalFor(owner.Runner) : null;
+            cctvWarning.SetDetected(avatar != null && avatar.IsSpottedByCCTV);
+        }
         var world = owner.IsConnected ? NetworkWorld.For(owner.Runner) : null;
         if (world != previousWorld)
         {

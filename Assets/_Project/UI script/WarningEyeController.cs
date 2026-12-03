@@ -1,7 +1,6 @@
-using System.Collections;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 public class WarningEyeController : MonoBehaviour
 {
@@ -9,97 +8,139 @@ public class WarningEyeController : MonoBehaviour
     [SerializeField] private GameObject warningPanel;
     [SerializeField] private Image eyeImage;
     [SerializeField] private TMP_Text warningText;
-    [SerializeField] private TMP_Text glowText; // Optional duplicate behind warningText
+    [SerializeField] private TMP_Text glowText;
 
     [Header("Animation")]
-    [SerializeField, Min(0.05f)] private float openDuration = 0.6f;
-    [SerializeField, Min(0.1f)] private float pulsePeriod = 0.8f;
+    [SerializeField] private float openDuration = 3f;
+    [SerializeField] private float pulsePeriod = 0.8f;
 
-    private Material runtimeEyeMaterial;
-    private Coroutine animationRoutine;
-    private bool detected;
-    private Color textBaseColor;
-    private Color glowBaseColor;
+    private Material eyeMaterial;
+    private Color originalTextColor;
+    private Color originalGlowColor;
+
+    private bool detected = false;
+    private float openTimer = 0f;
+    private float pulseTimer = 0f;
 
     private void Awake()
     {
+        // 建立獨立材質，避免修改原始 Material
         if (eyeImage != null && eyeImage.material != null)
         {
-            runtimeEyeMaterial = new Material(eyeImage.material);
-            eyeImage.material = runtimeEyeMaterial;
-            runtimeEyeMaterial.SetFloat("_Open", 0f);
+            eyeMaterial = new Material(eyeImage.material);
+            eyeImage.material = eyeMaterial;
+
+            // 一開始完全閉眼
+            eyeMaterial.SetFloat("_Open", 0f);
         }
 
-        if (warningText != null) textBaseColor = warningText.color;
-        if (glowText != null) glowBaseColor = glowText.color;
-        if (warningPanel != null) warningPanel.SetActive(false);
+        if (warningText != null)
+            originalTextColor = warningText.color;
+
+        if (glowText != null)
+            originalGlowColor = glowText.color;
+
+        detected = false;
+
+        if (warningPanel != null)
+            warningPanel.SetActive(false);
     }
 
-    // Call this whenever the surveillance camera's detection state changes.
+    private void Update()
+    {
+        if (!detected)
+            return;
+
+        // 眼睛逐漸張開
+        if (openTimer < openDuration)
+        {
+            openTimer += Time.unscaledDeltaTime;
+
+            float t = Mathf.Clamp01(
+                openTimer / Mathf.Max(0.01f, openDuration)
+            );
+
+            // 平滑動畫
+            t = Mathf.SmoothStep(0f, 1f, t);
+
+            if (eyeMaterial != null)
+                eyeMaterial.SetFloat("_Open", t);
+
+            return;
+        }
+
+        // 眼睛完全張開
+        if (eyeMaterial != null)
+            eyeMaterial.SetFloat("_Open", 1f);
+
+        // 警告文字持續閃爍
+        pulseTimer += Time.unscaledDeltaTime;
+
+        float wave = 0.5f + 0.5f * Mathf.Sin(
+            pulseTimer * Mathf.PI * 2f /
+            Mathf.Max(0.1f, pulsePeriod)
+        );
+
+        if (warningText != null)
+        {
+            Color c = originalTextColor;
+            c.a = Mathf.Lerp(0.4f, 1f, wave);
+            warningText.color = c;
+        }
+
+        if (glowText != null)
+        {
+            Color c = originalGlowColor;
+            c.a = Mathf.Lerp(0.15f, 0.8f, wave);
+            glowText.color = c;
+        }
+    }
+
     public void SetDetected(bool isDetected)
     {
         if (detected == isDetected) return;
         detected = isDetected;
 
-        if (animationRoutine != null)
+        // Restart the eye animation only when exposure changes.
+        openTimer = 0f;
+        pulseTimer = 0f;
+
+        if (eyeMaterial != null)
+            eyeMaterial.SetFloat("_Open", 0f);
+
+        if (warningText != null)
         {
-            StopCoroutine(animationRoutine);
-            animationRoutine = null;
+            warningText.color = originalTextColor;
         }
 
-        if (!detected)
+        if (glowText != null)
         {
-            if (warningPanel != null) warningPanel.SetActive(false);
-            return;
+            glowText.color = originalGlowColor;
         }
 
-        if (warningPanel != null) warningPanel.SetActive(true);
-        animationRoutine = StartCoroutine(PlayWarning());
-    }
-
-    private IEnumerator PlayWarning()
-    {
-        if (warningText != null) SetAlpha(warningText, textBaseColor, 0f);
-        if (glowText != null) SetAlpha(glowText, glowBaseColor, 0f);
-
-        float elapsed = 0f;
-        while (elapsed < openDuration)
-        {
-            elapsed += Time.unscaledDeltaTime;
-            float t = Mathf.Clamp01(elapsed / openDuration);
-            t = t * t * (3f - 2f * t); // Smooth open
-            if (runtimeEyeMaterial != null) runtimeEyeMaterial.SetFloat("_Open", t);
-            yield return null;
-        }
-        if (runtimeEyeMaterial != null) runtimeEyeMaterial.SetFloat("_Open", 1f);
-
-        float phase = 0f;
-        while (true)
-        {
-            phase += Time.unscaledDeltaTime;
-            float wave = 0.5f + 0.5f * Mathf.Sin(phase * Mathf.PI * 2f / pulsePeriod);
-            if (warningText != null)
-                SetAlpha(warningText, textBaseColor, Mathf.Lerp(0.45f, 1f, wave));
-            if (glowText != null)
-                SetAlpha(glowText, glowBaseColor, Mathf.Lerp(0.12f, 0.70f, wave));
-            yield return null;
-        }
-    }
-
-    private static void SetAlpha(TMP_Text text, Color baseColor, float alpha)
-    {
-        baseColor.a = alpha;
-        text.color = baseColor;
+        if (warningPanel != null)
+            warningPanel.SetActive(isDetected);
     }
 
     [ContextMenu("TEST - Detected ON")]
-    private void TestOn() => SetDetected(true);
+    private void TestOn()
+    {
+        if (Application.isPlaying)
+            SetDetected(true);
+        else
+            Debug.LogWarning("請先按 Unity Play 再測試動畫");
+    }
 
     [ContextMenu("TEST - Detected OFF")]
-    private void TestOff() => SetDetected(false);
+    private void TestOff()
+    {
+        if (Application.isPlaying)
+            SetDetected(false);
+    }
 
     private void OnDestroy()
     {
-        if (runtimeEyeMaterial != null) Destroy(runtimeEyeMaterial);
+        if (eyeMaterial != null)
+            Destroy(eyeMaterial);
     }
 }

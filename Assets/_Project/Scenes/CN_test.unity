@@ -570,7 +570,7 @@ MonoBehaviour:
   eyeImage: {fileID: 1025175471}
   warningText: {fileID: 322531863}
   glowText: {fileID: 917861282}
-  openDuration: 0.6
+  openDuration: 2
   pulsePeriod: 0.8
 --- !u!4 &119855602
 Transform:
