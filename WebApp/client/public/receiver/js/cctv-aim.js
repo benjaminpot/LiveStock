@@ -234,10 +234,14 @@ export class CCTVAim {
       const duration = this.state?.warmupDuration ?? 0;
       this.warmupNotice.hidden = remaining <= 0;
       const screen = this.screens[0];
-      if (remaining > 0 && duration > 0)
-        screen.style.setProperty('--cctv-blur', `${8 * Math.min(1, remaining / duration)}px`);
-      else
+      if (remaining > 0 && duration > 0) {
+        const fraction = Math.min(1, remaining / duration);
+        screen.style.setProperty('--cctv-blur', `${8 * fraction}px`);
+        screen.style.setProperty('--cctv-brightness', String(1 - .8 * fraction));
+      } else {
         screen.style.removeProperty('--cctv-blur');
+        screen.style.removeProperty('--cctv-brightness');
+      }
     }
     this.screens.forEach((screen, slot) => {
       screen.classList.toggle('is-crazy', this.mode === 'crazy');

@@ -38,7 +38,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     [SerializeField, Min(0)] private float coolingRate = 10;
     [SerializeField, Min(0.1f)] private float recoveryDuration = 10;
     [SerializeField, Min(0)] private float switchCooldown = 3;
-    [SerializeField, Min(0)] private float switchWarmup = 2;
+    [SerializeField, Min(0)] private float switchWarmup = 4;
 
     [Header("CCTV spotlight")]
     [SerializeField, Min(0)] private float spotlightRange = 24;

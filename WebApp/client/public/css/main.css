@@ -147,8 +147,8 @@ div#message {
 }
 
 .cctv-screen #player video {
-  filter: blur(max(var(--cctv-blur, 0px), var(--cctv-disruption-blur, 0px)));
-  transition: filter 180ms linear, translate 140ms ease-out;
+  filter: brightness(var(--cctv-brightness, 1)) blur(max(var(--cctv-blur, 0px), var(--cctv-disruption-blur, 0px)));
+  transition: translate 140ms ease-out;
 }
 
 .cctv-screen:has(> #player) { overflow: hidden; }

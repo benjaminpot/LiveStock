@@ -397,6 +397,7 @@ MonoBehaviour:
   coolingRate: 10
   recoveryDuration: 10
   switchCooldown: 3
+  switchWarmup: 4
   projectilePrefab: {fileID: 11400, guid: 4ae613b351484091b273a8f2f50be4c9, type: 3}
 --- !u!1 &4721065862116120350
 GameObject:

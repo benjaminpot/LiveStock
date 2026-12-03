@@ -341,17 +341,26 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     channel.receive(result(shots()[0], 'launched'));
     const switched = { ...cameraState, selectedIndex: 1, selectedIndices: [1, -1],
       monitors: [...cameraState.monitors, { ...cameraState.monitors[0], name: 'Barn' }],
-      cooldownRemaining: 3, warmupDuration: 2, warmupRemaining: 2 };
+      cooldownRemaining: 3, warmupDuration: 4, warmupRemaining: 4 };
     channel.receive(switched);
     expect(document.querySelector('[data-cctv-warmup]').hidden).toBe(false);
     expect(document.querySelector('[data-crosshair]').hidden).toBe(true);
+    const screen = video.closest('.cctv-screen');
+    expect(Number(screen.style.getPropertyValue('--cctv-brightness'))).toBeCloseTo(.2);
+    expect(screen.style.getPropertyValue('--cctv-blur')).toBe('8px');
     advance(300);
     shoot();
     expect(shots()).toHaveLength(1);
     advance(2200);
+    channel.receive({ ...switched, warmupRemaining: 1 });
+    expect(Number(screen.style.getPropertyValue('--cctv-brightness'))).toBeCloseTo(.8);
+    expect(screen.style.getPropertyValue('--cctv-blur')).toBe('2px');
+    shoot();
     expect(shots()).toHaveLength(1);
     channel.receive({ ...switched, warmupRemaining: 0 });
     expect(document.querySelector('[data-cctv-warmup]').hidden).toBe(true);
+    expect(screen.style.getPropertyValue('--cctv-brightness')).toBe('');
+    expect(screen.style.getPropertyValue('--cctv-blur')).toBe('');
     shoot();
     expect(shots()[1]).toMatchObject({ index: 1 });
   });
