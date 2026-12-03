@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-/// <summary>One timed vote per room to disrupt all camera feeds.</summary>
+/// <summary>One timed yes/no event vote per room.</summary>
 internal sealed class CCTVAudienceVote
 {
     private const double VotingSeconds = 15;
@@ -9,6 +9,9 @@ internal sealed class CCTVAudienceVote
     private const double DisruptionSeconds = 5;
 
     internal enum Choice { None, Yes, No }
+    internal enum EventKind { CameraBlur, ExtraApple }
+
+    internal EventKind Kind { get; private set; }
 
     private readonly Dictionary<int, Choice> ballotBySpectator = new();
     private int yesVotes;
@@ -25,10 +28,11 @@ internal sealed class CCTVAudienceVote
     internal Choice VotedFor(int spectator) => ballotBySpectator.TryGetValue(spectator, out var choice) ? choice : Choice.None;
     internal bool IsDisrupted(double now) => now < disruptionEndsAt;
 
-    internal void Open(double now)
+    internal void Open(double now, EventKind kind)
     {
         if (!CanOpen(now)) return;
         RoundId++;
+        Kind = kind;
         closesAt = now + VotingSeconds;
     }
 
@@ -53,7 +57,7 @@ internal sealed class CCTVAudienceVote
         passed = yesVotes > ballotBySpectator.Count - yesVotes;
         ClearBallots();
         opensAt = now + BreakSeconds;
-        if (passed) disruptionEndsAt = now + DisruptionSeconds;
+        if (passed && Kind == EventKind.CameraBlur) disruptionEndsAt = now + DisruptionSeconds;
         return true;
     }
 

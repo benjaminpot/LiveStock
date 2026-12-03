@@ -19,6 +19,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         [Tooltip("Offset relative to the MainGame player spawn point.")]
         public Vector3 Offset;
     }
+    private const int StartingFruitGoal = 3;
     readonly List<NetworkObject> spawnedSceneObjects = new();
 
     sealed class PlayerEntry
@@ -45,7 +46,7 @@ public sealed class NetworkWorld : NetworkBehaviour
 
     public override void Spawned()
     {
-        if (Object.HasStateAuthority) { RequiredFruitCount = 3; AliveVRPlayerCount = 0; }
+        if (Object.HasStateAuthority) { RequiredFruitCount = StartingFruitGoal; AliveVRPlayerCount = 0; }
     }
     [Header("Runtime diagnostics")]
     [SerializeField, Tooltip("Number of accepted input samples on this Server. Client replicas keep their own zero counter.")]
@@ -106,7 +107,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         spawnedSceneObjects.Clear();
         npcsStarted = false;
         CollectedFruitCount = 0;
-        RequiredFruitCount = 3;
+        RequiredFruitCount = StartingFruitGoal;
         foreach (var entry in players.Values) { entry.Stage = 0; entry.Eliminated = false; InvalidateInput(entry); }
         AliveVRPlayerCount = 0;
         RPC_ResetEliminations();
@@ -276,6 +277,24 @@ public sealed class NetworkWorld : NetworkBehaviour
         var obj = Runner.Spawn(prefab, position, rotation);
         if (obj != null) spawnedSceneObjects.Add(obj);
         return obj;
+    }
+
+    private MapNetworkSetup AudienceAppleMap()
+    {
+        if (!Object.HasStateAuthority || !npcsStarted || state.Phase != LobbySessionState.SessionPhase.Running ||
+            Runner.IsSceneManagerBusy || MissionComplete || RequiredFruitCount != StartingFruitGoal) return null;
+        return FlowSceneMarker.For(Runner)?.GetComponent<MapNetworkSetup>();
+    }
+
+    internal bool CanAddAudienceApple => AudienceAppleMap()?.HasAudienceAppleSpawn == true;
+
+    /// <summary>Host callback after an approved spectator vote; never raises the goal without spawning the apple.</summary>
+    internal bool TryAddAudienceApple()
+    {
+        var map = AudienceAppleMap();
+        if (map == null || !map.HasAudienceAppleSpawn || !map.SpawnAudienceApple(this)) return false;
+        RequiredFruitCount++;
+        return true;
     }
 
     /// <summary>Routes an interaction from this Client's replicated world to its Server.</summary>

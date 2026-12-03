@@ -162,6 +162,21 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     expect(notice.hidden).toBe(true);
   });
 
+  test('apple ballot names its event without applying camera blur', () => {
+    const panel = document.querySelector('[data-audience-vote]');
+    const notice = document.querySelector('[data-cctv-disruption]');
+    const vote = new AudienceVotePanel(panel, notice, command => cctv.send(command));
+    cctv.onState = state => vote.setState(state, true);
+    channel.receive({ ...cameraState, audienceVotingEnabled: true,
+      audienceVote: { kind: 'extra-apple', roundId: 2, secondsLeft: 8, votedChoice: 0 } });
+    expect(panel.querySelector('[data-vote-status]').textContent).toContain('追加一顆蘋果');
+    expect(notice.hidden).toBe(true);
+    panel.querySelector('[data-vote-options] button').click();
+    expect(channel.sent.filter(x => x.type === 'audience-vote')).toEqual([
+      { type: 'audience-vote', voteRoundId: 2, voteChoice: 1 }
+    ]);
+  });
+
   test('legacy scenes fire unchanged until a valid item-state opts in', () => {
     for (const state of [itemState(-1), itemState(0.5), itemState('0'), itemState(2147483648), {}]) {
       channel.receive(state);
