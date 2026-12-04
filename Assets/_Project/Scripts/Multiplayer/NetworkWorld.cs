@@ -30,6 +30,8 @@ public sealed class NetworkWorld : NetworkBehaviour
         public NetworkObject Avatar;
         public PlayerBodyPose Body;
         public TickTimer InputExpiry;
+        public Vector3 PreviousBodyCenter;
+        public bool HasPreviousBodyCenter;
     }
 
     readonly Dictionary<PlayerRef, PlayerEntry> players = new();
@@ -38,6 +40,9 @@ public sealed class NetworkWorld : NetworkBehaviour
     CCTVViewSwitcher cctv;
     int sceneGeneration;
     bool npcsStarted;
+    NetworkEscapeGate[] escapeGates;
+    [Networked] public NetworkBool GatesOpening { get; private set; }
+    [Networked] public TickTimer GateOpenTimer { get; private set; }
     [Networked] public int CollectedFruitCount { get; private set; }
     [Networked] public int RequiredFruitCount { get; private set; }
     [Networked] public int AliveVRPlayerCount { get; private set; }
@@ -107,7 +112,10 @@ public sealed class NetworkWorld : NetworkBehaviour
         npcsStarted = false;
         CollectedFruitCount = 0;
         RequiredFruitCount = 3;
+        GatesOpening = false;
+        GateOpenTimer = default;
         foreach (var entry in players.Values) { entry.Stage = 0; entry.Eliminated = false; InvalidateInput(entry); }
+        escapeGates = null;
         AliveVRPlayerCount = 0;
         RPC_ResetEliminations();
     }
@@ -124,6 +132,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     public override void FixedUpdateNetwork()
     {
         if (!Object.HasStateAuthority) return;
+        EnsureEscapeGates();
         if (!npcsStarted && state.Phase == LobbySessionState.SessionPhase.Running && !Runner.IsSceneManagerBusy)
         {
             npcsStarted = true;
@@ -152,6 +161,33 @@ public sealed class NetworkWorld : NetworkBehaviour
         }
         foreach (var player in departed) RemovePlayer(player);
         RefreshAliveVRPlayerCount();
+        if (state.Phase == LobbySessionState.SessionPhase.Running && MissionComplete && !GatesOpening)
+        {
+            GatesOpening = true;
+            GateOpenTimer = TickTimer.CreateFromSeconds(Runner, 2f);
+            cctv?.EnterCrazyMode();
+        }
+        if (escapeGates != null)
+            foreach (var gate in escapeGates) if (gate != null) gate.ShowOpen(GatesOpening, GateOpenTimer, Runner);
+        if (state.Phase == LobbySessionState.SessionPhase.Running && state.RoundTimer.Expired(Runner)) state.EndHuntersWin();
+    }
+
+    public override void Render()
+    {
+        EnsureEscapeGates();
+        if (escapeGates == null) return;
+        foreach (var gate in escapeGates) if (gate != null) gate.ShowOpen(GatesOpening, GateOpenTimer, Runner);
+    }
+
+    void EnsureEscapeGates()
+    {
+        if (escapeGates != null || Runner.IsSceneManagerBusy) return;
+        var marker = FlowSceneMarker.For(Runner);
+        if (marker == null || marker.Stage != 2) return;
+        escapeGates = FindObjectsByType<Animator>(FindObjectsSortMode.None)
+            .Where(a => a.gameObject.scene == marker.gameObject.scene
+                && a.gameObject.name.StartsWith("EscapeGate_EXIT"))
+            .Select(a => a.GetComponent<NetworkEscapeGate>() ?? a.gameObject.AddComponent<NetworkEscapeGate>()).ToArray();
     }
 
     void EnsureAvatar(PlayerRef player, PlayerEntry entry)
@@ -206,6 +242,18 @@ public sealed class NetworkWorld : NetworkBehaviour
         // Collection uses body proximity even when one controller is unavailable for the full sheep pose.
         entry.Body = input.Body.IsValid && Vector3.Distance(input.Body.Center, input.Pose.RootPosition) < 4f
             ? input.Body : default;
+        if (entry.IsVR && input.TrackingValid && !entry.Eliminated && entry.Body.IsValid)
+        {
+            Vector3 current = entry.Body.Center;
+            if (entry.HasPreviousBodyCenter && Vector3.Distance(entry.PreviousBodyCenter, current) <= 3f
+                && GatesOpening && GateOpenTimer.ExpiredOrNotRunning(Runner) && escapeGates != null)
+                foreach (var gate in escapeGates)
+                    if (gate != null && gate.TryCross(entry.PreviousBodyCenter, current))
+                    { state.EndVRPlayersWin(); return; }
+            entry.PreviousBodyCenter = current;
+            entry.HasPreviousBodyCenter = true;
+        }
+        else entry.HasPreviousBodyCenter = false;
         if (entry.IsVR) entry.Avatar.GetComponent<VRNetworkAvatar>().SetPose(input.Pose);
         else entry.Avatar.transform.SetPositionAndRotation(input.Pose.RootPosition, input.Pose.RootRotation.normalized);
         acceptedInputCount++;
@@ -215,6 +263,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     void InvalidateInput(PlayerEntry entry)
     {
         entry.Body = default;
+        entry.HasPreviousBodyCenter = false;
         entry.InputExpiry = default;
         if (entry.IsVR && entry.Avatar != null && entry.Avatar.IsValid)
             entry.Avatar.GetComponent<VRNetworkAvatar>().SetTrackingValid(false);
