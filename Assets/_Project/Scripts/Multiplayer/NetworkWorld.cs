@@ -245,6 +245,18 @@ public sealed class NetworkWorld : NetworkBehaviour
         return true;
     }
 
+    internal void PlayBombBlast(Vector3 center, float radius)
+    {
+        if (Object.HasStateAuthority) RPC_PlayBombBlast(center, radius);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, TickAligned = false)]
+    void RPC_PlayBombBlast(Vector3 center, float radius)
+    {
+        var marker = FlowSceneMarker.For(Runner);
+        if (marker != null) LiveStock.Items.BombBlast.Play(marker.gameObject.scene, center, radius);
+    }
+
     void RefreshAliveVRPlayerCount()
     {
         if (Object.HasStateAuthority)

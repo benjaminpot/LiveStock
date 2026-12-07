@@ -1071,7 +1071,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     {
         if (!isActiveAndEnabled || !sessions.TryGetValue(connectionId, out var session) ||
             !IsCurrentChannel(connectionId, session, session.channel)) return;
-        if (impact.Status == "kill") session.kills++;
+        session.kills += impact.KillCount;
         session.channel.Send(JsonUtility.ToJson(new ItemResultMessage {
             requestId = impact.RequestId, itemId = impact.ItemId,
             slot = impact.Slot, index = impact.Index, status = impact.Status,

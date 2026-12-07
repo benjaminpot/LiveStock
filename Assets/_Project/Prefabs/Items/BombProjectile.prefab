@@ -101,6 +101,7 @@ MonoBehaviour:
   damage: 2
   diameter: 0.28
   lifetime: 5
+  blastRadius: 3
 --- !u!1001 &100100001
 PrefabInstance:
   m_ObjectHideFlags: 0

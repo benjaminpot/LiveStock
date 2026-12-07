@@ -42,6 +42,47 @@ namespace LiveStock.Items.Tests
         }
 
         [Test]
+        public void BombTargetsAreInRangeUnobstructedAndDeduplicated()
+        {
+            var scene = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var npcType = Type.GetType("LiveStock.Multiplayer.NetworkNpcAuthorityGate, Assembly-CSharp", true);
+                Component Target(string name, Vector3 position)
+                {
+                    var root = new GameObject(name);
+                    SceneManager.MoveGameObjectToScene(root, scene);
+                    root.transform.position = position;
+                    root.AddComponent<BoxCollider>().size = Vector3.one * 0.3f;
+                    return root.AddComponent(npcType);
+                }
+
+                var near = Target("within reach", Vector3.right * 2);
+                var second = Target("another within reach", Vector3.forward * 2);
+                var extraCollider = new GameObject("another collider");
+                SceneManager.MoveGameObjectToScene(extraCollider, scene);
+                extraCollider.transform.SetParent(near.transform, false);
+                extraCollider.transform.localPosition = Vector3.up * 0.25f;
+                extraCollider.AddComponent<SphereCollider>().radius = 0.15f;
+                Target("outside", Vector3.right * 3.5f);
+                Target("behind wall", Vector3.left * 2);
+                var wall = new GameObject("wall");
+                SceneManager.MoveGameObjectToScene(wall, scene);
+                wall.transform.position = Vector3.left;
+                wall.AddComponent<BoxCollider>().size = new Vector3(0.2f, 3f, 3f);
+                Physics.SyncTransforms();
+
+                var blastType = Type.GetType("LiveStock.Items.BombBlast, Assembly-CSharp", true);
+                var blast = Activator.CreateInstance(blastType, true);
+                var targets = blastType.GetMethod("CollectTargets",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    .Invoke(blast, new object[] { scene.GetPhysicsScene(), Vector3.zero, 3f });
+                Assert.That(targets, Is.EquivalentTo(new[] { near, second }));
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+
+        [Test]
         public void WarmedProjectileMovesAndReusedProjectileGetsItsNewVelocity()
         {
             var scene = EditorSceneManager.NewPreviewScene();

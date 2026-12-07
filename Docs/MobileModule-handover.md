@@ -169,7 +169,7 @@ npm start
 
 現在可以買道具、放進物品欄、選取後發射，並對 NPC 造成傷害；也可以由 Unity 切進瘋狂模式，改用每發付費的連發槍。
 
-寶貝球、弓箭、狙擊槍子彈與炸彈已換上各自的模型，碰撞和傷害規則沒改。**寶貝球還不能捕捉、狙擊槍還不是射線、炸彈還沒有範圍爆炸。**
+寶貝球、弓箭、狙擊槍子彈與炸彈有各自的模型。炸彈第一次碰撞就爆炸，會顯示橘色粒子與範圍，預設半徑 **3 Unity 單位**；範圍外或被實體障礙擋住的目標不受傷。可在 `BombProjectile` 的 **Blast Radius** 調整。寶貝球還不能捕捉，狙擊槍不是射線。
 
 `Assets/_Project/Scenes/_flow test/MainGame.unity` 現在也已在 `ServerOnly` 下放入三個管理器，並將 ShopManager、ItemUseManager 和 CCTV View Switcher 的五個引用接到場景物件。場景中的 FruitManager 也已接到 CCTV View Switcher，收滿場景設定的水果時可呼叫 `EnterCrazyMode()`。`NetworkSceneSettings` 原本就指向此場景，正常 flow 不必再切到 Haohao 測試場景。`_flow test` 的商品測試價格與 Haohao 場景相同：10,000／10,000／59,900／59,900。
 
