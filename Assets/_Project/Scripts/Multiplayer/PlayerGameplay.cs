@@ -318,6 +318,10 @@ public sealed class PlayerGameplay : MonoBehaviour
         EnsureShieldGlow();
         var root = new GameObject("AbilityHUD", typeof(RectTransform), typeof(CanvasGroup));
         abilityHud = root.GetComponent<RectTransform>();
+        var hudGroup = root.GetComponent<CanvasGroup>();
+        hudGroup.alpha = 1f;
+        hudGroup.interactable = false;
+        hudGroup.blocksRaycasts = false;
         abilityHud.SetParent(abilityCanvas.transform, false);
         abilityHud.anchorMin = abilityHud.anchorMax = Vector2.zero;
         abilityHud.pivot = Vector2.zero;
