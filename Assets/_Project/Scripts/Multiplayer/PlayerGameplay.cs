@@ -19,6 +19,8 @@ public sealed class PlayerGameplay : MonoBehaviour
     [SerializeField, Tooltip("The existing Locomotor's body capsule, not a hand collider.")]
     private CapsuleCollider body;
     [SerializeField] private WarningEyeController warningPrefab;
+    [SerializeField, Tooltip("Black silhouette sprite shown on the shield ability's colored backing.")]
+    private Sprite shieldIcon;
     private WarningEyeController cctvWarning;
     private ConnectionManager owner;
     private DesktopTestPlayer desktop;
@@ -62,10 +64,13 @@ public sealed class PlayerGameplay : MonoBehaviour
     [SerializeField, Min(0f)] private float hapticDuration = 0.2f;
     private Canvas abilityCanvas;
     private RectTransform abilityHud;
+    private CanvasGroup abilityHudGroup;
     private readonly Image[] abilityIcons = new Image[3];
+    private readonly CanvasGroup[] abilitySlotGroups = new CanvasGroup[3];
     private readonly Image[] abilityRings = new Image[3];
     private readonly Image[] abilityRingCenters = new Image[3];
     private readonly TMP_Text[] abilityLabels = new TMP_Text[3];
+    private Image shieldIconImage;
     private Image sprintHintBackground;
     private TMP_Text sprintHint;
     private TMP_Text abilityMessage;
@@ -318,10 +323,10 @@ public sealed class PlayerGameplay : MonoBehaviour
         EnsureShieldGlow();
         var root = new GameObject("AbilityHUD", typeof(RectTransform), typeof(CanvasGroup));
         abilityHud = root.GetComponent<RectTransform>();
-        var hudGroup = root.GetComponent<CanvasGroup>();
-        hudGroup.alpha = 1f;
-        hudGroup.interactable = false;
-        hudGroup.blocksRaycasts = false;
+        abilityHudGroup = root.GetComponent<CanvasGroup>();
+        abilityHudGroup.alpha = 1f;
+        abilityHudGroup.interactable = false;
+        abilityHudGroup.blocksRaycasts = false;
         abilityHud.SetParent(abilityCanvas.transform, false);
         abilityHud.anchorMin = abilityHud.anchorMax = Vector2.zero;
         abilityHud.pivot = Vector2.zero;
@@ -333,6 +338,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         {
             var slot = new GameObject($"AbilitySlot{i + 1}", typeof(RectTransform), typeof(CanvasGroup));
             var slotRect = slot.GetComponent<RectTransform>();
+            abilitySlotGroups[i] = slot.GetComponent<CanvasGroup>();
             slotRect.SetParent(abilityHud, false);
             slotRect.anchorMin = slotRect.anchorMax = Vector2.zero;
             slotRect.pivot = Vector2.zero;
@@ -349,9 +355,29 @@ public sealed class PlayerGameplay : MonoBehaviour
             abilityRings[i] = ring;
             var ringCenter = CreateAbilityImage(slotRect, "CountdownCenter", Vector2.zero, Vector2.one, Vector2.one * countdownRingThickness);
             abilityRingCenters[i] = ringCenter;
+            if (i == 1)
+            {
+                shieldIconImage = CreateAbilityImage(slotRect, "ShieldSilhouette", Vector2.zero, Vector2.one,
+                    Vector2.one * (abilityIconSize * 0.25f));
+                shieldIconImage.sprite = shieldIcon;
+                shieldIconImage.color = Color.black;
+                shieldIconImage.preserveAspect = true;
+                shieldIconImage.gameObject.SetActive(shieldIcon != null);
+            }
             var label = CreateAbilityText(slotRect, "Glyph", new Vector2(2f, 2f),
                 new Vector2(abilityIconSize - 4f, abilityIconSize - 4f), 28f);
             label.alignment = TextAlignmentOptions.Center;
+            if (i == 0) label.fontSize = 18f;
+            if (i == 1)
+            {
+                label.fontSize = 10f;
+                var labelRect = label.rectTransform;
+                labelRect.anchorMin = Vector2.zero;
+                labelRect.anchorMax = new Vector2(1f, 0.34f);
+                labelRect.pivot = new Vector2(0.5f, 0f);
+                labelRect.anchoredPosition = new Vector2(0f, 2f);
+                labelRect.sizeDelta = Vector2.zero;
+            }
             abilityLabels[i] = label;
             if (i == 0)
             {
@@ -503,6 +529,7 @@ public sealed class PlayerGameplay : MonoBehaviour
                 activeEscape ? escapeSprintMultiplier : 1f));
         UpdateShieldGlow(now);
         if (abilityHud == null || !abilityHud.gameObject.activeSelf) return;
+        if (abilityHudGroup != null) abilityHudGroup.alpha = 1f;
         abilityHud.anchoredPosition = abilityHudOffset;
         abilityHud.localScale = Vector3.one * abilityHudScale;
         if (localHeadAnchor != null)
@@ -524,17 +551,23 @@ public sealed class PlayerGameplay : MonoBehaviour
             centerRect.offsetMin = Vector2.one * countdownRingThickness;
             centerRect.offsetMax = -Vector2.one * countdownRingThickness;
         }
-        SetAbilitySlot(0, "⚡", sprintAvailable || activeSprint,
+        if (shieldIconImage != null)
+        {
+            var shieldRect = shieldIconImage.rectTransform;
+            shieldRect.offsetMin = Vector2.one * abilityIconSize * 0.25f;
+            shieldRect.offsetMax = -Vector2.one * abilityIconSize * 0.25f;
+        }
+        SetAbilitySlot(0, "S", sprintAvailable || activeSprint,
             activeSprint || sprintAvailable ? readyAbilityOpacity
                 : appleCountForAbilities >= 2 ? usedAbilityOpacity : lockedAbilityOpacity,
             activeSprint ? Mathf.Clamp01((sprintEndsAt - now) / Mathf.Max(0.01f, sprintDurationForHud)) : 0f);
         bool shieldActive = now < invincibilityEndsAt;
-        SetAbilitySlot(1, shieldActive ? "◇" : "⬡", shieldAvailable || shieldActive,
+        SetAbilitySlot(1, string.Empty, shieldAvailable || shieldActive,
             shieldAvailable ? readyAbilityOpacity : shieldActive ? readyAbilityOpacity
                 : shieldConsumed ? usedAbilityOpacity : appleCountForAbilities >= 1 ? usedAbilityOpacity : lockedAbilityOpacity,
             shieldActive ? Mathf.Clamp01((invincibilityEndsAt - now) / Mathf.Max(0.01f, invincibilityDurationForHud)) : 0f);
         bool escapeActive = now < escapeSprintEndsAt;
-        SetAbilitySlot(2, "⚡›", escapeActive, escapeActive ? readyAbilityOpacity : 0f,
+        SetAbilitySlot(2, "RUN", escapeActive, escapeActive ? readyAbilityOpacity : 0f,
             escapeActive ? Mathf.Clamp01((escapeSprintEndsAt - now) / Mathf.Max(0.01f, escapeDurationForHud)) : 0f);
         if (abilityMessage != null)
         {
@@ -572,7 +605,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         icon.transform.parent.gameObject.SetActive(slotVisible);
         Color tint = index == 1 ? new Color(0.40f, 0.74f, 0.91f) : new Color(0.95f, 0.76f, 0.36f);
         icon.color = Color.Lerp(new Color(0.45f, 0.47f, 0.50f), tint, readyOrActive ? 1f : 0f);
-        var group = icon.GetComponentInParent<CanvasGroup>();
+        var group = abilitySlotGroups[index];
         if (group != null)
             group.alpha = abilityFadeDuration <= 0f ? opacity
                 : Mathf.MoveTowards(group.alpha, opacity, Time.unscaledDeltaTime / abilityFadeDuration);
@@ -585,7 +618,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         if (index == 0)
         {
             label.text = activeSprintForHud() ? $"{glyph}\n{Mathf.CeilToInt(Mathf.Max(0f, sprintEndsAt - Time.unscaledTime))}"
-                : sprintAvailable ? glyph : appleCountForAbilities >= 2 ? glyph + "\n×" : glyph + "\nLOCK";
+                : sprintAvailable ? glyph : appleCountForAbilities >= 2 ? glyph + "\nUSED" : glyph + "\nLOCK";
             if (sprintHintBackground != null)
             {
                 sprintHintBackground.color = new Color(0.08f, 0.09f, 0.10f, 1f);
@@ -593,13 +626,13 @@ public sealed class PlayerGameplay : MonoBehaviour
             }
         }
         else if (index == 1 && !shieldAvailable && !shieldConsumed)
-            label.text = glyph + "\nLOCK";
+            label.text = "LOCK";
         else if (index == 1 && shieldConsumed && !IsInvincible())
-            label.text = "◇\n×";
+            label.text = "USED";
         else if (index == 1 && IsInvincible())
-            label.text = $"◇\n{Mathf.CeilToInt(Mathf.Max(0f, invincibilityEndsAt - Time.unscaledTime))}";
+            label.text = $"{Mathf.CeilToInt(Mathf.Max(0f, invincibilityEndsAt - Time.unscaledTime))}";
         else if (index == 2)
-            label.text = $"⚡›\n{Mathf.CeilToInt(Mathf.Max(0f, escapeSprintEndsAt - Time.unscaledTime))}";
+            label.text = $"RUN\n{Mathf.CeilToInt(Mathf.Max(0f, escapeSprintEndsAt - Time.unscaledTime))}";
     }
 
     bool activeSprintForHud() => Time.unscaledTime < sprintEndsAt;
