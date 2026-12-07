@@ -35,11 +35,22 @@
 4. 到 GitHub repo → Settings → Pages → Source 選 **GitHub Actions**。私人 repo 需要付費方案才能用 Pages。
 5. 把以上變更 push 到 main，Actions 會自動部署。
 
-## QR code
+## 兩種連結
 
-網址格式是 `https://<帳號>.github.io/<repo>/?room=<房名>`。
+| 對象 | 網址 | 頁面上的按鈕 |
+|---|---|---|
+| 觀眾（QR code） | `https://<帳號>.github.io/<repo>/?room=<房名>` | 只有「當觀眾」 |
+| 獵殺方（私下傳） | `https://<帳號>.github.io/<repo>/?room=<房名>&key=<獵人金鑰>` | 只有「加入玩家」 |
+
 - 沒有帶 `?room=` 時，會使用 `site-config.js` 的 `defaultRoom`（`LIVESTOCK-DEV`）。
-- 房名固定時，可以印一張固定的 QR code 重複使用。
+- 觀眾網址不含金鑰，所以房名固定時，QR code 可以先印好重複使用。
+- 獵人金鑰由 Unity 驗證（`CCTVViewSwitcher.AdmitToRoom`），網頁只負責隱藏按鈕。金鑰錯誤時，網頁會顯示「獵殺方連結無效或已過期」。
+- 金鑰來源是 `CCTVViewSwitcher` 的 **Hunter Key** 欄位：
+  - 留空：每次啟動伺服器時隨機產生 8 碼，同一次執行期間不會變。
+  - 填入固定值：每次都用同一組金鑰，連結可以重複使用。
+- Unity 連上 Photon 後，Console 會印出兩行網址（需先填 **Viewer Url**）：
+  - `觀眾網址（做成 QR code）`
+  - `獵殺方專屬連結（只傳給獵人）`
 
 ## 注意事項
 

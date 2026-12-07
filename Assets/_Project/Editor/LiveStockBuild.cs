@@ -107,7 +107,17 @@ public static class LiveStockBuild
         {
             // The server needs a real GPU window (CCTV renders to WebRTC), so no -batchmode.
             File.WriteAllText(Path.Combine(dir, "Start-Server.bat"),
-                "@echo off\r\ncd /d \"%~dp0\"\r\nstart \"\" \"LiveStockServer.exe\" -flow-server -screen-width 1280 -screen-height 720 -screen-fullscreen 0\r\n");
+                "@echo off\r\ncd /d \"%~dp0\"\r\n" +
+                "rem ===== Edit these two lines to change the Fusion room (VR clients must use the same values) =====\r\n" +
+                "set ROOM=LIVESTOCK-DEV\r\n" +
+                "set REGION=asia\r\n" +
+                // Start the Node WebApp in its own window when it is next to the project (Builds\\Server -> ..\\..\\WebApp).
+                "if exist \"..\\..\\WebApp\\package.json\" (\r\n" +
+                "  start \"LiveStock WebApp\" cmd /k \"cd /d ..\\..\\WebApp && npm run build && npm start\"\r\n" +
+                ") else (\r\n" +
+                "  echo WebApp folder not found, starting Unity server only.\r\n" +
+                ")\r\n" +
+                "start \"\" \"LiveStockServer.exe\" -flow-server -room \"%ROOM%\" -region \"%REGION%\" -screen-width 1280 -screen-height 720 -screen-fullscreen 0\r\n");
         }, "");
     }
 

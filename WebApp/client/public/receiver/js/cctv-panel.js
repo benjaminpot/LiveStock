@@ -56,7 +56,7 @@ export class CCTVPanel {
     this.setConnection('OFFLINE');
   }
 
-  attach(channel, roomCode, displayName) {
+  attach(channel, roomCode, displayName, hunterKey = '') {
     this.reset();
     this.channel = channel;
     this.setConnection('WAITING FOR FEED');
@@ -111,7 +111,9 @@ export class CCTVPanel {
         // A server snapshot proves its channel callbacks are installed.
         // Send the existing handshake once, not before Unity can receive it.
         readySent = true;
-        this.send({ type: 'cctv-ready', roomCode, displayName });
+        const ready = { type: 'cctv-ready', roomCode, displayName };
+        if (hunterKey) ready.hunterKey = hunterKey;
+        this.send(ready);
       }
       this.state = state;
       this.render();

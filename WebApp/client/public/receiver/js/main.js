@@ -4,7 +4,7 @@ import { VideoPlayer } from "../../js/videoplayer.js";
 import { RenderStreaming } from "../../module/renderstreaming.js";
 import { Signaling, WebSocketSignaling } from "../../module/signaling.js";
 import { PhotonSignaling } from "../../module/photonsignaling.js";
-import { siteConfig, getSignalingRoom } from "../../js/site-config.js";
+import { siteConfig, getSignalingRoom, getHunterKey } from "../../js/site-config.js";
 import { CCTVPanel } from "./cctv-panel.js";
 import { CCTVVideo } from "./cctv-video.js";
 import { CCTVAim } from "./cctv-aim.js";
@@ -39,6 +39,15 @@ const spectatorViews = document.querySelector('[data-spectator-views]');
 const hunterButtons = [...spectatorViews.querySelectorAll('[data-hunter-choice]')];
 const hunterStatus = spectatorViews.querySelector('[data-hunter-status]');
 roomForm.addEventListener('submit', joinRoom);
+
+// The audience QR code link has no key and only offers "watch"; the private hunter
+// link (?key=...) only offers "join as player". Unity verifies the key either way.
+const hunterKey = getHunterKey();
+roomForm.querySelector('button[value="FARM-PLAY"]').hidden = !hunterKey;
+roomForm.querySelector('button[value="FARM-WATCH"]').hidden = !!hunterKey;
+roomStatus.textContent = hunterKey
+  ? '獵殺方專屬連結：填暱稱後按「加入玩家」。'
+  : '填暱稱後按「當觀眾」開始觀看。';
 roomName.addEventListener('input', () => roomName.setCustomValidity(''));
 leaveRoom.addEventListener('click', () => closeRoom('已離開房間。'));
 
@@ -126,8 +135,10 @@ cctvPanel.onRoomState = ({ status, displayName }) => {
   if (roomRole || !renderstreaming) return;
   if (status !== 'player' && status !== 'spectator') {
     if (status === 'full') fullDialog.showModal();
-    closeRoom(status === 'full' ? '玩家房已滿（2 人）。請改當觀眾或稍後再試。'
-      : status === 'invalid-name' ? '請輸入有效的暱稱（最多 24 字）。' : '房號無效，請重新加入。');
+    closeRoom(status === 'full' ? '玩家房已滿（2 人）。請稍後再試。'
+      : status === 'invalid-name' ? '請輸入有效的暱稱（最多 24 字）。'
+        : status === 'bad-key' ? '獵殺方連結無效或已過期，請向主辦方索取新連結。'
+          : '房號無效，請重新加入。');
     return;
   }
   roomRole = status;
@@ -241,7 +252,8 @@ async function setupRenderStreaming(roomCode, displayName) {
   renderstreaming = connection;
   connection.onConnect = () => {
     if (renderstreaming !== connection) return;
-    cctvPanel.attach(connection.createDataChannel('cctv'), roomCode, displayName);
+    cctvPanel.attach(connection.createDataChannel('cctv'), roomCode, displayName,
+      roomCode === 'FARM-PLAY' ? hunterKey : '');
     showStatsMessage();
   };
   connection.onDisconnect = () => {
