@@ -34,6 +34,21 @@ namespace LiveStock.Items
             new ProjectileBinding("bomb")
         };
 
+        internal static ProjectileModel VisualModel(string itemId) => itemId switch
+        {
+            "capture-ball" => ProjectileModel.CaptureBall, "bow" => ProjectileModel.Bow,
+            "sniper" => ProjectileModel.Sniper, "bomb" => ProjectileModel.Bomb,
+            CrazyGunItemId => ProjectileModel.CrazyGun, _ => ProjectileModel.None
+        };
+
+        internal ItemProjectile VisualPrefab(ProjectileModel model)
+        {
+            if (model == ProjectileModel.CrazyGun) return crazyGunProjectile;
+            foreach (var binding in projectiles)
+                if (VisualModel(binding.itemId) == model) return binding.prefab;
+            return null;
+        }
+
         public readonly struct ItemImpact
         {
             public readonly int RequestId;

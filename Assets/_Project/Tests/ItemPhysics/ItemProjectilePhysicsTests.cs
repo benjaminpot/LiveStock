@@ -41,6 +41,40 @@ namespace LiveStock.Items.Tests
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        [TestCase("CaptureBall")]
+        [TestCase("BowProjectile")]
+        [TestCase("SniperProjectile")]
+        [TestCase("BombProjectile")]
+        [TestCase("CrazyGunProjectile")]
+        public void VrModelSharesTheAuthoredMeshesWithoutAnyHitComponents(string projectileName)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/_Project/Prefabs/Items/{projectileName}.prefab");
+            var scene = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var root = new GameObject("Client visual fixture");
+                SceneManager.MoveGameObjectToScene(root, scene);
+                var views = Type.GetType("LiveStock.Items.ProjectileFlightViews, Assembly-CSharp", true);
+                var visual = (Transform)views.GetMethod("CreateModel",
+                    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+                    .Invoke(null, new object[] { prefab.transform, root.transform });
+                visual.gameObject.SetActive(true);
+                var authored = prefab.GetComponentsInChildren<MeshFilter>();
+                var rendered = visual.GetComponentsInChildren<MeshFilter>();
+                Assert.That(rendered.Length, Is.EqualTo(authored.Length).And.GreaterThan(0));
+                for (int i = 0; i < authored.Length; i++)
+                {
+                    Assert.That(rendered[i].sharedMesh, Is.SameAs(authored[i].sharedMesh));
+                    Assert.That(rendered[i].GetComponent<MeshRenderer>().sharedMaterials,
+                        Is.EqualTo(authored[i].GetComponent<MeshRenderer>().sharedMaterials));
+                }
+                Assert.That(visual.GetComponentsInChildren<Collider>(true), Is.Empty);
+                Assert.That(visual.GetComponentsInChildren<Rigidbody>(true), Is.Empty);
+                Assert.That(visual.GetComponentsInChildren(ProjectileType, true), Is.Empty);
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+
         [Test]
         public void BombTargetsAreInRangeUnobstructedAndDeduplicated()
         {

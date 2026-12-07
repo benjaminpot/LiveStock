@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Fusion;
 using UnityEngine;
+using LiveStock.Items;
 
 /// <summary>Server-owned player registry, avatar lifetime and pose routing for one room.</summary>
 [DisallowMultipleComponent]
@@ -12,6 +13,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     NetworkObject desktopAvatarPrefab;
     [SerializeField, Tooltip("VR sheep registered in Fusion's prefab table. Created even without tracking.")]
     NetworkObject vrAvatarPrefab;
+    [SerializeField] ItemUseManager projectileVisualCatalog;
     [System.Serializable]
     public sealed class SceneSpawn
     {
@@ -68,6 +70,12 @@ public sealed class NetworkWorld : NetworkBehaviour
     [Networked] public int AliveVRPlayerCount { get; private set; }
     /// <summary>Real, uneaten apples within <see cref="NearbyAppleRadius"/> of each player, computed by the Server.</summary>
     [Networked, Capacity(32)] NetworkDictionary<PlayerRef, byte> NearbyRealApples => default;
+    // The standard two hunters can have at most 60 shots flying (6 s at 0.2 s per shot).
+    [Networked, Capacity(64)] NetworkDictionary<int, ProjectileFlightState> ProjectileFlights => default;
+    readonly Dictionary<int, (ItemProjectile projectile, ProjectileModel model)> projectileSources = new();
+    int nextProjectileId;
+    bool warnedProjectileCapacity;
+    ProjectileFlightViews projectileViews;
     /// <summary>Set by the crazy-mode flow through <see cref="OpenEscapeGatesAsServer"/>; drives the gate guide arrow.</summary>
     [Networked] public NetworkBool EscapeGatesOpen { get; private set; }
     public bool MissionComplete => RequiredFruitCount > 0 && CollectedFruitCount >= RequiredFruitCount;
@@ -163,6 +171,8 @@ public sealed class NetworkWorld : NetworkBehaviour
         RequiredFruitCount = StartingFruitGoal;
         EscapeGatesOpen = false;
         NearbyRealApples.Clear();
+        projectileSources.Clear();
+        ProjectileFlights.Clear();
         GatesOpening = false;
         GateOpenTimer = default;
 
@@ -189,6 +199,9 @@ public sealed class NetworkWorld : NetworkBehaviour
     public override void FixedUpdateNetwork()
     {
         if (!Object.HasStateAuthority) return;
+        var flights = ProjectileFlights;
+        foreach (var pair in projectileSources)
+            flights.Set(pair.Key, pair.Value.projectile.FlightPose(pair.Value.model));
         EnsureEscapeGates();
         if (!npcsStarted && state.Phase == LobbySessionState.SessionPhase.Running && !Runner.IsSceneManagerBusy)
         {
@@ -234,6 +247,7 @@ public sealed class NetworkWorld : NetworkBehaviour
 
     public override void Render()
     {
+        if (!Object.HasStateAuthority) RenderProjectileViews();
         EnsureEscapeGates();
         if (escapeGates == null) return;
         foreach (var gate in escapeGates) if (gate != null) gate.ShowOpen(GatesOpening, GateOpenTimer, Runner);
@@ -441,6 +455,58 @@ public sealed class NetworkWorld : NetworkBehaviour
         if (marker != null) LiveStock.Items.BombBlast.Play(marker.gameObject.scene, center, radius);
     }
 
+    internal int TrackProjectile(ItemProjectile projectile, ProjectileModel model)
+    {
+        if (model == ProjectileModel.None || !Object.HasStateAuthority) return 0;
+        var flights = ProjectileFlights;
+        if (flights.Count == flights.Capacity)
+        {
+            if (!warnedProjectileCapacity)
+            {
+                warnedProjectileCapacity = true;
+                Debug.LogWarning("Projectile visual capacity exceeded. Check hunter cooldowns and projectile lifetimes.", this);
+            }
+            return 0;
+        }
+        int id = ++nextProjectileId;
+        projectileSources.Add(id, (projectile, model));
+        flights.Add(id, projectile.FlightPose(model));
+        return id;
+    }
+
+    internal void UntrackProjectile(int id)
+    {
+        if (projectileSources.Remove(id) && Object != null && Object.IsValid) ProjectileFlights.Remove(id);
+    }
+
+    private void RenderProjectileViews()
+    {
+        if (projectileViews == null && ProjectileFlights.Count == 0) return;
+        var marker = FlowSceneMarker.For(Runner);
+        if (Runner.IsSceneManagerBusy || state.Phase != LobbySessionState.SessionPhase.Running || marker == null)
+        {
+            ClearProjectileViews();
+            return;
+        }
+        var scene = marker.gameObject.scene;
+        if (projectileViews != null && !projectileViews.IsInScene(scene)) ClearProjectileViews();
+        if (!TryGetSnapshotsBuffers(out var from, out var to, out float alpha)) return;
+        var reader = GetDictionaryReader<int, ProjectileFlightState>(nameof(ProjectileFlights));
+        var latest = reader.Read(to);
+        if (projectileViews == null)
+        {
+            if (latest.Count == 0) return;
+            projectileViews = new ProjectileFlightViews(scene, projectileVisualCatalog);
+        }
+        projectileViews.Render(ProjectileFlights, reader.Read(from), latest, alpha);
+    }
+
+    private void ClearProjectileViews()
+    {
+        projectileViews?.Dispose();
+        projectileViews = null;
+    }
+
     void RefreshAliveVRPlayerCount()
     {
         if (Object.HasStateAuthority)
@@ -608,5 +674,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     {
         sceneGeneration++;
         players.Clear();
+        projectileSources.Clear();
+        ClearProjectileViews();
     }
 }

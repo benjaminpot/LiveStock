@@ -177,6 +177,8 @@ npm start
 
 寶貝球、弓箭、狙擊槍子彈與炸彈有各自的模型。炸彈第一次碰撞就爆炸，會顯示橘色粒子與範圍，預設半徑 **3 Unity 單位**；範圍外或被實體障礙擋住的目標不受傷。可在 `BombProjectile` 的 **Blast Radius** 調整。寶貝球還不能捕捉，狙擊槍不是射線。
 
+VR 也會看到這些道具和瘋狂模式子彈飛過場景。可用無頭顯 VR 客戶端站在 CCTV 光錐側邊，網頁獵人往它前方射：兩邊會看到模型，撞地或撞牆後模型消失。只有主機算碰撞和傷害；主機和 VR 客戶端要一起更新。
+
 `Assets/_Project/Scenes/_flow test/MainGame.unity` 現在也已在 `ServerOnly` 下放入三個管理器，並將 ShopManager、ItemUseManager 和 CCTV View Switcher 的五個引用接到場景物件。場景中的 FruitManager 也已接到 CCTV View Switcher，收滿場景設定的水果時可呼叫 `EnterCrazyMode()`。`NetworkSceneSettings` 原本就指向此場景，正常 flow 不必再切到 Haohao 測試場景。`_flow test` 的商品測試價格與 Haohao 場景相同：10,000／10,000／59,900／59,900。
 
 `_flow test` 開局仍是 **3 顆**。追加蘋果後請以 HUD 的收集數字為準；原有圖示最多顯示三顆。手機的背景音樂預設關閉，在直播頁按「播放背景音樂」並調整音量；它不影響音效，離房停止播放。實體手機和 Safari 尚未驗收。
