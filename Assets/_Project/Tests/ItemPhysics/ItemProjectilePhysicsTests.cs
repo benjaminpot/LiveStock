@@ -76,6 +76,51 @@ namespace LiveStock.Items.Tests
         }
 
         [Test]
+        public void MainGameRiverCollidersStopTheVrCapsuleButLeaveTheBridgeOpen()
+        {
+            var scene = EditorSceneManager.OpenPreviewScene("Assets/_Project/Scenes/_flow test/MainGame.unity");
+            try
+            {
+                var physics = scene.GetPhysicsScene();
+                int water = LayerMask.GetMask("Water");
+                bool Cast(Vector3 feet, Vector3 direction, float distance) =>
+                    physics.CapsuleCast(feet + Vector3.up * 0.25f, feet + Vector3.up * 1.15f, 0.25f,
+                        direction, out _, distance, water, QueryTriggerInteraction.Ignore);
+
+                Assert.That(Cast(new Vector3(2.5f, 1.55f, 6.4f), Vector3.forward, 1.5f), Is.True,
+                    "A sheep leaving the central island must hit the bank.");
+                Assert.That(Cast(new Vector3(2.5f, 1.85f, 11.6f), Vector3.back, 1.5f), Is.True,
+                    "A jumping sheep must still hit the opposite bank.");
+                Assert.That(Cast(new Vector3(0f, 1.75f, 6.4f), Vector3.forward, 5.2f), Is.False,
+                    "A sheep must be able to cross Bridge Hub South.");
+
+                var ball = new GameObject("Test projectile");
+                SceneManager.MoveGameObjectToScene(ball, scene);
+                ball.transform.position = new Vector3(2.5f, 2.15f, 6.4f);
+                ball.AddComponent<SphereCollider>().radius = 0.07f;
+                var body = ball.AddComponent<Rigidbody>();
+                body.useGravity = false;
+                body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+                body.linearVelocity = Vector3.forward * 10f;
+                physics.Simulate(0.1f);
+                Assert.That(body.position.z, Is.GreaterThan(7.2f), "The invisible bank must not stop projectiles.");
+
+                var source = new GameObject("Test spotlight");
+                SceneManager.MoveGameObjectToScene(source, scene);
+                source.transform.position = new Vector3(2.5f, 2.15f, 6.4f);
+                var light = source.AddComponent<Light>();
+                light.type = LightType.Spot;
+                light.range = 4f;
+                var checkLight = Type.GetType("CCTVViewSwitcher, Assembly-CSharp", true).GetMethod("HitsSpotlight",
+                    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                Assert.That(checkLight.Invoke(null, new object[] { physics, light,
+                    new Vector3(2.5f, 2.15f, 7.8f), ball.transform, Physics.AllLayers }), Is.True,
+                    "The river boundary must not occlude CCTV light.");
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+
+        [Test]
         public void BombTargetsAreInRangeUnobstructedAndDeduplicated()
         {
             var scene = EditorSceneManager.NewPreviewScene();
@@ -104,6 +149,11 @@ namespace LiveStock.Items.Tests
                 SceneManager.MoveGameObjectToScene(wall, scene);
                 wall.transform.position = Vector3.left;
                 wall.AddComponent<BoxCollider>().size = new Vector3(0.2f, 3f, 3f);
+                var boundary = new GameObject("player-only river boundary");
+                SceneManager.MoveGameObjectToScene(boundary, scene);
+                boundary.layer = LayerMask.NameToLayer("Water");
+                boundary.transform.position = Vector3.right;
+                boundary.AddComponent<BoxCollider>().size = new Vector3(0.2f, 3f, 3f);
                 Physics.SyncTransforms();
 
                 var blastType = Type.GetType("LiveStock.Items.BombBlast, Assembly-CSharp", true);

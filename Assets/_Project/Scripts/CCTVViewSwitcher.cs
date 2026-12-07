@@ -556,6 +556,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         return false;
     }
 
+    private const int WaterCollisionLayer = 1 << 4; // Unity's built-in Water layer holds player-only river banks.
+
     internal static bool HitsSpotlight(PhysicsScene physics, Light light, Vector3 point, Transform target, int occluders)
     {
         var source = light.transform;
@@ -565,7 +567,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         float distance = Mathf.Sqrt(distanceSquared);
         Vector3 direction = offset / distance;
         if (Vector3.Dot(source.forward, direction) < Mathf.Cos(light.spotAngle * .5f * Mathf.Deg2Rad)) return false;
-        return !physics.Raycast(source.position, direction, out var hit, distance, occluders, QueryTriggerInteraction.Ignore)
+        return !physics.Raycast(source.position, direction, out var hit, distance, occluders & ~WaterCollisionLayer, QueryTriggerInteraction.Ignore)
             || hit.collider.transform.IsChildOf(target);
     }
 

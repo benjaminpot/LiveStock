@@ -11,6 +11,7 @@ namespace LiveStock.Items
         private Collider[] overlaps = new Collider[16];
         private readonly HashSet<Component> targets = new();
         private static Material particleMaterial;
+        private const int BlastOccluders = ~(1 << 4); // Unity's built-in Water layer holds player-only river banks.
 
         internal HashSet<Component> CollectTargets(PhysicsScene physics, Vector3 center, float radius)
         {
@@ -26,7 +27,7 @@ namespace LiveStock.Items
                 var direction = collider.ClosestPoint(center) - center;
                 var distance = direction.magnitude;
                 if (distance <= 0.001f ||
-                    !physics.Raycast(center, direction / distance, out var hit, distance + 0.01f, ~0, QueryTriggerInteraction.Ignore) ||
+                    !physics.Raycast(center, direction / distance, out var hit, distance + 0.01f, BlastOccluders, QueryTriggerInteraction.Ignore) ||
                     DamageTarget(hit.collider) == target)
                     targets.Add(target);
             }
