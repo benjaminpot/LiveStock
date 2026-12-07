@@ -108,6 +108,12 @@ public sealed class VRSpectatorController : MonoBehaviour
         var round = LobbySessionState.For(owner.Runner);
         if (round != null && round.Phase == LobbySessionState.SessionPhase.Ended)
             ShowRoundResult(round.Winner == LobbySessionState.RoundWinner.VRPlayers);
+        // The Server sent everyone back to the Lobby for a new round; drop the result or spectator screen.
+        if (state != SpectatorState.Playing && round != null && round.Phase == LobbySessionState.SessionPhase.Lobby)
+        {
+            EndSpectating();
+            GetComponent<PlayerGameplay>()?.ResetEliminated();
+        }
         if (state == SpectatorState.Playing) return;
         if (state == SpectatorState.Result)
         {

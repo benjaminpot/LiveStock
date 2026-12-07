@@ -70,6 +70,9 @@ public sealed class NetworkWorld : NetworkBehaviour
     [Networked] public int AliveVRPlayerCount { get; private set; }
     /// <summary>Real, uneaten apples within <see cref="NearbyAppleRadius"/> of each player, computed by the Server.</summary>
     [Networked, Capacity(32)] NetworkDictionary<PlayerRef, byte> NearbyRealApples => default;
+    /// <summary>Server-chosen random spawn slot per player for the current scene (see <see cref="FlowSceneMarker.RandomSpawnPoints"/>).</summary>
+    [Networked, Capacity(16)] NetworkDictionary<PlayerRef, byte> SpawnSlots => default;
+    readonly List<int> freeSpawnSlots = new();
     // The standard two hunters can have at most 60 shots flying (6 s at 0.2 s per shot).
     [Networked, Capacity(64)] NetworkDictionary<int, ProjectileFlightState> ProjectileFlights => default;
     readonly Dictionary<int, (ItemProjectile projectile, ProjectileModel model)> projectileSources = new();
@@ -84,6 +87,45 @@ public sealed class NetworkWorld : NetworkBehaviour
     /// <summary>Returns the replicated nearby real-apple count for one player (0 when unknown).</summary>
     public int NearbyRealAppleCountFor(PlayerRef player)
         => Object != null && Object.IsValid && NearbyRealApples.TryGet(player, out var count) ? count : 0;
+
+    /// <summary>Returns the replicated random spawn slot for one player, or -1 before the Server assigns it.</summary>
+    public int SpawnSlotFor(PlayerRef player)
+        => Object != null && Object.IsValid && SpawnSlots.TryGet(player, out var slot) ? slot : -1;
+
+    /// <summary>Server: gives every active player a distinct random slot once this scene's marker has random points.</summary>
+    void EnsureSpawnSlots(FlowSceneMarker marker)
+    {
+        if (!Object.HasStateAuthority || marker == null || Runner.IsSceneManagerBusy) return;
+        int count = marker.RandomSpawnCount;
+        if (count == 0) return;
+        foreach (var player in Runner.ActivePlayers)
+        {
+            if (SpawnSlots.ContainsKey(player) || SpawnSlots.Count >= SpawnSlots.Capacity) continue;
+            freeSpawnSlots.Clear();
+            // Prefer unused scene points; only past the point count do slots wrap with an offset.
+            int range = Mathf.Max(count, SpawnSlots.Count + 1);
+            for (int slot = 0; slot < range; slot++)
+            {
+                bool used = false;
+                foreach (var pair in SpawnSlots) if (pair.Value == slot) { used = true; break; }
+                if (!used) freeSpawnSlots.Add(slot);
+            }
+            SpawnSlots.Set(player, (byte)freeSpawnSlots[Random.Range(0, freeSpawnSlots.Count)]);
+        }
+    }
+
+    /// <summary>Server start pose for a player's avatar in the marker's scene.</summary>
+    void GetSpawnPose(PlayerRef player, PlayerEntry entry, FlowSceneMarker marker, out Vector3 position, out Quaternion rotation)
+    {
+        if (!entry.IsVR)
+        {
+            position = marker.VRSpawnPoint.position;
+            rotation = marker.VRSpawnPoint.rotation;
+            return;
+        }
+        EnsureSpawnSlots(marker);
+        marker.GetVRSpawnPose(player.PlayerId, SpawnSlotFor(player), out position, out rotation);
+    }
 
     /// <summary>Server-only entry for the crazy-mode flow: opens the escape gates for every VR guide arrow.</summary>
     [ContextMenu("測試/開啟逃生門指示")]
@@ -150,8 +192,8 @@ public sealed class NetworkWorld : NetworkBehaviour
         var spawn = marker != null ? marker.VRSpawnPoint : null;
         if (changedStage && entry.Avatar != null && spawn != null)
         {
-            Vector3 position = entry.IsVR ? marker.VRSpawnPosition(player.PlayerId) : spawn.position;
-            entry.Avatar.GetComponent<NetworkTransform>().Teleport(position, spawn.rotation);
+            GetSpawnPose(player, entry, marker, out var position, out var rotation);
+            entry.Avatar.GetComponent<NetworkTransform>().Teleport(position, rotation);
             entry.Avatar.GetComponent<NetworkTargetPose>()?.ResetPose();
         }
         EnsureAvatar(player, entry);
@@ -171,6 +213,8 @@ public sealed class NetworkWorld : NetworkBehaviour
         RequiredFruitCount = StartingFruitGoal;
         EscapeGatesOpen = false;
         NearbyRealApples.Clear();
+        SpawnSlots.Clear(); // Every scene load draws fresh random spawn points.
+        cctv = null; // The CCTV switcher lives in MainGame; a reloaded map registers its new instance.
         projectileSources.Clear();
         ProjectileFlights.Clear();
         GatesOpening = false;
@@ -190,7 +234,9 @@ public sealed class NetworkWorld : NetworkBehaviour
     /// <summary>Removes a departed player's avatar and its registration on the server.</summary>
     public void RemovePlayer(PlayerRef player)
     {
-        if (!Object.HasStateAuthority || !players.Remove(player, out var entry)) return;
+        if (!Object.HasStateAuthority) return;
+        SpawnSlots.Remove(player);
+        if (!players.Remove(player, out var entry)) return;
         if (entry.Avatar != null && entry.Avatar.IsValid) Runner.Despawn(entry.Avatar);
         RefreshAliveVRPlayerCount();
         if (state.Phase == LobbySessionState.SessionPhase.Running && !HasActiveVRPlayers) state.EndHuntersWin();
@@ -203,6 +249,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         foreach (var pair in projectileSources)
             flights.Set(pair.Key, pair.Value.projectile.FlightPose(pair.Value.model));
         EnsureEscapeGates();
+        EnsureSpawnSlots(FlowSceneMarker.For(Runner));
         if (!npcsStarted && state.Phase == LobbySessionState.SessionPhase.Running && !Runner.IsSceneManagerBusy)
         {
             npcsStarted = true;
@@ -335,8 +382,8 @@ public sealed class NetworkWorld : NetworkBehaviour
         entry.Spawning = true;
         try
         {
-            Vector3 position = entry.IsVR ? marker.VRSpawnPosition(player.PlayerId) : marker.VRSpawnPoint.position;
-            var avatar = await runner.SpawnAsync(prefab, position, marker.VRSpawnPoint.rotation, player,
+            GetSpawnPose(player, entry, marker, out var position, out var rotation);
+            var avatar = await runner.SpawnAsync(prefab, position, rotation, player,
                 flags: NetworkSpawnFlags.DontDestroyOnLoad);
             // A completed spawn may belong to a departed player, an earlier stage or a stopped Runner.
             bool current = this != null && Object != null && Object.IsValid && runner != null && runner.IsRunning
