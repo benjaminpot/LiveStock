@@ -90,6 +90,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     void Awake() => state = GetComponent<LobbySessionState>();
 
     internal void SetCctvSource(CCTVViewSwitcher source) => cctv = source;
+    internal CCTVViewSwitcher CctvSource => cctv;
 
     /// <summary>Looks up the server-owned avatar belonging to an authenticated player.</summary>
     public bool TryGetPlayer(PlayerRef player, out NetworkObject avatar)

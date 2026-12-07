@@ -505,14 +505,19 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         foreach (var session in sessions.Values)
         {
             if (session.room != WebRoom.Spectator || session.channel?.ReadyState != RTCDataChannelState.Open) continue;
-            foreach (var monitor in state.Monitors)
-            {
-                if (monitor.Viewers <= 0 || monitor.Overheated) continue;
-                audienceVote.Open(now, world != null && world.CanAddAudienceApple);
-                break;
-            }
+            audienceVote.TryOpen(now, world != null && world.CanAddAudienceApple);
             return;
         }
+    }
+
+    internal bool CanLaunchAudienceVote => isActiveAndEnabled && AudienceVotingEnabled && audienceVote is { IsOpen: false };
+
+    internal bool TryLaunchAudienceVote(NetworkWorld world)
+    {
+        if (!CanLaunchAudienceVote ||
+            !audienceVote.TryOpen(Time.unscaledTimeAsDouble, world.CanAddAudienceApple, manual: true)) return false;
+        SendStatus();
+        return true;
     }
 
     private string MonitorName(int index) => string.IsNullOrWhiteSpace(views[index].displayName)

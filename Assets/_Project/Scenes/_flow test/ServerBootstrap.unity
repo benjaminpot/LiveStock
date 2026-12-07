@@ -1022,7 +1022,7 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 2089207521}
         m_TargetAssemblyTypeName: ServerConnectionManager, Assembly-CSharp
-        m_MethodName: StartGame
+        m_MethodName: HandlePrimaryAction
         m_Mode: 0
         m_Arguments:
           m_ObjectArgument: {fileID: 0}

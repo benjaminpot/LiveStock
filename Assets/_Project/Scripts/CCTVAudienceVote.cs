@@ -5,7 +5,7 @@ using System.Collections.Generic;
 internal sealed class CCTVAudienceVote
 {
     private const double VotingSeconds = 15;
-    private const double BreakSeconds = 60;
+    private const double RoundIntervalSeconds = 60;
     private const double DisruptionSeconds = 5;
 
     internal enum Choice { None, Yes, No }
@@ -20,7 +20,7 @@ internal sealed class CCTVAudienceVote
     private double disruptionEndsAt;
 
     internal int RoundId { get; private set; }
-    private bool IsOpen => closesAt > 0;
+    internal bool IsOpen => closesAt > 0;
 
     internal bool CanOpen(double now) => !IsOpen && now >= opensAt;
     internal int SecondsLeft(double now) => IsOpen ? (int)Math.Ceiling(Math.Max(0, closesAt - now)) : 0;
@@ -28,12 +28,14 @@ internal sealed class CCTVAudienceVote
     internal Choice VotedFor(int spectator) => ballotBySpectator.TryGetValue(spectator, out var choice) ? choice : Choice.None;
     internal bool IsDisrupted(double now) => now < disruptionEndsAt;
 
-    internal void Open(double now, bool canAddApple)
+    internal bool TryOpen(double now, bool canAddApple, bool manual = false)
     {
-        if (!CanOpen(now)) return;
+        if (IsOpen || (!manual && now < opensAt)) return false;
         RoundId++;
         Kind = canAddApple && UnityEngine.Random.Range(0, 2) == 0 ? EventKind.ExtraApple : EventKind.CameraBlur;
         closesAt = now + VotingSeconds;
+        opensAt = now + RoundIntervalSeconds;
+        return true;
     }
 
     internal bool TryVote(int spectator, int roundId, Choice choice, double now)
@@ -56,7 +58,6 @@ internal sealed class CCTVAudienceVote
 
         passed = yesVotes > ballotBySpectator.Count - yesVotes;
         ClearBallots();
-        opensAt = now + BreakSeconds;
         if (passed && Kind == EventKind.CameraBlur) disruptionEndsAt = now + DisruptionSeconds;
         return true;
     }
