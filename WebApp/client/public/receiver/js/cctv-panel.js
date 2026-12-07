@@ -6,7 +6,7 @@ export function formatMissionStatus(state) {
       (state.completed !== undefined && typeof state.completed !== 'boolean') ||
       (state.running !== undefined && typeof state.running !== 'boolean') ||
       (state.remainingSeconds !== undefined && (!Number.isInteger(state.remainingSeconds) || state.remainingSeconds < 0 || state.remainingSeconds > 180)) ||
-      (state.winner !== undefined && !['', 'hunters'].includes(state.winner)) ||
+      (state.winner !== undefined && !['', 'hunters', 'vr'].includes(state.winner)) ||
       (state.completed === true && state.collected !== state.required)) return null;
   const mission = state.completed && state.collected === state.required ? '蘋果已收集完成！'
     : state.running ? `羊方已收集 ${state.collected}/${state.required} 顆蘋果` : '等待羊方開始收集';

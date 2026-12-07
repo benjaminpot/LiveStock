@@ -1,6 +1,7 @@
 const files = {
   switch: '/SFX/switch_channel.mp3',
   shoot: '/SFX/shoot.mp3',
+  sniper: '/SFX/sniper-shot.wav',
   overheated: '/SFX/overheated.mp3',
   recovered: '/SFX/overheated_recover.mp3',
   unavailable: '/SFX/cannot_choose.mp3',

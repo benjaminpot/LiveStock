@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="../css/main.css">
   <link rel="stylesheet" href="css/demo.css">
   <link rel="stylesheet" href="css/round-result.css">
+  <link rel="stylesheet" href="css/background-music.css">
   <title>LiveStock — Farm Watch</title>
 </head>
 <body>
@@ -78,6 +79,11 @@
             <form method="dialog"><button>知道了</button></form>
           </dialog>
         </section>
+        <div class="background-music" data-background-music role="group" aria-label="背景音樂控制">
+          <button type="button" data-music-toggle>播放背景音樂</button>
+          <label>音量 <input type="range" min="0" max="100" value="25" aria-label="背景音樂音量"></label>
+          <span data-music-status role="status"></span>
+        </div>
         <section id="watch" class="video-card" aria-label="Live CCTV feed" data-room-live hidden>
           <div class="video-meta">
             <div><span class="eyebrow">PRIMARY FEED</span><h1 data-current>Waiting for signal</h1></div>
@@ -203,5 +209,6 @@
   <script src="https://unpkg.com/event-target@latest/min.js"></script>
   <script src="https://unpkg.com/resize-observer-polyfill@1.5.0/dist/ResizeObserver.global.js"></script>
   <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/background-music.js"></script>
 </body>
 </html>

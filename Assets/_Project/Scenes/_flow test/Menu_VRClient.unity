@@ -4120,6 +4120,31 @@ MonoBehaviour:
   - {fileID: 1681867943}
   body: {fileID: 1681867933}
   warningPrefab: {fileID: 119855601, guid: 0aabbbff23af4830a9769cb3c0b385f5, type: 3}
+  abilityIconSize: 64
+  abilityIconSpacing: 16
+  countdownRingThickness: 5
+  buttonHintSize: 24
+  buttonHintOffset: {x: 0, y: 0}
+  abilityHudOffset: {x: 8, y: 8}
+  abilityHudViewOffset: {x: -0.45, y: -0.25}
+  abilityHudViewRotation: {x: 0, y: 0, z: 0}
+  abilityHudViewingDistance: 1.5
+  abilityHudScale: 0.1
+  lockedAbilityOpacity: 0.35
+  readyAbilityOpacity: 1
+  usedAbilityOpacity: 0.25
+  abilityFadeDuration: 0.2
+  unlockMessageDuration: 3
+  shieldBrokenMessageDuration: 2
+  invincibilityGlowIntensity: 0.2
+  glowFadeInDuration: 0.1
+  glowFadeOutDuration: 0.3
+  shieldBreakSound: {fileID: 0}
+  sprintSound: {fileID: 0}
+  abilityUnlockSound: {fileID: 0}
+  shieldBreakSoundVolume: 0.8
+  hapticAmplitude: 0.5
+  hapticDuration: 0.2
 --- !u!114 &1053384245
 MonoBehaviour:
   m_ObjectHideFlags: 0

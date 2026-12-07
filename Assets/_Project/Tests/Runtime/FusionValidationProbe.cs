@@ -154,14 +154,12 @@ public sealed class FusionValidationProbe : MonoBehaviour
             client.Runner.GetComponent<NetworkInputSource>().enabled = command == "input-on";
         else if (command.StartsWith("approach-fruit ") && client != null && client.IsDesktop
             && int.TryParse(command.Substring("approach-fruit ".Length), out int fruitIndex)) ApproachFruit(client, fruitIndex);
-        else if (command == "collect-fruit" && client != null && selectedFruit != null)
-        {
-            client.GetComponent<PlayerGameplay>().TryCollect(selectedFruit);
-        }
-        else if (command == "repeat-fruit" && client != null && selectedFruit != null)
-        {
-            client.State.World.RequestCollect(selectedFruit);
-        }
+        // Apples are eaten by holding a head-down pose near them; the Server finishes after the eat duration.
+        else if ((command == "collect-fruit" || command == "repeat-fruit") && client != null && client.IsConnected
+            && selectedFruit != null)
+            client.Runner.GetComponent<NetworkInputSource>().ForceDesktopEat = true;
+        else if (command == "stop-eating" && client != null && client.IsConnected)
+            client.Runner.GetComponent<NetworkInputSource>().ForceDesktopEat = false;
         else if (command == "move" && client != null)
         {
             var actor = client.GetComponentInChildren<DesktopTestPlayer>();

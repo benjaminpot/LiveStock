@@ -70,4 +70,24 @@ public sealed class VRNetworkAvatar : NetworkBehaviour
         transform.SetPositionAndRotation(pose.RootPosition, pose.RootRotation.normalized);
         targets.SetPose(ThreeTargetPose.FromTracked(pose));
     }
+
+    /// <summary>Routes private apple ability state only to this sheep's Input Authority.</summary>
+    public void SendAbilityState(int personalAppleCount, bool shieldAvailable, bool sprintAvailable,
+        float sprintRemaining, float invincibilityRemaining, float escapeSprintRemaining,
+        float sprintMultiplier, float escapeSprintMultiplier, bool shieldBroken)
+    {
+        if (Object != null && Object.IsValid && Object.HasStateAuthority)
+            RPC_AbilityState(personalAppleCount, shieldAvailable, sprintAvailable, sprintRemaining,
+                invincibilityRemaining, escapeSprintRemaining, sprintMultiplier, escapeSprintMultiplier, shieldBroken);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
+    void RPC_AbilityState(int personalAppleCount, bool shieldAvailable, bool sprintAvailable,
+        float sprintRemaining, float invincibilityRemaining, float escapeSprintRemaining,
+        float sprintMultiplier, float escapeSprintMultiplier, bool shieldBroken)
+    {
+        ConnectionManager.For(Runner)?.GetComponent<PlayerGameplay>()?.ApplyAbilityState(personalAppleCount,
+            shieldAvailable, sprintAvailable, sprintRemaining, invincibilityRemaining,
+            escapeSprintRemaining, sprintMultiplier, escapeSprintMultiplier, shieldBroken);
+    }
 }

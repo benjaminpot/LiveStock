@@ -49,6 +49,16 @@ public class AnimalNPC : MonoBehaviour
     [Min(0.1f)] public float minimumRouteLegDistance = 2f; // 起點到中途點、以及中途點到終點，至少要有這段距離才算有意義。
     [Min(0f)] public float distancePenalty = 0.025f; // 距離權重：數字越高越偏好近處，但仍保留隨機性。
 
+    [Header("群體分散與防卡住")]
+    [Min(0f), Tooltip("實際目的地會在 Waypoint 周圍這個半徑內隨機取點，避免多隻 NPC 擠向同一個座標。0 = 精準走到 Waypoint。")]
+    public float destinationSpread = 2.5f;
+    [Min(0.3f), Tooltip("距離本段目的地小於這個值就算抵達。半徑太小時，多隻 NPC 會互相推擠而永遠到不了。")]
+    public float arrivalRadius = 1f;
+    [Min(0.5f), Tooltip("移動中速度幾乎為 0 超過這個秒數就判定卡住：靠近目標視為抵達，否則放棄並改選別的目標。")]
+    public float stuckTimeout = 4f;
+    [Tooltip("開始時把飢餓／口渴隨機化，避免同時生成的 NPC 在同一刻一起去喝水或吃草。")]
+    public bool randomizeStartingNeeds = true;
+
     [Header("除錯資訊（只讀）")]
     [SerializeField] private string currentBehavior = "待命"; // 在 Inspector 顯示目前行為，方便測試。
     public string CurrentBehavior => currentBehavior; // 其他腳本可以讀取行為名稱，但不能任意改寫它。
@@ -59,6 +69,8 @@ public class AnimalNPC : MonoBehaviour
     private float actionTimer; // 抵達後的停留倒數計時器。
     private float nextThinkTime; // 下次可以重新評估需求的時間。
     private float retryAfter; // 下次可以重新尋找目標的時間。
+    private Vector3 currentDestination; // 本段實際送給 NavMeshAgent 的目的地（Waypoint 附近的隨機點）。
+    private float stuckTimer; // 移動中持續幾乎不動的秒數。
 
     // Queue 保存造訪順序；HashSet 讓程式可以快速判斷某個點是否在最近造訪清單內。
     private readonly Queue<int> recentWaypointQueue = new Queue<int>();
@@ -92,6 +104,12 @@ public class AnimalNPC : MonoBehaviour
             Debug.LogWarning($"[{name}] 沒有可用的 NavMeshAgent，或 NPC 起始位置不在 NavMesh 上。", this); // 在 Console 提醒需要修正的設定。
             enabled = false; // 關閉此腳本，避免一直執行無效的 AI。
             return; // 結束初始化。
+        }
+
+        if (randomizeStartingNeeds) // 讓同一批生成的 NPC 需求錯開，不會同時湧向同一個水源。
+        {
+            hunger = UnityEngine.Random.Range(0f, hungryThreshold * 0.9f);
+            thirst = UnityEngine.Random.Range(0f, thirstyThreshold * 0.9f);
         }
 
         nextThinkTime = Time.time; // 允許 NPC 一開始就判斷需求並選擇目的地。
@@ -139,6 +157,11 @@ public class AnimalNPC : MonoBehaviour
             else if (HasReachedCurrentTarget()) // 若已到達本段目標……
             {
                 HandleArrival(); // 判斷這是中途點還是真正終點，執行相應處理。
+            }
+            else if (UpdateStuck()) // 被其他 NPC 或障礙物擋住太久……
+            {
+                HandleStuck(); // ……靠近就當作抵達，否則換目標，避免整群永遠卡在同一點。
+                return;
             }
         }
 
@@ -337,7 +360,7 @@ public class AnimalNPC : MonoBehaviour
         }
 
         agent.isStopped = false; // 確保動物可以開始移動。
-        if (!agent.SetDestination(currentTarget.transform.position)) // 要求 NavMeshAgent 前往本段目標；若設定失敗……
+        if (!SetDestinationNear(currentTarget)) // 要求 NavMeshAgent 前往本段目標附近；若設定失敗……
         {
             Debug.LogWarning($"[{name}] 無法設定目標 {currentTarget.name}。", currentTarget); // 在 Console 提示可能的尋路問題。
             ClearCurrentPlan(); // 清除失敗的路徑計畫。
@@ -422,7 +445,7 @@ public class AnimalNPC : MonoBehaviour
             currentTarget = finalTarget; // 下一段改以真正目的地作為目前目標。
             isTravellingViaRoute = false; // 已經離開中途路線，接下來直接前往終點。
 
-            if (currentTarget != null && agent.SetDestination(currentTarget.transform.position)) // 設定下一段目的地。
+            if (currentTarget != null && SetDestinationNear(currentTarget)) // 設定下一段目的地。
             {
                 currentBehavior = GetTravelBehavior(currentTarget); // 顯示例如前往水源或尋找食物。
                 return; // 不在中途點進食／喝水，繼續走向真正目標。
@@ -537,17 +560,68 @@ public class AnimalNPC : MonoBehaviour
         return "閒晃"; // 其他目標都是一般閒晃。
     }
 
+    /// <summary>
+    /// 前往 Waypoint 周圍的隨機可走點。多隻 NPC 選到同一個 Waypoint 時會散開站，
+    /// 不會全部擠向同一個座標而互相推擠卡住。
+    /// </summary>
+    private bool SetDestinationNear(AnimalWaypoint point)
+    {
+        Vector3 destination = point.transform.position;
+        if (destinationSpread > 0f)
+        {
+            Vector2 offset = UnityEngine.Random.insideUnitCircle * destinationSpread;
+            var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+            if (NavMesh.SamplePosition(destination + new Vector3(offset.x, 0f, offset.y), out NavMeshHit hit, destinationSpread, filter))
+                destination = hit.position;
+        }
+
+        currentDestination = destination;
+        stuckTimer = 0f;
+        return agent.SetDestination(destination);
+    }
+
+    /// <summary>移動中速度幾乎為 0 時累計秒數；超過 stuckTimeout 回傳 true。</summary>
+    private bool UpdateStuck()
+    {
+        if (agent.isStopped || agent.velocity.sqrMagnitude > 0.01f) // 正在移動（> 0.1 m/s）就重設計時。
+        {
+            stuckTimer = 0f;
+            return false;
+        }
+
+        stuckTimer += Time.deltaTime;
+        return stuckTimer >= stuckTimeout;
+    }
+
+    /// <summary>卡住時：已經在目標附近就當作抵達；否則放棄這個目標並改選其他點。</summary>
+    private void HandleStuck()
+    {
+        stuckTimer = 0f;
+        AnimalWaypoint target = currentTarget;
+        float near = Mathf.Max(arrivalRadius, destinationSpread) * 2f;
+        if (target != null && Vector3.Distance(transform.position, currentDestination) <= near)
+        {
+            HandleArrival(); // 擠不進去但已經很近：當作到了，讓牠吃草／喝水後離開。
+            return;
+        }
+
+        RememberWaypoint(target); // 記住這個點，下一次優先避開。
+        ClearCurrentPlan();
+        currentBehavior = "被擋住，改選其他目標";
+        ChooseAndMove();
+    }
+
     /// <summary>確認目前這段路是否已抵達。</summary>
     private bool HasReachedCurrentTarget()
     {
         if (currentTarget == null || agent.pathPending) return false; // 沒有目標或仍在計算路徑時，不視為抵達。
         float remainingDistance = agent.remainingDistance; // 取得 Agent 到目標的剩餘路徑長度。
-        float arrivalDistance = Mathf.Max(agent.stoppingDistance + 0.15f, 0.3f); // 加上容許誤差，避免浮點數使 NPC 永遠差一點點。
+        float arrivalDistance = Mathf.Max(agent.stoppingDistance + 0.15f, arrivalRadius); // 半徑需大於 NPC 身體，擠在一起時才算得到抵達。
 
         if (agent.hasPath && !float.IsInfinity(remainingDistance) && remainingDistance <= arrivalDistance) // 有路徑且剩餘距離足夠小……
             return true; // ……視為抵達。
 
-        if (!agent.hasPath && Vector3.Distance(transform.position, currentTarget.transform.position) <= arrivalDistance) // 沒有路徑時，只有真的貼近目標才算抵達。
+        if (!agent.hasPath && Vector3.Distance(transform.position, currentDestination) <= arrivalDistance) // 沒有路徑時，只有真的貼近目的地才算抵達。
             return true; // 視為抵達目標。
 
         return false; // 還沒到達。

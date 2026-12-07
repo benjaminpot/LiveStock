@@ -140,7 +140,7 @@ export class CCTVAim {
     this.aim = aim;
     this.result.textContent = '已瞄準，發射中…';
     this.render();
-    sfx.play('shoot');
+    if (!this.itemActive || this.mode === 'crazy') sfx.play('shoot');
     return true;
   }
 
@@ -198,6 +198,8 @@ export class CCTVAim {
   showResult(message) {
     if (this.mode === 'ended' || !this.aim ||
         message.slot !== this.aim.slot || message.index !== this.aim.index) return;
+    if (message.status === 'launched' && this.mode === 'normal')
+      sfx.play(message.itemId === 'sniper' ? 'sniper' : 'shoot');
     if (['insufficient-funds', 'round-ended'].includes(message.status)) this.stopFiring();
     if (!['kill', 'hit', 'launched', 'miss'].includes(message.status)) sfx.play('unavailable');
     this.result.textContent = formatFireResult(message);
@@ -234,10 +236,14 @@ export class CCTVAim {
       const duration = this.state?.warmupDuration ?? 0;
       this.warmupNotice.hidden = remaining <= 0;
       const screen = this.screens[0];
-      if (remaining > 0 && duration > 0)
-        screen.style.setProperty('--cctv-blur', `${8 * Math.min(1, remaining / duration)}px`);
-      else
+      if (remaining > 0 && duration > 0) {
+        const fraction = Math.min(1, remaining / duration);
+        screen.style.setProperty('--cctv-blur', `${8 * fraction}px`);
+        screen.style.setProperty('--cctv-brightness', String(1 - .8 * fraction));
+      } else {
         screen.style.removeProperty('--cctv-blur');
+        screen.style.removeProperty('--cctv-brightness');
+      }
     }
     this.screens.forEach((screen, slot) => {
       screen.classList.toggle('is-crazy', this.mode === 'crazy');
