@@ -6,77 +6,77 @@ public class CrazyModeUI : MonoBehaviour
 {
     [Header("UI")]
     [SerializeField] private GameObject redWarningPanel;
-    [SerializeField] private GameObject greenExitPanel;
 
     [Header("Timing")]
+    [Min(0f)]
     [SerializeField] private float warningDuration = 2f;
 
     [Header("Teammate Door Animation")]
     [SerializeField] private UnityEvent onDoorAnimationStart;
 
+    [Header("Countdown After Door Animation")]
+    [SerializeField] private CrazyModeTimer crazyModeTimer;
+
     private Coroutine sequenceRoutine;
-    private bool doorAnimationPlaying = false;
+    private bool waitingForDoorAnimation;
+    private bool sequenceStarted;
 
     private void Start()
     {
         if (redWarningPanel != null)
             redWarningPanel.SetActive(false);
-
-        if (greenExitPanel != null)
-            greenExitPanel.SetActive(false);
     }
 
-    // 吃完最後一顆蘋果時呼叫
+    // Call this exactly once when the final apple is collected.
     public void ShowCrazyMode()
     {
-        if (sequenceRoutine != null)
-            StopCoroutine(sequenceRoutine);
+        if (sequenceStarted)
+            return;
 
-        doorAnimationPlaying = false;
+        sequenceStarted = true;
+        waitingForDoorAnimation = false;
 
-        sequenceRoutine = StartCoroutine(CrazyModeSequence());
+        if (crazyModeTimer != null)
+            crazyModeTimer.ResetTimer();
+
+        sequenceRoutine = StartCoroutine(ShowWarningThenOpenDoor());
     }
 
-    private IEnumerator CrazyModeSequence()
+    private IEnumerator ShowWarningThenOpenDoor()
     {
-        // 1. 顯示紅色警報
-        if (greenExitPanel != null)
-            greenExitPanel.SetActive(false);
-
         if (redWarningPanel != null)
             redWarningPanel.SetActive(true);
 
-        // 2. 紅色警報顯示 2 秒
         yield return new WaitForSecondsRealtime(warningDuration);
 
-        // 3. 隱藏紅色警報
         if (redWarningPanel != null)
             redWarningPanel.SetActive(false);
 
         sequenceRoutine = null;
-        doorAnimationPlaying = true;
+        waitingForDoorAnimation = true;
 
-        // 4. 通知組員的大門動畫開始
+        // Teammate handles camera movement and door animation here.
         onDoorAnimationStart?.Invoke();
     }
 
-    // 由組員在大門動畫結束、鏡頭回到玩家後呼叫
+    // Teammate calls this AFTER the door animation and camera return finish.
     public void OnDoorAnimationFinished()
     {
-        if (!doorAnimationPlaying)
+        if (!waitingForDoorAnimation)
             return;
 
-        doorAnimationPlaying = false;
+        waitingForDoorAnimation = false;
 
-        // 5. 顯示綠色出口資訊
         if (redWarningPanel != null)
             redWarningPanel.SetActive(false);
 
-        if (greenExitPanel != null)
-            greenExitPanel.SetActive(true);
+        if (crazyModeTimer != null)
+            crazyModeTimer.StartCountdown();
+        else
+            Debug.LogWarning("CrazyModeUI: Assign Crazy Mode Timer in Inspector.", this);
     }
 
-    // 重新開始遊戲時可呼叫
+    // Call when starting a new round.
     public void ResetUI()
     {
         if (sequenceRoutine != null)
@@ -85,13 +85,14 @@ public class CrazyModeUI : MonoBehaviour
             sequenceRoutine = null;
         }
 
-        doorAnimationPlaying = false;
+        waitingForDoorAnimation = false;
+        sequenceStarted = false;
 
         if (redWarningPanel != null)
             redWarningPanel.SetActive(false);
 
-        if (greenExitPanel != null)
-            greenExitPanel.SetActive(false);
+        if (crazyModeTimer != null)
+            crazyModeTimer.ResetTimer();
     }
 
     [ContextMenu("TEST - Start Crazy Mode")]
