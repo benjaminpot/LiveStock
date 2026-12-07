@@ -2450,7 +2450,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1eaf6ddb59c52de4ab556db173726cc5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ServerConnectionManager
-  roomName: LIVESTOCK-DEV
+  roomName: LIVESTOCK-DEV2
   region: asia
   playerLimit: 4
   sessionStatePrefab: {fileID: 1439975637888985911, guid: cdcf8f54c428a1c4f84ce766ff9ba76b, type: 3}
