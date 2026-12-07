@@ -245,7 +245,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 622497068091968833}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.83689666, y: -0.5387282, z: 0.05796531, w: 0.07756235}
+  m_LocalRotation: {x: 0.8368967, y: -0.53872824, z: 0.057965312, w: 0.077562355}
   m_LocalPosition: {x: 0.045703042, y: -0.017214835, z: -9.2976016e-10}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -2016,7 +2016,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4647384605747198482}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.83689666, y: -0.5387282, z: 0.05796531, w: 0.07756235}
+  m_LocalRotation: {x: 0.8368967, y: -0.53872824, z: 0.057965312, w: 0.077562355}
   m_LocalPosition: {x: -0.045703042, y: 0.017214835, z: 0.0000000017960691}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -3935,6 +3935,8 @@ GameObject:
   - component: {fileID: 1347534841123466024}
   - component: {fileID: 7588439718428319273}
   - component: {fileID: 990763997813038764}
+  - component: {fileID: 7167372891578694665}
+  - component: {fileID: 6421314274222778434}
   m_Layer: 0
   m_Name: NPC_sheep_V6
   m_TagString: Untagged
@@ -3972,7 +3974,7 @@ Animator:
   m_GameObject: {fileID: 8113692632351386186}
   m_Enabled: 1
   m_Avatar: {fileID: 9000000, guid: 37ab5ee15ddf4eb4d85c2d2b26fc8276, type: 3}
-  m_Controller: {fileID: 9100000, guid: 1215e98cc02a91340b3a9af5af091f14, type: 2}
+  m_Controller: {fileID: 9100000, guid: bd2734674a433bd4f81f82510589f11e, type: 2}
   m_CullingMode: 1
   m_UpdateMode: 0
   m_ApplyRootMotion: 1
@@ -4084,7 +4086,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8113692632351386186}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6a5d9d7d769c0df44ae3ce04028a8b2a, type: 3}
   m_Name: 
@@ -4603,7 +4605,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8113692632351386186}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cab59f28bde864fb29b1b4c71a553709, type: 3}
   m_Name: 
@@ -4699,6 +4701,8 @@ MonoBehaviour:
   playback: {fileID: 0}
   motionController: {fileID: 0}
   _MotionIndex: 0
+  sheepMotion: {fileID: 7167372891578694665}
+  motionDirector: {fileID: 6421314274222778434}
   maxHealth: 1
   respawnDelay: 3
   hitFlashDuration: 0.35
@@ -4841,9 +4845,57 @@ MonoBehaviour:
   headTarget: {fileID: 4241087402444577079}
   leftTarget: {fileID: 2557271885952440509}
   rightTarget: {fileID: 1968561551747625061}
-  captureOnServer: 1
+  captureOnServer: 0
   _HasPose:
     RawValue: 0
+--- !u!114 &7167372891578694665
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8113692632351386186}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bb377ac7eddccde41b3d8c58e0ffea42, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LiveStock.NpcMotion.SheepNpcMotionPlayer
+  library: {fileID: 11400000, guid: 9f123076bd5c5af45a55bc941fe79a76, type: 2}
+  fadeSeconds: 0.35
+  randomStartOffset: 1
+  minPlaySeconds: 4
+  preparedController: {fileID: 9100000, guid: bd2734674a433bd4f81f82510589f11e, type: 2}
+  preparedHead:
+  - {fileID: 7400000, guid: fb6505b7f5d959c4a9e9120e412e5023, type: 2}
+  - {fileID: 7400000, guid: d0f84fdc6b964b0459a30544fe0fa1c1, type: 2}
+  - {fileID: 7400000, guid: 37bb6c69ef8eaf4428d0d81037eb804b, type: 2}
+  - {fileID: 7400000, guid: 3e3b40f006a0ef142ab574f941b6c96f, type: 2}
+  - {fileID: 7400000, guid: 24fc7bde9237ce94f90cec30f1337d81, type: 2}
+  - {fileID: 7400000, guid: 86da32a8c5b5ae64dba8cdcd2ce3e759, type: 2}
+  - {fileID: 7400000, guid: 5907f219f0016544a91b81a1d17c7a1a, type: 2}
+  preparedHands:
+  - {fileID: 7400000, guid: d4c8bd8abd792f644b820f226880ec79, type: 2}
+  - {fileID: 7400000, guid: 488ccf524a096df48989e53daf8eb433, type: 2}
+  - {fileID: 7400000, guid: 4eb683dad77855c4a846d8471ceafe80, type: 2}
+  - {fileID: 7400000, guid: 4facee10861493e4a9c0a82a3bd0ff93, type: 2}
+  - {fileID: 7400000, guid: 6b30a29d19ae6ee48845bb4d69f48228, type: 2}
+  - {fileID: 7400000, guid: ed048d2806a380048b3b999a9496a033, type: 2}
+  - {fileID: 7400000, guid: 5cc0af23b02bfb14381e7aed0f5e608d, type: 2}
+--- !u!114 &6421314274222778434
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8113692632351386186}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7a53ee08b1cb2234fb6eaa423f548e03, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LiveStock.NpcMotion.SheepRandomMotionDirector
+  player: {fileID: 7167372891578694665}
+  avoidSameGroup: 1
+  startGroup: 
 --- !u!1 &8165934259391935834
 GameObject:
   m_ObjectHideFlags: 0

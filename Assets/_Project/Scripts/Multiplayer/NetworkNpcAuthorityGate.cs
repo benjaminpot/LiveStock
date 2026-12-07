@@ -1,11 +1,29 @@
 using Fusion;
 using LiveStock.MotionRecording;
+using LiveStock.NpcMotion;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Animations.Rigging;
 
 namespace LiveStock.Multiplayer
 {
+    /// <summary>
+    /// NPC 羊分組動畫的網路狀態：每個頻道只在換動畫時改變（動畫編號、起播秒數、起播 Tick），
+    /// Client 用相同的動畫清單在本地播放，取代每個 Tick 同步三個 IK Target 的姿態。
+    /// </summary>
+    public struct SheepMotionNetState : INetworkStruct
+    {
+        public byte Group;      // 255 = 尚未選組
+        public byte HeadClip;   // 255 = 回到預設姿勢
+        public byte HeadSerial; // 每次換動畫遞增，連續抽到同一個動畫時也能分辨
+        public ushort HeadTime; // 起播時已播放的秒數，單位 0.01 秒
+        public int HeadTick;    // Server 寫入時的 Tick，Client 用來補上經過的時間
+        public byte HandsClip;
+        public byte HandsSerial;
+        public ushort HandsTime;
+        public int HandsTick;
+    }
+
     /// <summary>
     /// 限制網路 NPC 只能由 State Authority 執行 AI 與 NavMesh 移動。
     /// Client 上的複本只接收 NetworkTransform 同步，避免本地尋路與網路位置互相爭搶。
@@ -25,6 +43,12 @@ namespace LiveStock.Multiplayer
         [Networked, OnChangedRender(nameof(ApplyMotionState))]
         public byte MotionIndex { get; private set; }
 
+        [Header("分組動畫同步（有指定時取代上面的舊錄檔同步）")]
+        [SerializeField] private SheepNpcMotionPlayer sheepMotion;
+        [SerializeField] private SheepRandomMotionDirector motionDirector;
+        [Networked, OnChangedRender(nameof(ApplySheepMotionState))]
+        public SheepMotionNetState SheepMotion { get; private set; }
+
         [Header("Alpha 戰鬥")]
         [SerializeField, Min(1)] private int maxHealth = 1;
         [SerializeField, Min(0.1f)] private float respawnDelay = 3f;
@@ -42,6 +66,10 @@ namespace LiveStock.Multiplayer
         private bool referencesCached;
         private byte appliedMotion = byte.MaxValue;
         private NetworkTargetPose targetPose;
+        private readonly int[] writtenSheepSerials = { -1, -1 };
+        private long appliedSheepHead = -1;
+        private long appliedSheepHands = -1;
+        private bool warnedTargetPoseCapture;
         private Renderer[] renderers = System.Array.Empty<Renderer>();
         private Collider[] colliders = System.Array.Empty<Collider>();
         private bool[] rendererDefaults = System.Array.Empty<bool>();
@@ -75,8 +103,10 @@ namespace LiveStock.Multiplayer
                 Health = Mathf.Max(1, maxHealth);
                 MotionIndex = 0;
                 LastHitSoundIndex = 0;
+                ResetSheepMotionWrite();
             }
             ApplyMotionState();
+            ApplySheepMotionState();
             ApplyLifeState();
         }
 
@@ -94,6 +124,12 @@ namespace LiveStock.Multiplayer
                     Health = Mathf.Max(1, maxHealth);
                     ApplyLifeState();
                 }
+                return;
+            }
+
+            if (sheepMotion != null)
+            {
+                WriteSheepMotionState();
                 return;
             }
 
@@ -182,6 +218,12 @@ namespace LiveStock.Multiplayer
             if (playback == null)
                 playback = GetComponentInChildren<VRRecordingTargetPlayer>(true);
 
+            if (sheepMotion == null)
+                sheepMotion = GetComponent<SheepNpcMotionPlayer>();
+
+            if (motionDirector == null)
+                motionDirector = GetComponent<SheepRandomMotionDirector>();
+
             if (hitAudioSource == null)
                 hitAudioSource = GetComponent<AudioSource>();
 
@@ -216,8 +258,9 @@ namespace LiveStock.Multiplayer
 
         private void ApplyRigState()
         {
+            bool useSheepMotion = sheepMotion != null;
             if (playback != null)
-                playback.enabled = targetPose == null || Object.HasStateAuthority;
+                playback.enabled = !useSheepMotion && (targetPose == null || Object.HasStateAuthority);
 
             foreach (var rigBuilder in GetComponentsInChildren<RigBuilder>(true))
                 rigBuilder.enabled = true;
@@ -230,13 +273,28 @@ namespace LiveStock.Multiplayer
             }
 
             if (motionController != null)
-                motionController.enabled = Object.HasStateAuthority;
+                motionController.enabled = !useSheepMotion && Object.HasStateAuthority;
+
+            if (useSheepMotion)
+            {
+                // Server 自己抽動畫並寫入網路狀態；Client 只照網路狀態播放。
+                sheepMotion.enabled = true;
+                sheepMotion.AutoPick = Object.HasStateAuthority;
+                if (motionDirector != null)
+                    motionDirector.enabled = Object.HasStateAuthority;
+
+                if (targetPose != null && targetPose.CaptureOnServer && !warnedTargetPoseCapture)
+                {
+                    warnedTargetPoseCapture = true;
+                    Debug.LogWarning($"[{name}] 已改用分組動畫同步，請關閉 NetworkTargetPose 的 Capture On Server，避免重複傳送 IK Target。", targetPose);
+                }
+            }
         }
 
         private void ApplyMotionState()
         {
             if (Object == null || !Object.IsValid || Object.HasStateAuthority || Health <= 0 ||
-                playback == null || targetPose != null || appliedMotion == MotionIndex)
+                sheepMotion != null || playback == null || targetPose != null || appliedMotion == MotionIndex)
                 return;
 
             if (playback.motions == null || MotionIndex >= playback.motions.Count)
@@ -263,6 +321,7 @@ namespace LiveStock.Multiplayer
                 SetHitFlash(showFlash);
                 if (animalNpc != null) animalNpc.enabled = false;
                 if (motionController != null) motionController.enabled = false;
+                if (motionDirector != null) motionDirector.enabled = false;
                 if (playback != null) playback.Pause();
                 if (navMeshAgent != null && navMeshAgent.enabled)
                 {
@@ -282,6 +341,83 @@ namespace LiveStock.Multiplayer
             ApplyRigState();
             appliedMotion = byte.MaxValue;
             ApplyMotionState();
+            appliedSheepHead = appliedSheepHands = -1;
+            ResetSheepMotionWrite();
+            ApplySheepMotionState();
+        }
+
+        private void ResetSheepMotionWrite()
+        {
+            writtenSheepSerials[0] = writtenSheepSerials[1] = -1;
+        }
+
+        /// <summary>Server：播放器換動畫時才更新網路狀態，沒有變化的 Tick 不會產生傳輸。</summary>
+        private void WriteSheepMotionState()
+        {
+            if (!sheepMotion.IsReady)
+                return;
+
+            SheepMotionNetState state = SheepMotion;
+            bool changed = false;
+
+            int groupIndex = sheepMotion.CurrentGroupIndex;
+            byte group = groupIndex >= 0 && groupIndex < byte.MaxValue ? (byte)groupIndex : byte.MaxValue;
+            if (state.Group != group)
+            {
+                state.Group = group;
+                changed = true;
+            }
+
+            int tick = Mathf.Max(1, Runner.Tick.Raw);
+            changed |= CaptureSheepChannel(SheepMotionChannel.Head, tick,
+                ref state.HeadClip, ref state.HeadSerial, ref state.HeadTime, ref state.HeadTick);
+            changed |= CaptureSheepChannel(SheepMotionChannel.Hands, tick,
+                ref state.HandsClip, ref state.HandsSerial, ref state.HandsTime, ref state.HandsTick);
+
+            if (changed)
+                SheepMotion = state;
+        }
+
+        private bool CaptureSheepChannel(SheepMotionChannel channel, int tick,
+            ref byte clip, ref byte serial, ref ushort time, ref int startTick)
+        {
+            int ch = (int)channel;
+            if (!sheepMotion.TryGetChannel(channel, out byte currentClip, out float seconds, out int currentSerial) ||
+                currentSerial == writtenSheepSerials[ch])
+                return false;
+
+            writtenSheepSerials[ch] = currentSerial;
+            clip = currentClip;
+            serial = (byte)(currentSerial & 0xFF);
+            time = (ushort)Mathf.Clamp(Mathf.RoundToInt(seconds * 100f), 0, ushort.MaxValue);
+            startTick = tick;
+            return true;
+        }
+
+        /// <summary>Client：收到新的動畫編號時，補上從 Server 起播到現在經過的時間後播放。</summary>
+        private void ApplySheepMotionState()
+        {
+            if (sheepMotion == null || Object == null || !Object.IsValid || Object.HasStateAuthority || Health <= 0)
+                return;
+
+            SheepMotionNetState state = SheepMotion;
+            sheepMotion.SetRemoteGroup(state.Group == byte.MaxValue ? -1 : state.Group);
+            ApplySheepChannel(SheepMotionChannel.Head, state.HeadClip, state.HeadSerial, state.HeadTime, state.HeadTick, ref appliedSheepHead);
+            ApplySheepChannel(SheepMotionChannel.Hands, state.HandsClip, state.HandsSerial, state.HandsTime, state.HandsTick, ref appliedSheepHands);
+        }
+
+        private void ApplySheepChannel(SheepMotionChannel channel, byte clip, byte serial, ushort time, int startTick, ref long applied)
+        {
+            if (startTick <= 0)
+                return;
+
+            long key = ((long)startTick << 8) | serial;
+            if (key == applied)
+                return;
+
+            applied = key;
+            float elapsed = Mathf.Max(0f, (Runner.Tick.Raw - startTick) * Runner.DeltaTime);
+            sheepMotion.ApplyRemote(channel, clip, time * 0.01f + elapsed);
         }
 
         private void SetRendererVisibility(bool visible)

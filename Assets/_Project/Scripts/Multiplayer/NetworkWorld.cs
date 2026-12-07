@@ -42,7 +42,17 @@ public sealed class NetworkWorld : NetworkBehaviour
         public TickTimer SprintTimer;
         public TickTimer InvincibilityTimer;
         public TickTimer EscapeSprintTimer;
+    
+        public bool HasHead;
+        public Vector3 HeadPosition, HeadForward;
     }
+
+    [Header("Apples")]
+    [SerializeField, Min(0.1f), Tooltip("Horizontal radius, in metres, for each player's nearby real-apple count.")]
+    float nearbyAppleRadius = 2f;
+    readonly List<FruitPickup> apples = new();
+    readonly Dictionary<FruitPickup, PlayerRef> eaters = new();
+    readonly List<PlayerRef> staleNearby = new();
 
     readonly Dictionary<PlayerRef, PlayerEntry> players = new();
     readonly List<PlayerRef> departed = new();
@@ -56,7 +66,23 @@ public sealed class NetworkWorld : NetworkBehaviour
     [Networked] public int CollectedFruitCount { get; private set; }
     [Networked] public int RequiredFruitCount { get; private set; }
     [Networked] public int AliveVRPlayerCount { get; private set; }
+    /// <summary>Real, uneaten apples within <see cref="NearbyAppleRadius"/> of each player, computed by the Server.</summary>
+    [Networked, Capacity(32)] NetworkDictionary<PlayerRef, byte> NearbyRealApples => default;
+    /// <summary>Set by the crazy-mode flow through <see cref="OpenEscapeGatesAsServer"/>; drives the gate guide arrow.</summary>
+    [Networked] public NetworkBool EscapeGatesOpen { get; private set; }
     public bool MissionComplete => RequiredFruitCount > 0 && CollectedFruitCount >= RequiredFruitCount;
+    public float NearbyAppleRadius => nearbyAppleRadius;
+
+    /// <summary>Returns the replicated nearby real-apple count for one player (0 when unknown).</summary>
+    public int NearbyRealAppleCountFor(PlayerRef player)
+        => Object != null && Object.IsValid && NearbyRealApples.TryGet(player, out var count) ? count : 0;
+
+    /// <summary>Server-only entry for the crazy-mode flow: opens the escape gates for every VR guide arrow.</summary>
+    [ContextMenu("測試/開啟逃生門指示")]
+    public void OpenEscapeGatesAsServer()
+    {
+        if (Object != null && Object.IsValid && Object.HasStateAuthority) EscapeGatesOpen = true;
+    }
 
     [Header("Apple Buff Rules")]
     [SerializeField, Min(0f), Tooltip("Active sprint duration after a player's second apple.")]
@@ -135,8 +161,11 @@ public sealed class NetworkWorld : NetworkBehaviour
         npcsStarted = false;
         CollectedFruitCount = 0;
         RequiredFruitCount = StartingFruitGoal;
+        EscapeGatesOpen = false;
+        NearbyRealApples.Clear();
         GatesOpening = false;
         GateOpenTimer = default;
+
         foreach (var entry in players.Values)
         {
             entry.Stage = 0; entry.Eliminated = false; InvalidateInput(entry);
@@ -199,6 +228,8 @@ public sealed class NetworkWorld : NetworkBehaviour
         if (escapeGates != null)
             foreach (var gate in escapeGates) if (gate != null) gate.ShowOpen(GatesOpening, GateOpenTimer, Runner);
         if (state.Phase == LobbySessionState.SessionPhase.Running && state.RoundTimer.Expired(Runner)) state.EndHuntersWin();
+
+        TickApples();
     }
 
     public override void Render()
@@ -217,6 +248,61 @@ public sealed class NetworkWorld : NetworkBehaviour
             .Where(a => a.gameObject.scene == marker.gameObject.scene
                 && a.gameObject.name.StartsWith("EscapeGate_EXIT"))
             .Select(a => a.GetComponent<NetworkEscapeGate>() ?? a.gameObject.AddComponent<NetworkEscapeGate>()).ToArray();
+    }
+
+    /// <summary>Advances head-down eating and refreshes nearby real-apple counts on the Server.</summary>
+    void TickApples()
+    {
+        bool running = state.Phase == LobbySessionState.SessionPhase.Running && !Runner.IsSceneManagerBusy;
+        apples.Clear();
+        eaters.Clear();
+        if (running)
+            foreach (var obj in spawnedSceneObjects)
+                if (obj != null && obj.IsValid && obj.TryGetComponent<FruitPickup>(out var apple)) apples.Add(apple);
+
+        float radiusSq = nearbyAppleRadius * nearbyAppleRadius;
+        foreach (var pair in players)
+        {
+            var entry = pair.Value;
+            bool active = running && entry.Stage == 2 && !entry.Eliminated && entry.Avatar != null && entry.Body.IsValid;
+            int nearby = 0;
+            FruitPickup target = null;
+            float best = float.MaxValue;
+            if (active)
+                foreach (var apple in apples)
+                {
+                    if (apple.IsCollected) continue;
+                    Vector3 offset = apple.transform.position - entry.Body.Center;
+                    offset.y = 0f;
+                    if (!apple.IsFakeOnServer && offset.sqrMagnitude <= radiusSq) nearby++;
+                    if (!entry.HasHead || !apple.IsNearby(entry.Body) || !apple.IsHeadDown(entry.HeadForward)) continue;
+                    float distance = (apple.transform.position - entry.HeadPosition).sqrMagnitude;
+                    if (distance < best) { best = distance; target = apple; }
+                }
+            // The first eater found keeps the credit when two players share one apple.
+            if (target != null && !eaters.ContainsKey(target)) eaters.Add(target, pair.Key);
+            byte count = (byte)Mathf.Min(nearby, byte.MaxValue);
+            if (!active) NearbyRealApples.Remove(pair.Key);
+            else if (!NearbyRealApples.TryGet(pair.Key, out var previous) || previous != count) NearbyRealApples.Set(pair.Key, count);
+        }
+        staleNearby.Clear();
+        foreach (var pair in NearbyRealApples) if (!players.ContainsKey(pair.Key)) staleNearby.Add(pair.Key);
+        foreach (var player in staleNearby) NearbyRealApples.Remove(player);
+
+        foreach (var apple in apples)
+        {
+            bool eating = eaters.TryGetValue(apple, out var eater);
+            if (apple.TickEatingAsServer(eating, Runner.DeltaTime)) FinishEating(apple, eater);
+        }
+    }
+
+    void FinishEating(FruitPickup apple, PlayerRef eater)
+    {
+        CollectedFruitCount = spawnedSceneObjects.Count(o => o != null && o.IsValid
+            && o.TryGetComponent<FruitPickup>(out var a) && a.IsCollected && !a.IsPoop);
+        string feedback = apple.IsPoop ? "噁！這是假蘋果"
+            : MissionComplete ? "蘋果已收集完成！" : $"已收集蘋果 {CollectedFruitCount}/{RequiredFruitCount}";
+        RPC_CollectFeedback(eater, feedback);
     }
 
     void EnsureAvatar(PlayerRef player, PlayerEntry entry)
@@ -283,6 +369,14 @@ public sealed class NetworkWorld : NetworkBehaviour
             entry.HasPreviousBodyCenter = true;
         }
         else entry.HasPreviousBodyCenter = false;
+
+
+        // Eating reads the headset view; desktop test clients send a lowered view while holding the eat key.
+        var rootRotation = input.Pose.RootRotation.normalized;
+        entry.HeadPosition = input.Pose.RootPosition + rootRotation * input.Pose.ViewHead;
+        entry.HeadForward = rootRotation * input.Pose.ViewHeadRotation.normalized * Vector3.forward;
+        entry.HasHead = true;
+
         if (entry.IsVR) entry.Avatar.GetComponent<VRNetworkAvatar>().SetPose(input.Pose);
         else entry.Avatar.transform.SetPositionAndRotation(input.Pose.RootPosition, input.Pose.RootRotation.normalized);
         acceptedInputCount++;
@@ -294,6 +388,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         entry.Body = default;
         entry.HasPreviousBodyCenter = false;
         entry.InputExpiry = default;
+        entry.HasHead = false;
         if (entry.IsVR && entry.Avatar != null && entry.Avatar.IsValid)
             entry.Avatar.GetComponent<VRNetworkAvatar>().SetTrackingValid(false);
     }
