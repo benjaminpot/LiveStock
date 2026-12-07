@@ -9,8 +9,9 @@ public sealed class MapNetworkSetup : MonoBehaviour
 {
     [SerializeField, Tooltip("Fusion prefabs generated relative to the player spawn when gameplay starts.")]
     NetworkWorld.SceneSpawn[] sceneObjects = System.Array.Empty<NetworkWorld.SceneSpawn>();
-    [SerializeField, Min(0), Tooltip("Spawned apples the Server secretly marks as fake each round. " +
-        "At least RequiredFruitCount apples always stay real.")]
+    [SerializeField, Min(0), Tooltip("Apples in Scene Objects (fixed offsets) the Server secretly marks as fake each round. " +
+        "At least RequiredFruitCount apples always stay real. Randomly scattered apples are configured on the " +
+        "child RandomNPCSpawner (Total Apples / Real Apples) instead.")]
     int fakeAppleCount;
 
     /// <summary>Starts this map's NPCs and configured objects after the Server enters Running.</summary>
