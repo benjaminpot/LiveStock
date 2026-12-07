@@ -36,9 +36,7 @@ public sealed class PlayerGameplay : MonoBehaviour
     private NetworkWorld previousWorld;
     private bool eliminated;
     private Canvas vrGameplayCanvas;
-    private bool vrGameplayCanvasWasEnabled;
     private bool roundResultHidden;
-    private bool roundResultCanvasWasEnabled;
     [Header("Apple Ability HUD")]
     [SerializeField, Min(16f)] private float abilityIconSize = 64f;
     [SerializeField, Min(0f)] private float abilityIconSpacing = 16f;
@@ -152,34 +150,38 @@ public sealed class PlayerGameplay : MonoBehaviour
         feedbackUntil = 0;
         hovered = null;
         hoverFrame = -1;
-        if (vrGameplayCanvas != null)
-        {
-            vrGameplayCanvasWasEnabled = vrGameplayCanvas.enabled;
-            vrGameplayCanvas.enabled = false;
-        }
+        ApplyGameplayCanvasVisibility();
     }
 
     public void ResetEliminated()
     {
-        bool wasEliminated = eliminated;
         eliminated = false;
         feedbackUntil = 0;
-        if (wasEliminated && vrGameplayCanvas != null) vrGameplayCanvas.enabled = vrGameplayCanvasWasEnabled;
+        ApplyGameplayCanvasVisibility();
     }
 
     public void HideForRoundResult()
     {
-        if (roundResultHidden || vrGameplayCanvas == null) return;
         roundResultHidden = true;
-        roundResultCanvasWasEnabled = vrGameplayCanvas.enabled;
-        vrGameplayCanvas.enabled = false;
+        ApplyGameplayCanvasVisibility();
     }
 
     public void RestoreRoundResult()
     {
-        if (!roundResultHidden) return;
         roundResultHidden = false;
-        if (vrGameplayCanvas != null) vrGameplayCanvas.enabled = roundResultCanvasWasEnabled;
+        ApplyGameplayCanvasVisibility();
+    }
+
+    /// <summary>
+    /// Player_UI is hidden while eliminated or showing the round result, and visible otherwise.
+    /// Derived from both flags (instead of each caller saving/restoring the previous enabled state)
+    /// so a new round restores the UI regardless of the order the reset calls arrive in.
+    /// </summary>
+    void ApplyGameplayCanvasVisibility()
+    {
+        if (vrGameplayCanvas == null) return;
+        bool visible = !eliminated && !roundResultHidden;
+        if (vrGameplayCanvas.enabled != visible) vrGameplayCanvas.enabled = visible;
     }
 
     void Update()
@@ -205,7 +207,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         bool inBuffGame = !owner.IsDesktop && marker != null && marker.Stage == 2
             && owner.State != null && owner.State.Phase == LobbySessionState.SessionPhase.Running;
         UpdateMainGameUi(inBuffGame, world);
-        UpdateFruitWaitAnimation(!CanInteract);
+        UpdateFruitWaitAnimation(owner.State == null || owner.State.Phase != LobbySessionState.SessionPhase.Running);
         if (inBuffGame) EnsureAbilityHud();
         else
         {
@@ -279,6 +281,7 @@ public sealed class PlayerGameplay : MonoBehaviour
                 {
                     vrGameplayCanvas = stateText.GetComponentInParent<Canvas>();
                     if (VRGameplayFont.Asset != null) stateText.font = VRGameplayFont.Asset;
+                    ApplyGameplayCanvasVisibility();
                 }
             }
             if (appleIcons == null || appleIcons.Length == 0 || appleIcons[0] == null)

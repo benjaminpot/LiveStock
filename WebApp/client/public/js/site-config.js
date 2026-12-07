@@ -1,0 +1,24 @@
+// Deployment settings for the viewer page. Edit before publishing to GitHub Pages.
+//
+// signaling:
+//   'photon'    - WebRTC signaling through Photon Realtime (works on static hosting such as GitHub Pages).
+//   'server'    - use the bundled Node signaling server (npm start) and its /config endpoint.
+//
+// photon.appId / region / appVersion must match PhotonSignalingSettings in Unity.
+// A Photon App Id is a public identifier that every client ships with; it is not a secret.
+export const siteConfig = {
+  signaling: 'photon',
+  photon: {
+    appId: '',
+    region: 'asia',
+    appVersion: 'livestock-signaling-1',
+  },
+  // Signaling room used when the page URL has no ?room=... parameter.
+  defaultRoom: 'LIVESTOCK-DEV',
+};
+
+/** Room from ?room=CODE (the QR code URL), else the default room. */
+export function getSignalingRoom() {
+  const room = new URLSearchParams(location.search).get('room');
+  return room && room.trim() ? room.trim() : siteConfig.defaultRoom;
+}

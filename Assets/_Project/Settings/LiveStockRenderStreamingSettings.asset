@@ -19,9 +19,13 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: 6377790047038210276
-      type: {class: WebSocketSignalingSettings, ns: Unity.RenderStreaming, asm: Unity.RenderStreaming}
+      type: {class: PhotonSignalingSettings, ns: LiveStock.Streaming, asm: LiveStock.Streaming}
       data:
-        m_url: ws://127.0.0.1
+        m_appId: 
+        m_region: asia
+        m_appVersion: livestock-signaling-1
+        m_roomName: 
+        m_viewerUrl: 
         m_iceServers:
         - m_urls:
           - stun:stun.l.google.com:19302
