@@ -12,33 +12,43 @@
 
 兩個 build 使用**同一份** Build Profiles 場景清單。Fusion 用場景 build index 同步,所以場景順序改了以後,Server 與 Client 都要重新 build。
 
-## 一、建置
+## 一、建置(用 Build Profiles)
 
-建置選單在 Unity 的 **`LiveStock > Build`**(程式:`Assets/_Project/Editor/LiveStockBuild.cs`)。
+用 Unity 的 **File > Build Profiles** 來 build。`LiveStock > Build` 選單(`Assets/_Project/Editor/LiveStockBuild.cs`)只負責在 build 前準備設定,不負責 build。
 
-| 選單 | 輸出 |
-|---|---|
-| Quest Client (APK) | `Builds/Quest/LiveStock.apk` |
-| Quest Client (APK, Development) | 同上,可連 Profiler,有 Development 浮水印 |
-| Windows Server | `Builds/Server/LiveStockServer.exe` 和 `Start-Server.bat` |
-| Windows Server (Development) | 同上,Development 版 |
-| Fix Quest XR Settings Only | 只修 Android XR 設定,不 build |
+之所以分開,是因為在同一步驟裡改設定再立刻 build,Unity 會重新編譯,build 就會因 `scripts are compiling` 失敗。
 
-注意事項:
+### Quest Client
 
-- **平台切換**:目前平台不對時,第一次點選單只會切換平台。等匯入完成後,再點一次同一個選單才會 build。
-- **Quest 自動設定**:Quest build 會自動處理以下設定。
-  - 啟用 Android 的 OpenXR loader 與 Meta Quest Support。
-  - 範本預設的 Package Name 改成 `com.livestock.game`。
-  - 使用 IL2CPP 加 ARM64,輸出 `.apk`。
-- **PeerMode**:build 時 Fusion PeerMode 暫時切成 Single,build 完還原。
-- **場景存檔**:未存檔的場景會先詢問是否儲存。
+1. 執行 `LiveStock > Build > 1. Prepare Quest Client Settings`,它會處理:
+   - 啟用 Android 的 OpenXR loader 與 Meta Quest Support。
+   - Package Name 改成 `com.livestock.game`(只在還是範本預設值時才改)。
+   - 使用 IL2CPP 加 ARM64,輸出 `.apk` 而不是 `.aab`。
+   - Fusion Peer Mode 設成 **Single**。
+2. 等 Unity 右下角的編譯／匯入轉圈結束。
+3. 開 **File > Build Profiles**,選 **Android**。如果還不是目前平台,按 **Switch Platform**,等匯入完成。
+4. 確認 Scene List 是共用清單:Menu_VRClient、ServerBootstrap、Lobby、MainGame,順序不能動。
+5. 按 **Build**,輸出到例如 `Builds/Quest/LiveStock.apk`。
+
+### Windows Server
+
+1. 執行 `LiveStock > Build > 2. Prepare Windows Server Settings`,把 Peer Mode 設成 Single。
+2. 開 **File > Build Profiles**,選 **Windows**,按 **Switch Platform**,等匯入完成。
+3. 按 **Build**,選一個**空資料夾**,例如 `Builds/Server/`。
+4. Build 完成後執行 `LiveStock > Build > 3. Create Start-Server.bat...`,選剛剛的輸出資料夾。它會在資料夾裡產生 `Start-Server.bat`。
+
+### 注意
+
+- **Peer Mode**:Single 是給實機與 build 用的。之後要在 Editor 裡用多個測試玩家,要切回 `GDC_METAVERSE > Peer Mode > Multiple`。
+- **改設定不必重做**:Prepare 只需要在設定被改掉後再執行一次。平常可以直接到 Build Profiles 按 Build。
+- **Development Build**:要接 Profiler 或看詳細 log 時,在 Build Profiles 勾 Development Build。
+- **只修 XR**:`LiveStock > Build > Fix Quest XR Settings Only` 只修 Android XR 設定。
 
 ## 二、安裝到 Quest(MQDH)
 
 1. Quest 需先開啟開發者模式。用 USB-C 連接電腦,頭盔內選擇「一律允許 USB 偵錯」。
 2. 開啟 Meta Quest Developer Hub,在 Device Manager 確認看得到頭盔。
-3. 把 `Builds/Quest/LiveStock.apk` 拖進 MQDH 安裝。
+3. 把 build 出來的 `.apk` 拖進 MQDH 安裝。
 4. 在頭盔裡開 **Library**,篩選器選 **Unknown Sources**,開啟 LiveStock。
 
 如果因簽章不同而安裝失敗,先在 MQDH 解除安裝舊版,或執行:
@@ -49,14 +59,14 @@ adb uninstall com.livestock.game
 
 ## 三、啟動 Server
 
-雙擊 `Builds/Server/Start-Server.bat`,它會:
+雙擊 Server 資料夾裡的 `Start-Server.bat`,它會:
 
-1. 如果在 `..\..\WebApp` 找到 WebApp,另開一個視窗執行 `npm run build && npm start`。
-2. 用 `-flow-server -room <ROOM> -region <REGION>` 開啟 `LiveStockServer.exe`,視窗模式 1280×720。
+1. 如果 `WEBAPP` 路徑找得到 WebApp,另開一個視窗執行 `npm run build && npm start`。產生 bat 時會自動填入專案 `WebApp` 的相對路徑。
+2. 用 `-flow-server -room <ROOM> -region <REGION>` 開啟 server 的 exe,視窗模式 1280×720。
 
 Server 畫面顯示 `Lobby open. Waiting for players.` 後,VR Client 就能連線。
 
-**不要直接雙擊 `LiveStockServer.exe`**:沒有 `-flow-server` 參數時,它會變成一般 Client。
+**不要直接雙擊 server 的 exe**:沒有 `-flow-server` 參數時,它會變成一般 Client。
 
 ### 更改房間名稱與區域
 
@@ -75,7 +85,7 @@ set REGION=asia
 ```
 
 - 沒帶 `-room` 或 `-region` 時,使用 `ServerBootstrap` 場景裡 `ServerConnectionManager` 的設定值(預設 `LIVESTOCK-DEV`、`asia`)。
-- 重新 build Server 會覆寫 `Start-Server.bat`,原本在 bat 裡改的房名會被蓋掉。想長期改預設值,請改 `LiveStockBuild.cs` 或場景裡的設定。
+- 重新 build 不會動到 `Start-Server.bat`。但重新執行「3. Create Start-Server.bat」會把它覆寫回預設值。
 
 ### 讓其他端進同一間房
 
@@ -93,7 +103,7 @@ set REGION=asia
   - 改成 `'server'` 時,一定要啟動本機 WebApp。
 - 本機 WebApp 需要 Node.js,且已在 `WebApp/` 執行過 `npm install`。預設使用 port 80。
 - 單獨啟動 WebApp:執行 `WebApp/run.bat`。
-- Server 資料夾複製到別台電腦時,`Start-Server.bat` 找不到 WebApp,只會啟動 Unity Server。
+- Server 資料夾複製到別台電腦時,改 bat 裡的 `WEBAPP` 路徑;找不到 WebApp 時只會啟動 Unity Server。
 
 ## 五、完整啟動順序
 
