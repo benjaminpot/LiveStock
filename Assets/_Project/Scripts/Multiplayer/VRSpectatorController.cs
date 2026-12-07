@@ -34,6 +34,11 @@ public sealed class VRSpectatorController : MonoBehaviour
     private TMP_Text spectatorStatus;
     private TMP_Text deathClock;
     private GameObject resultPanel;
+    private TMP_Text resultTitle;
+    private Camera resultCamera;
+    private int resultCameraMask;
+    private CameraClearFlags resultCameraClearFlags;
+    private Color resultCameraBackground;
 
     public string TargetLabel => IsValid(target) ? $"玩家 {target.Player}" : "等待存活玩家";
 
@@ -62,6 +67,7 @@ public sealed class VRSpectatorController : MonoBehaviour
         waitForARelease = false;
         RestoreTargetVisuals();
         RestoreLocalInteraction();
+        RestoreResultCamera();
         GetComponent<PlayerGameplay>()?.RestoreRoundResult();
         if (overlay != null) overlay.gameObject.SetActive(false);
     }
@@ -72,9 +78,15 @@ public sealed class VRSpectatorController : MonoBehaviour
     {
         RestoreTargetVisuals();
         RestoreLocalInteraction();
+        RestoreResultCamera();
     }
 
     public void ShowRoundResult()
+    {
+        ShowRoundResult(false);
+    }
+
+    private void ShowRoundResult(bool won)
     {
         if (owner == null || owner.IsDesktop || state == SpectatorState.Result) return;
         if (state == SpectatorState.Playing) BlockLocalInteraction();
@@ -86,13 +98,16 @@ public sealed class VRSpectatorController : MonoBehaviour
         if (deathPanel != null) deathPanel.SetActive(false);
         if (spectatorPanel != null) spectatorPanel.SetActive(false);
         if (resultPanel != null) resultPanel.SetActive(true);
+        if (resultTitle != null) resultTitle.text = won ? "YOU WIN" : "YOU LOSE";
+        if (won) HideResultEnvironment();
     }
 
     private void Update()
     {
         if (owner == null || !owner.IsConnected) return;
         var round = LobbySessionState.For(owner.Runner);
-        if (round != null && round.Phase == LobbySessionState.SessionPhase.Ended) ShowRoundResult();
+        if (round != null && round.Phase == LobbySessionState.SessionPhase.Ended)
+            ShowRoundResult(round.Winner == LobbySessionState.RoundWinner.VRPlayers);
         if (state == SpectatorState.Playing) return;
         if (state == SpectatorState.Result)
         {
@@ -290,13 +305,36 @@ public sealed class VRSpectatorController : MonoBehaviour
         resultPanel = CreatePanel(root.transform, "Round Result Panel");
         CreateImage(resultPanel.transform, "Result Veil", new Vector2(3000, 3000), Vector2.zero,
             new Color(0f, 0f, 0f, .85f));
-        CreateText(resultPanel.transform, "Result Title", "YOU LOSE", 140, new Color(.64f, .015f, .025f),
+        resultTitle = CreateText(resultPanel.transform, "Result Title", "YOU LOSE", 140, new Color(.64f, .015f, .025f),
             new Vector2(1200, 220), new Vector2(0, 170));
         CreateText(resultPanel.transform, "Result Action", "A  返回選單", 68, Color.white,
             new Vector2(1000, 160), new Vector2(0, -150));
         CreateText(resultPanel.transform, "Result Caption", "本局結束", 52, Color.white,
             new Vector2(900, 100), new Vector2(0, -340));
         resultPanel.SetActive(false);
+    }
+
+    private void HideResultEnvironment()
+    {
+        if (overlay == null || resultCamera != null) return;
+        resultCamera = overlay.GetComponentInParent<Camera>();
+        if (resultCamera == null) return;
+        resultCameraMask = resultCamera.cullingMask;
+        resultCameraClearFlags = resultCamera.clearFlags;
+        resultCameraBackground = resultCamera.backgroundColor;
+        foreach (var child in overlay.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 5;
+        resultCamera.cullingMask = 1 << 5;
+        resultCamera.clearFlags = CameraClearFlags.SolidColor;
+        resultCamera.backgroundColor = Color.black;
+    }
+
+    private void RestoreResultCamera()
+    {
+        if (resultCamera == null) return;
+        resultCamera.cullingMask = resultCameraMask;
+        resultCamera.clearFlags = resultCameraClearFlags;
+        resultCamera.backgroundColor = resultCameraBackground;
+        resultCamera = null;
     }
 
     private static GameObject CreatePanel(Transform parent, string name)

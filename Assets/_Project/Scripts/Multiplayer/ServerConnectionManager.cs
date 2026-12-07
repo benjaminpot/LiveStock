@@ -21,6 +21,7 @@ public sealed class ServerConnectionManager : MonoBehaviour
     [SerializeField] bool startOnPlay = true;
 
     NetworkSessionController session;
+    TMP_Text primaryActionLabel;
     public NetworkRunner Runner => session != null ? session.Runner : null;
     public bool IsBusy { get; private set; }
     public string Status { get; private set; } = "Server not started.";
@@ -32,6 +33,7 @@ public sealed class ServerConnectionManager : MonoBehaviour
     {
         DontDestroyOnLoad(transform.root.gameObject);
         Application.runInBackground = true;
+        if (startGameButton != null) primaryActionLabel = startGameButton.GetComponentInChildren<TMP_Text>();
     }
     async void Start() { if (startOnPlay) await StartServerAsync(); }
 
@@ -100,6 +102,18 @@ public sealed class ServerConnectionManager : MonoBehaviour
         state.TryStartRound();
     }
 
+    public void HandlePrimaryAction()
+    {
+        var state = State;
+        if (IsBusy || state == null || Runner == null || !Runner.IsServer) return;
+        if (state.Phase == LobbySessionState.SessionPhase.Running)
+        {
+            var world = state.World;
+            if (world != null && world.CctvSource != null) world.CctvSource.TryLaunchAudienceVote(world);
+        }
+        else StartGame();
+    }
+
     public async void StopServer() => await StopServerAsync();
     public async Task StopServerAsync()
     {
@@ -124,6 +138,17 @@ public sealed class ServerConnectionManager : MonoBehaviour
             : $"Connected players: {state.PlayerCount} | Loaded: {state.LoadedPlayers}/{state.PlayerCount}"
                 + (state.World != null ? $" | Avatars: {state.World.AvatarCount} | VR alive: {state.World.AliveVRPlayerCount}" : "");
         if (loadMapButton != null) loadMapButton.interactable = !IsBusy && state != null && state.CanLoadMap;
-        if (startGameButton != null) startGameButton.interactable = !IsBusy && state != null && state.CanStart;
+        bool running = state != null && state.Phase == LobbySessionState.SessionPhase.Running;
+        if (startGameButton != null)
+        {
+            var cctv = running ? state.World?.CctvSource : null;
+            startGameButton.interactable = !IsBusy && (running ? cctv != null && cctv.CanLaunchAudienceVote
+                : state != null && state.CanStart);
+        }
+        if (primaryActionLabel != null)
+        {
+            string label = running ? "Launch Vote" : "Start Game";
+            if (primaryActionLabel.text != label) primaryActionLabel.text = label;
+        }
     }
 }

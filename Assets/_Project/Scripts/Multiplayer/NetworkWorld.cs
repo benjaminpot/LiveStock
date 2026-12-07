@@ -19,6 +19,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         [Tooltip("Offset relative to the MainGame player spawn point.")]
         public Vector3 Offset;
     }
+    private const int StartingFruitGoal = 3;
     readonly List<NetworkObject> spawnedSceneObjects = new();
 
     sealed class PlayerEntry
@@ -30,6 +31,17 @@ public sealed class NetworkWorld : NetworkBehaviour
         public NetworkObject Avatar;
         public PlayerBodyPose Body;
         public TickTimer InputExpiry;
+        public Vector3 PreviousBodyCenter;
+        public bool HasPreviousBodyCenter;
+        public int PersonalAppleCount;
+        public bool ShieldAvailable;
+        public bool SprintAvailable;
+        public bool SprintActive;
+        public bool ShieldInvincible;
+        public bool EscapeSprintActive;
+        public TickTimer SprintTimer;
+        public TickTimer InvincibilityTimer;
+        public TickTimer EscapeSprintTimer;
     }
 
     readonly Dictionary<PlayerRef, PlayerEntry> players = new();
@@ -38,14 +50,29 @@ public sealed class NetworkWorld : NetworkBehaviour
     CCTVViewSwitcher cctv;
     int sceneGeneration;
     bool npcsStarted;
+    NetworkEscapeGate[] escapeGates;
+    [Networked] public NetworkBool GatesOpening { get; private set; }
+    [Networked] public TickTimer GateOpenTimer { get; private set; }
     [Networked] public int CollectedFruitCount { get; private set; }
     [Networked] public int RequiredFruitCount { get; private set; }
     [Networked] public int AliveVRPlayerCount { get; private set; }
     public bool MissionComplete => RequiredFruitCount > 0 && CollectedFruitCount >= RequiredFruitCount;
 
+    [Header("Apple Buff Rules")]
+    [SerializeField, Min(0f), Tooltip("Active sprint duration after a player's second apple.")]
+    float sprintDuration = 3f;
+    [SerializeField, Min(1f), Tooltip("Temporary movement speed multiplier for active sprint.")]
+    float sprintSpeedMultiplier = 1.8f;
+    [SerializeField, Min(0f), Tooltip("Invulnerability duration after the shield blocks a lethal hit.")]
+    float invincibilityDuration = 3f;
+    [SerializeField, Min(0f), Tooltip("Automatic escape sprint duration after the shield blocks a lethal hit.")]
+    float escapeSprintDuration = 2f;
+    [SerializeField, Min(1f), Tooltip("Temporary movement speed multiplier for escape sprint.")]
+    float escapeSprintSpeedMultiplier = 2f;
+
     public override void Spawned()
     {
-        if (Object.HasStateAuthority) { RequiredFruitCount = 3; AliveVRPlayerCount = 0; }
+        if (Object.HasStateAuthority) { RequiredFruitCount = StartingFruitGoal; AliveVRPlayerCount = 0; }
     }
     [Header("Runtime diagnostics")]
     [SerializeField, Tooltip("Number of accepted input samples on this Server. Client replicas keep their own zero counter.")]
@@ -63,6 +90,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     void Awake() => state = GetComponent<LobbySessionState>();
 
     internal void SetCctvSource(CCTVViewSwitcher source) => cctv = source;
+    internal CCTVViewSwitcher CctvSource => cctv;
 
     /// <summary>Looks up the server-owned avatar belonging to an authenticated player.</summary>
     public bool TryGetPlayer(PlayerRef player, out NetworkObject avatar)
@@ -106,8 +134,16 @@ public sealed class NetworkWorld : NetworkBehaviour
         spawnedSceneObjects.Clear();
         npcsStarted = false;
         CollectedFruitCount = 0;
-        RequiredFruitCount = 3;
-        foreach (var entry in players.Values) { entry.Stage = 0; entry.Eliminated = false; InvalidateInput(entry); }
+        RequiredFruitCount = StartingFruitGoal;
+        GatesOpening = false;
+        GateOpenTimer = default;
+        foreach (var entry in players.Values)
+        {
+            entry.Stage = 0; entry.Eliminated = false; InvalidateInput(entry);
+            ResetAppleAbilities(entry);
+        }
+        foreach (var pair in players) SendAbilityState(pair.Key, pair.Value);
+        escapeGates = null;
         AliveVRPlayerCount = 0;
         RPC_ResetEliminations();
     }
@@ -124,6 +160,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     public override void FixedUpdateNetwork()
     {
         if (!Object.HasStateAuthority) return;
+        EnsureEscapeGates();
         if (!npcsStarted && state.Phase == LobbySessionState.SessionPhase.Running && !Runner.IsSceneManagerBusy)
         {
             npcsStarted = true;
@@ -141,6 +178,7 @@ public sealed class NetworkWorld : NetworkBehaviour
                 if (Runner.TryGetInputForPlayer(pair.Key, out PlayerNetworkInput input)) ApplyInput(pair.Value, input);
                 else if (pair.Value.InputExpiry.ExpiredOrNotRunning(Runner)) InvalidateInput(pair.Value);
                 var entry = pair.Value;
+                UpdateAbilityTimers(pair.Key, entry);
                 if (entry.IsVR && entry.Avatar != null && entry.Avatar.IsValid &&
                     entry.Avatar.TryGetComponent<VRNetworkAvatar>(out var sheep))
                 {
@@ -152,6 +190,33 @@ public sealed class NetworkWorld : NetworkBehaviour
         }
         foreach (var player in departed) RemovePlayer(player);
         RefreshAliveVRPlayerCount();
+        if (state.Phase == LobbySessionState.SessionPhase.Running && MissionComplete && !GatesOpening)
+        {
+            GatesOpening = true;
+            GateOpenTimer = TickTimer.CreateFromSeconds(Runner, 2f);
+            cctv?.EnterCrazyMode();
+        }
+        if (escapeGates != null)
+            foreach (var gate in escapeGates) if (gate != null) gate.ShowOpen(GatesOpening, GateOpenTimer, Runner);
+        if (state.Phase == LobbySessionState.SessionPhase.Running && state.RoundTimer.Expired(Runner)) state.EndHuntersWin();
+    }
+
+    public override void Render()
+    {
+        EnsureEscapeGates();
+        if (escapeGates == null) return;
+        foreach (var gate in escapeGates) if (gate != null) gate.ShowOpen(GatesOpening, GateOpenTimer, Runner);
+    }
+
+    void EnsureEscapeGates()
+    {
+        if (escapeGates != null || Runner.IsSceneManagerBusy) return;
+        var marker = FlowSceneMarker.For(Runner);
+        if (marker == null || marker.Stage != 2) return;
+        escapeGates = FindObjectsByType<Animator>(FindObjectsSortMode.None)
+            .Where(a => a.gameObject.scene == marker.gameObject.scene
+                && a.gameObject.name.StartsWith("EscapeGate_EXIT"))
+            .Select(a => a.GetComponent<NetworkEscapeGate>() ?? a.gameObject.AddComponent<NetworkEscapeGate>()).ToArray();
     }
 
     void EnsureAvatar(PlayerRef player, PlayerEntry entry)
@@ -206,6 +271,18 @@ public sealed class NetworkWorld : NetworkBehaviour
         // Collection uses body proximity even when one controller is unavailable for the full sheep pose.
         entry.Body = input.Body.IsValid && Vector3.Distance(input.Body.Center, input.Pose.RootPosition) < 4f
             ? input.Body : default;
+        if (entry.IsVR && input.TrackingValid && !entry.Eliminated && entry.Body.IsValid)
+        {
+            Vector3 current = entry.Body.Center;
+            if (entry.HasPreviousBodyCenter && Vector3.Distance(entry.PreviousBodyCenter, current) <= 3f
+                && GatesOpening && GateOpenTimer.ExpiredOrNotRunning(Runner) && escapeGates != null)
+                foreach (var gate in escapeGates)
+                    if (gate != null && gate.TryCross(entry.PreviousBodyCenter, current))
+                    { state.EndVRPlayersWin(); return; }
+            entry.PreviousBodyCenter = current;
+            entry.HasPreviousBodyCenter = true;
+        }
+        else entry.HasPreviousBodyCenter = false;
         if (entry.IsVR) entry.Avatar.GetComponent<VRNetworkAvatar>().SetPose(input.Pose);
         else entry.Avatar.transform.SetPositionAndRotation(input.Pose.RootPosition, input.Pose.RootRotation.normalized);
         acceptedInputCount++;
@@ -215,6 +292,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     void InvalidateInput(PlayerEntry entry)
     {
         entry.Body = default;
+        entry.HasPreviousBodyCenter = false;
         entry.InputExpiry = default;
         if (entry.IsVR && entry.Avatar != null && entry.Avatar.IsValid)
             entry.Avatar.GetComponent<VRNetworkAvatar>().SetTrackingValid(false);
@@ -230,6 +308,18 @@ public sealed class NetworkWorld : NetworkBehaviour
         if (!players.TryGetValue(player, out var entry) || !entry.IsVR || entry.Eliminated
             || entry.Stage != 2 || entry.Avatar != avatar.Object || !Runner.ActivePlayers.Contains(player)) return false;
 
+        if (entry.ShieldInvincible && !entry.InvincibilityTimer.ExpiredOrNotRunning(Runner)) return false;
+        if (entry.ShieldAvailable)
+        {
+            entry.ShieldAvailable = false;
+            entry.ShieldInvincible = true;
+            entry.EscapeSprintActive = true;
+            entry.InvincibilityTimer = TickTimer.CreateFromSeconds(Runner, invincibilityDuration);
+            entry.EscapeSprintTimer = TickTimer.CreateFromSeconds(Runner, escapeSprintDuration);
+            SendAbilityState(player, entry, shieldBroken: true);
+            return false;
+        }
+
         entry.Eliminated = true;
         entry.Body = default;
         entry.InputExpiry = default;
@@ -242,6 +332,18 @@ public sealed class NetworkWorld : NetworkBehaviour
         if (cctv != null)
             cctv.BroadcastSystemMessage($"VR 玩家 {player.PlayerId} 被抓了！");
         return true;
+    }
+
+    internal void PlayBombBlast(Vector3 center, float radius)
+    {
+        if (Object.HasStateAuthority) RPC_PlayBombBlast(center, radius);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, TickAligned = false)]
+    void RPC_PlayBombBlast(Vector3 center, float radius)
+    {
+        var marker = FlowSceneMarker.For(Runner);
+        if (marker != null) LiveStock.Items.BombBlast.Play(marker.gameObject.scene, center, radius);
     }
 
     void RefreshAliveVRPlayerCount()
@@ -276,6 +378,24 @@ public sealed class NetworkWorld : NetworkBehaviour
         var obj = Runner.Spawn(prefab, position, rotation);
         if (obj != null) spawnedSceneObjects.Add(obj);
         return obj;
+    }
+
+    private MapNetworkSetup AudienceAppleMap()
+    {
+        if (!Object.HasStateAuthority || !npcsStarted || state.Phase != LobbySessionState.SessionPhase.Running ||
+            Runner.IsSceneManagerBusy || MissionComplete || RequiredFruitCount != StartingFruitGoal) return null;
+        return FlowSceneMarker.For(Runner)?.GetComponent<MapNetworkSetup>();
+    }
+
+    internal bool CanAddAudienceApple => AudienceAppleMap()?.HasAudienceAppleSpawn == true;
+
+    /// <summary>Host callback after an approved spectator vote; never raises the goal without spawning the apple.</summary>
+    internal bool TryAddAudienceApple()
+    {
+        var map = AudienceAppleMap();
+        if (map == null || !map.HasAudienceAppleSpawn || !map.SpawnAudienceApple(this)) return false;
+        RequiredFruitCount++;
+        return true;
     }
 
     /// <summary>Routes an interaction from this Client's replicated world to its Server.</summary>
@@ -313,12 +433,73 @@ public sealed class NetworkWorld : NetworkBehaviour
             else if (!fruit.IsNearby(player.Body)) feedback = "請靠近蘋果";
             else if (fruit.CollectAsServer())
             {
+                if (player.IsVR)
+                {
+                    player.PersonalAppleCount++;
+                    if (player.PersonalAppleCount == 1) player.ShieldAvailable = true;
+                    if (player.PersonalAppleCount == 2) player.SprintAvailable = true;
+                    SendAbilityState(info.Source, player);
+                }
                 CollectedFruitCount = spawnedSceneObjects.Count(o => o != null && o.IsValid
                     && o.TryGetComponent<FruitPickup>(out var apple) && apple.IsCollected);
                 feedback = MissionComplete ? "蘋果已收集完成！" : $"已收集蘋果 {CollectedFruitCount}/{RequiredFruitCount}";
             }
         }
         RPC_CollectFeedback(info.Source, feedback);
+    }
+
+    /// <summary>Requests the one-time active sprint; State Authority validates eligibility and use count.</summary>
+    public void RequestActiveSprint()
+    {
+        if (Object != null && Object.IsValid) RPC_RequestActiveSprint();
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    void RPC_RequestActiveSprint(RpcInfo info = default)
+    {
+        if (state.Phase != LobbySessionState.SessionPhase.Running || Runner.IsSceneManagerBusy
+            || !players.TryGetValue(info.Source, out var entry) || !entry.IsVR || entry.Eliminated
+            || entry.Stage != 2 || entry.Avatar == null || !entry.Avatar.IsValid
+            || !entry.SprintAvailable || entry.SprintActive) return;
+        entry.SprintAvailable = false;
+        entry.SprintActive = true;
+        entry.SprintTimer = TickTimer.CreateFromSeconds(Runner, sprintDuration);
+        SendAbilityState(info.Source, entry);
+    }
+
+    void UpdateAbilityTimers(PlayerRef player, PlayerEntry entry)
+    {
+        bool changed = false;
+        if (entry.SprintActive && entry.SprintTimer.ExpiredOrNotRunning(Runner))
+        { entry.SprintActive = false; entry.SprintTimer = default; changed = true; }
+        if (entry.ShieldInvincible && entry.InvincibilityTimer.ExpiredOrNotRunning(Runner))
+        { entry.ShieldInvincible = false; entry.InvincibilityTimer = default; changed = true; }
+        if (entry.EscapeSprintActive && entry.EscapeSprintTimer.ExpiredOrNotRunning(Runner))
+        { entry.EscapeSprintActive = false; entry.EscapeSprintTimer = default; changed = true; }
+        if (changed) SendAbilityState(player, entry);
+    }
+
+    void ResetAppleAbilities(PlayerEntry entry)
+    {
+        entry.PersonalAppleCount = 0;
+        entry.ShieldAvailable = false;
+        entry.SprintAvailable = false;
+        entry.SprintActive = false;
+        entry.ShieldInvincible = false;
+        entry.EscapeSprintActive = false;
+        entry.SprintTimer = entry.InvincibilityTimer = entry.EscapeSprintTimer = default;
+    }
+
+    void SendAbilityState(PlayerRef player, PlayerEntry entry, bool shieldBroken = false)
+    {
+        if (entry.Avatar == null || !entry.Avatar.IsValid) return;
+        var avatar = entry.Avatar.GetComponent<VRNetworkAvatar>();
+        if (avatar == null) return;
+        avatar.SendAbilityState(entry.PersonalAppleCount, entry.ShieldAvailable, entry.SprintAvailable,
+            entry.SprintActive ? entry.SprintTimer.RemainingTime(Runner) ?? 0f : 0f,
+            entry.ShieldInvincible ? entry.InvincibilityTimer.RemainingTime(Runner) ?? 0f : 0f,
+            entry.EscapeSprintActive ? entry.EscapeSprintTimer.RemainingTime(Runner) ?? 0f : 0f,
+            sprintSpeedMultiplier, escapeSprintSpeedMultiplier, shieldBroken);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]

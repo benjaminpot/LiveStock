@@ -162,6 +162,21 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     expect(notice.hidden).toBe(true);
   });
 
+  test('apple ballot names its event without applying camera blur', () => {
+    const panel = document.querySelector('[data-audience-vote]');
+    const notice = document.querySelector('[data-cctv-disruption]');
+    const vote = new AudienceVotePanel(panel, notice, command => cctv.send(command));
+    cctv.onState = state => vote.setState(state, true);
+    channel.receive({ ...cameraState, audienceVotingEnabled: true,
+      audienceVote: { kind: 'extra-apple', roundId: 2, secondsLeft: 8, votedChoice: 0 } });
+    expect(panel.querySelector('[data-vote-status]').textContent).toContain('追加一顆蘋果');
+    expect(notice.hidden).toBe(true);
+    panel.querySelector('[data-vote-options] button').click();
+    expect(channel.sent.filter(x => x.type === 'audience-vote')).toEqual([
+      { type: 'audience-vote', voteRoundId: 2, voteChoice: 1 }
+    ]);
+  });
+
   test('legacy scenes fire unchanged until a valid item-state opts in', () => {
     for (const state of [itemState(-1), itemState(0.5), itemState('0'), itemState(2147483648), {}]) {
       channel.receive(state);
@@ -190,10 +205,30 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     expect(shots()).toEqual([{ type: 'item-use', requestId: 1, itemId: 'bow',
       slot: 0, index: 0, x: 0.5, y: 0.5 }]);
     expect(quantity('bow')).toBe('2');
-    expect(sound).toHaveBeenCalledWith('shoot');
     click();
     expect(shots()).toHaveLength(1);
+    expect(sound).not.toHaveBeenCalledWith('shoot');
+    channel.receive(result(shots()[0], 'launched'));
+    expect(sound).toHaveBeenCalledWith('shoot');
     expect(sound.mock.calls.filter(([name]) => name === 'shoot')).toHaveLength(1);
+  });
+
+  test('the sniper makes its own sound once only after a confirmed launch', () => {
+    ready();
+    select('sniper');
+    click();
+    const rejected = shots()[0];
+    expect(sound).not.toHaveBeenCalledWith('sniper');
+    channel.receive(result(rejected, 'no-stock'));
+    expect(sound).not.toHaveBeenCalledWith('sniper');
+    now += 201;
+    click();
+    const accepted = shots()[1];
+    channel.receive(result(accepted, 'launched'));
+    channel.receive(result(accepted, 'launched'));
+    channel.receive(result(accepted, 'hit'));
+    expect(sound.mock.calls.filter(([cue]) => cue === 'sniper')).toHaveLength(1);
+    expect(sound).not.toHaveBeenCalledWith('shoot');
   });
 
   test('last-stock snapshot clears selection before launch and impact feedback still arrives', () => {
@@ -279,6 +314,8 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     channel.readyState = 'open';
     click();
     expect(shots()).toHaveLength(1);
+    expect(sound).not.toHaveBeenCalledWith('shoot');
+    channel.receive(result(shots()[0], 'launched'));
     expect(sound).toHaveBeenCalledWith('shoot');
   });
 
@@ -341,17 +378,26 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     channel.receive(result(shots()[0], 'launched'));
     const switched = { ...cameraState, selectedIndex: 1, selectedIndices: [1, -1],
       monitors: [...cameraState.monitors, { ...cameraState.monitors[0], name: 'Barn' }],
-      cooldownRemaining: 3, warmupDuration: 2, warmupRemaining: 2 };
+      cooldownRemaining: 3, warmupDuration: 4, warmupRemaining: 4 };
     channel.receive(switched);
     expect(document.querySelector('[data-cctv-warmup]').hidden).toBe(false);
     expect(document.querySelector('[data-crosshair]').hidden).toBe(true);
+    const screen = video.closest('.cctv-screen');
+    expect(Number(screen.style.getPropertyValue('--cctv-brightness'))).toBeCloseTo(.2);
+    expect(screen.style.getPropertyValue('--cctv-blur')).toBe('8px');
     advance(300);
     shoot();
     expect(shots()).toHaveLength(1);
     advance(2200);
+    channel.receive({ ...switched, warmupRemaining: 1 });
+    expect(Number(screen.style.getPropertyValue('--cctv-brightness'))).toBeCloseTo(.8);
+    expect(screen.style.getPropertyValue('--cctv-blur')).toBe('2px');
+    shoot();
     expect(shots()).toHaveLength(1);
     channel.receive({ ...switched, warmupRemaining: 0 });
     expect(document.querySelector('[data-cctv-warmup]').hidden).toBe(true);
+    expect(screen.style.getPropertyValue('--cctv-brightness')).toBe('');
+    expect(screen.style.getPropertyValue('--cctv-blur')).toBe('');
     shoot();
     expect(shots()[1]).toMatchObject({ index: 1 });
   });

@@ -93,6 +93,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MapNetworkSetup
   sceneObjects: []
+  audienceApplePrefab: {fileID: 680863722375322058, guid: f31c3731c41135a46bb85524fe4857a5, type: 3}
+  audienceApplePosition: {x: 1.4, y: 1.341, z: 15.2}
 --- !u!1 &7907426161075400283
 GameObject:
   m_ObjectHideFlags: 0

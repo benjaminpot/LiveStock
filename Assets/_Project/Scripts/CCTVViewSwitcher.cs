@@ -38,7 +38,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     [SerializeField, Min(0)] private float coolingRate = 10;
     [SerializeField, Min(0.1f)] private float recoveryDuration = 10;
     [SerializeField, Min(0)] private float switchCooldown = 3;
-    [SerializeField, Min(0)] private float switchWarmup = 2;
+    [SerializeField, Min(0)] private float switchWarmup = 4;
 
     [Header("CCTV spotlight")]
     [SerializeField, Min(0)] private float spotlightRange = 24;
@@ -69,8 +69,9 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     private readonly Session[] hunters = new Session[PlayerRoomCapacity];
     private readonly HunterMessage[] hunterRoster = new HunterMessage[PlayerRoomCapacity];
     private CCTVAudienceVote audienceVote;
-    private bool AudienceVotingEnabled => itemUseManager == null ||
-        itemUseManager.Mode != LiveStock.Economy.ItemUseState.UseMode.Ended;
+    private bool audienceRoundRunning = true;
+    private bool AudienceVotingEnabled => audienceRoundRunning &&
+        (itemUseManager == null || itemUseManager.Mode != LiveStock.Economy.ItemUseState.UseMode.Ended);
 
     private const string SpectatorRoomCode = "FARM-WATCH";
     private const string PlayerRoomCode = "FARM-PLAY";
@@ -110,6 +111,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public DelegateOnClose onClose;
         public int kills;
         public int missionCollected = -1;
+        public int missionRequired = -1;
         public int missionAlivePlayers = -1;
         public bool missionRunning;
         public int missionRemainingSeconds = -1;
@@ -165,6 +167,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public int secondsLeft;
         public int secondsToNext;
         public int votedChoice;
+        public string kind;
     }
 
     [Serializable]
@@ -469,7 +472,11 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         }
         state.Tick(Time.unscaledDeltaTime, ConnectedViewers());
         UpdateSpotlights();
-        UpdateAudienceVote(Time.unscaledTimeAsDouble);
+        double now = Time.unscaledTimeAsDouble;
+        bool wasAudienceRunning = audienceRoundRunning;
+        audienceRoundRunning = round == null || round.Phase == LobbySessionState.SessionPhase.Running;
+        if (audienceRoundRunning) UpdateAudienceVote(now, round?.World);
+        else if (wasAudienceRunning) audienceVote.Cancel();
         foreach (var session in sessions.Values) ApplySessionViews(session);
         ApplyPreview();
         if (Time.unscaledTime >= nextStatusTime)
@@ -479,13 +486,18 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         }
     }
 
-    private void UpdateAudienceVote(double now)
+    private void UpdateAudienceVote(double now, NetworkWorld world)
     {
         if (!AudienceVotingEnabled) return;
         if (audienceVote.Resolve(now, out bool passed))
         {
-            BroadcastSystemMessage(passed ? "觀眾投票通過：所有 CCTV 模糊 5 秒。"
-                : "觀眾投票未通過，本輪不干擾。");
+            if (audienceVote.Kind == CCTVAudienceVote.EventKind.ExtraApple)
+                BroadcastSystemMessage(!passed ? "觀眾投票未通過，蘋果目標不變。"
+                    : world != null && world.TryAddAudienceApple() ? "觀眾投票通過：羊方要多收集一顆蘋果！"
+                    : "觀眾投票通過，但目前無法追加蘋果。");
+            else
+                BroadcastSystemMessage(passed ? "觀眾投票通過：所有 CCTV 模糊 5 秒。"
+                    : "觀眾投票未通過，本輪不干擾。");
             return;
         }
         if (!audienceVote.CanOpen(now)) return;
@@ -493,14 +505,19 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         foreach (var session in sessions.Values)
         {
             if (session.room != WebRoom.Spectator || session.channel?.ReadyState != RTCDataChannelState.Open) continue;
-            foreach (var monitor in state.Monitors)
-            {
-                if (monitor.Viewers <= 0 || monitor.Overheated) continue;
-                audienceVote.Open(now);
-                break;
-            }
+            audienceVote.TryOpen(now, world != null && world.CanAddAudienceApple);
             return;
         }
+    }
+
+    internal bool CanLaunchAudienceVote => isActiveAndEnabled && AudienceVotingEnabled && audienceVote is { IsOpen: false };
+
+    internal bool TryLaunchAudienceVote(NetworkWorld world)
+    {
+        if (!CanLaunchAudienceVote ||
+            !audienceVote.TryOpen(Time.unscaledTimeAsDouble, world.CanAddAudienceApple, manual: true)) return false;
+        SendStatus();
+        return true;
     }
 
     private string MonitorName(int index) => string.IsNullOrWhiteSpace(views[index].displayName)
@@ -781,6 +798,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             if (session.room == WebRoom.None) return;
             ApplySessionViews(session);
             session.missionCollected = -1;
+            session.missionRequired = -1;
             if (session.chatPlayerNumber == 0)
             {
                 session.chatPlayerNumber = ++nextChatPlayerNumber;
@@ -1057,7 +1075,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     {
         if (!isActiveAndEnabled || !sessions.TryGetValue(connectionId, out var session) ||
             !IsCurrentChannel(connectionId, session, session.channel)) return;
-        if (impact.Status == "kill") session.kills++;
+        session.kills += impact.KillCount;
         session.channel.Send(JsonUtility.ToJson(new ItemResultMessage {
             requestId = impact.RequestId, itemId = impact.ItemId,
             slot = impact.Slot, index = impact.Index, status = impact.Status,
@@ -1119,7 +1137,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         double now = Time.unscaledTimeAsDouble;
         var vote = new AudienceVoteMessage {
             roundId = audienceVote.RoundId, secondsLeft = audienceVote.SecondsLeft(now),
-            secondsToNext = audienceVote.SecondsToNext(now)
+            secondsToNext = audienceVote.SecondsToNext(now),
+            kind = audienceVote.Kind == CCTVAudienceVote.EventKind.ExtraApple ? "extra-apple" : "camera-blur"
         };
         var message = new StatusMessage {
             heatLimit = state.HeatLimit, cooldownDuration = switchCooldown, warmupDuration = switchWarmup,
@@ -1168,11 +1187,14 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         var round = LobbySessionState.For(runner);
         bool running = round.Phase == LobbySessionState.SessionPhase.Running;
         int remainingSeconds = round.RemainingSeconds;
-        string winner = round.Winner == LobbySessionState.RoundWinner.Hunters ? "hunters" : "";
-        if (session.missionCollected == world.CollectedFruitCount && session.missionAlivePlayers == world.AliveVRPlayerCount
+        string winner = round.Winner == LobbySessionState.RoundWinner.Hunters ? "hunters"
+            : round.Winner == LobbySessionState.RoundWinner.VRPlayers ? "vr" : "";
+        if (session.missionCollected == world.CollectedFruitCount && session.missionRequired == world.RequiredFruitCount
+            && session.missionAlivePlayers == world.AliveVRPlayerCount
             && session.missionRunning == running && session.missionRemainingSeconds == remainingSeconds
             && session.missionWinner == winner) return;
         session.missionCollected = world.CollectedFruitCount;
+        session.missionRequired = world.RequiredFruitCount;
         session.missionAlivePlayers = world.AliveVRPlayerCount;
         session.missionRunning = running;
         session.missionRemainingSeconds = remainingSeconds;

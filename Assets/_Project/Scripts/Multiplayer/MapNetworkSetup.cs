@@ -8,6 +8,14 @@ public sealed class MapNetworkSetup : MonoBehaviour
 {
     [SerializeField, Tooltip("Fusion prefabs generated relative to the player spawn when gameplay starts.")]
     NetworkWorld.SceneSpawn[] sceneObjects = System.Array.Empty<NetworkWorld.SceneSpawn>();
+    [SerializeField] NetworkObject audienceApplePrefab;
+    [SerializeField, Tooltip("World position of the optional apple from a spectator vote.")]
+    Vector3 audienceApplePosition;
+
+    internal bool HasAudienceAppleSpawn => audienceApplePrefab != null;
+
+    internal bool SpawnAudienceApple(NetworkWorld world) =>
+        world.SpawnObject(audienceApplePrefab, audienceApplePosition, Quaternion.identity) != null;
 
     /// <summary>Starts this map's NPCs and configured objects after the Server enters Running.</summary>
     public void StartGameplay(NetworkWorld world)

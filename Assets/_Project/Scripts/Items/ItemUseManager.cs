@@ -42,8 +42,9 @@ namespace LiveStock.Items
             public readonly int Index;
             public readonly string Status;
             public readonly string ObjectName;
+            public readonly int KillCount;
 
-            public ItemImpact(int requestId, string itemId, int slot, int index, string status, string objectName)
+            internal ItemImpact(int requestId, string itemId, int slot, int index, string status, string objectName, int killCount)
             {
                 RequestId = requestId;
                 ItemId = itemId;
@@ -51,6 +52,7 @@ namespace LiveStock.Items
                 Index = index;
                 Status = status;
                 ObjectName = objectName;
+                KillCount = killCount;
             }
         }
 
@@ -316,13 +318,13 @@ namespace LiveStock.Items
             return true;
         }
 
-        internal void FinishProjectile(ItemProjectile projectile, string status, string objectName)
+        internal void FinishProjectile(ItemProjectile projectile, string status, string objectName, int killCount = 0)
         {
             if (!IsActive(projectile)) return;
             ulong generation = projectile.Generation;
             string playerId = projectile.PlayerId;
             var impact = new ItemImpact(projectile.RequestId, projectile.ItemId, projectile.Slot,
-                projectile.Index, status, objectName);
+                projectile.Index, status, objectName, killCount);
             try
             {
                 if (state != null && state.TryGetLastRequestId(playerId, out _)) Impact?.Invoke(playerId, impact);
