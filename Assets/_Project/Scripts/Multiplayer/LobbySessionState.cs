@@ -7,7 +7,7 @@ using UnityEngine;
 public sealed class LobbySessionState : NetworkBehaviour
 {
     public enum SessionPhase { Lobby = 1, LoadingMainGame = 2, AwaitingStart = 3, Running = 4, Ended = 5 }
-    public enum RoundWinner { None, Hunters }
+    public enum RoundWinner { None, Hunters, VRPlayers }
     public const int RoundDurationSeconds = 180;
     [Networked] public SessionPhase Phase { get; set; }
     [Networked] public TickTimer RoundTimer { get; private set; }
@@ -48,6 +48,14 @@ public sealed class LobbySessionState : NetworkBehaviour
         Phase = SessionPhase.Ended;
     }
 
+    public void EndVRPlayersWin()
+    {
+        if (!Object.HasStateAuthority || Phase != SessionPhase.Running) return;
+        Winner = RoundWinner.VRPlayers;
+        RoundTimer = default;
+        Phase = SessionPhase.Ended;
+    }
+
     bool ReadyAt(SessionPhase phase) => Object != null && Object.IsValid && Object.HasStateAuthority
         && Phase == phase && PlayerCount > 0 && LoadedPlayers == PlayerCount
         && PlayerCount == Runner.ActivePlayers.Count() && !Runner.IsSceneManagerBusy;
@@ -77,7 +85,6 @@ public sealed class LobbySessionState : NetworkBehaviour
         if (Phase == SessionPhase.LoadingMainGame && !Runner.IsSceneManagerBusy
             && marker != null && marker.Stage == 2 && LoadedPlayers == PlayerCount)
             Phase = SessionPhase.AwaitingStart;
-        if (Phase == SessionPhase.Running && RoundTimer.Expired(Runner)) EndHuntersWin();
     }
 
     void Update()

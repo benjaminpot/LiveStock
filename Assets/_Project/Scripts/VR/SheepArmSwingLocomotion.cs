@@ -62,6 +62,10 @@ namespace LiveStock.VR
         private ThumbstickAim[] thumbstickAims;
         private Vector3 groundVelocity;
         private float pendingJumpVelocity;
+        private float temporarySpeedMultiplier = 1f;
+
+        /// <summary>Applies a temporary speed cap multiplier without changing steering or normal Run/Crouch input.</summary>
+        public void SetTemporarySpeedMultiplier(float multiplier) => temporarySpeedMultiplier = Mathf.Max(1f, multiplier);
 
         /// <summary>Whether forward-stick aiming and destination steering are enabled.</summary>
         public bool DestinationSteeringEnabled => useDestinationSteering;
@@ -76,6 +80,7 @@ namespace LiveStock.VR
         /// <summary>Clears the previous scene's destination and momentum when the player changes stages.</summary>
         public void ClearDestination()
         {
+            temporarySpeedMultiplier = 1f;
             hasDestination = false;
             hasHandSample = false;
             swing = swingHoldRemaining = speed = 0f;
@@ -112,6 +117,7 @@ namespace LiveStock.VR
             swing = swingHoldRemaining = speed = 0f;
             groundVelocity = Vector3.zero;
             pendingJumpVelocity = 0f;
+            temporarySpeedMultiplier = 1f;
             foreach (ThumbstickAim aim in thumbstickAims)
                 aim.Reset();
         }
@@ -156,7 +162,8 @@ namespace LiveStock.VR
             Vector3 forward = Vector3.ProjectOnPlane(cameraRig.transform.forward, Vector3.up).normalized;
             float turn = manualTurn * thumbstickTurnSpeed * deltaTime;
             float speedLimit = useDestinationSteering
-                ? GetDestinationSpeedLimit(forward, deltaTime, manualTurn == 0f, ref turn) : maxSpeed;
+                ? GetDestinationSpeedLimit(forward, deltaTime, manualTurn == 0f, ref turn) * temporarySpeedMultiplier
+                : maxSpeed * temporarySpeedMultiplier;
             UpdateGroundVelocity(forward, speedLimit, deltaTime);
 
             // An ascending jump already owns the vertical motion. Relative translation would zero it.
@@ -208,7 +215,7 @@ namespace LiveStock.VR
             }
 
             UpdateSwingEffort(SampleSwing(deltaTime), deltaTime);
-            float requestedSpeed = Mathf.Min(maxSpeed * swing, speedLimit);
+            float requestedSpeed = Mathf.Min(maxSpeed * temporarySpeedMultiplier * swing, speedLimit);
             speed = Mathf.MoveTowards(speed, requestedSpeed,
                 (requestedSpeed > speed ? acceleration : deceleration) * deltaTime);
             groundVelocity = forward * Mathf.Min(speed, speedLimit);

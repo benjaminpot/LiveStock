@@ -38,6 +38,7 @@ public class ConnectionManager : MonoBehaviour
     DesktopTestPlayer desktopPlayer;
     public bool IsDesktop => desktopMode || FlowLaunchOptions.DesktopClient;
     public bool IsVRPreview => !IsDesktop && (vrPreviewMode || FlowLaunchOptions.VRPreview);
+    public GameObject LocalVRRig => localVRRig;
     public bool ViewSelected { get; private set; } = true;
     public Camera PreviewCamera => desktopCamera;
     public static IReadOnlyList<ConnectionManager> Clients => instances;
