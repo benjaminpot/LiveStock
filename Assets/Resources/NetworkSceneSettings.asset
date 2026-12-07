@@ -13,6 +13,6 @@ MonoBehaviour:
   m_Name: NetworkSceneSettings
   m_EditorClassIdentifier: Assembly-CSharp::NetworkSceneSettings
   LobbyScene: Assets/_Project/Scenes/_flow test/Lobby.unity
-  MainGameScene: Assets/_Project/Scenes/_flow test/AppleFeature_Test.unity
+  MainGameScene: Assets/_Project/Scenes/_flow test/MainGame.unity
   MenuScene: Assets/_Project/Scenes/_flow test/Menu_VRClient.unity
   ServerScene: Assets/_Project/Scenes/_flow test/ServerBootstrap.unity
