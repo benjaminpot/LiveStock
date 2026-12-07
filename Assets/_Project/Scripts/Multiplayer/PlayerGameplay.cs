@@ -25,6 +25,7 @@ public sealed class PlayerGameplay : MonoBehaviour
     private int hoverFrame = -1;
     private FruitPickup hovered;
     private int previousCount = -1;
+    private int previousRequired = -1;
     private NetworkWorld previousWorld;
     private bool eliminated;
     private Canvas vrGameplayCanvas;
@@ -226,6 +227,7 @@ public sealed class PlayerGameplay : MonoBehaviour
             ResetLocalAbilities();
             previousWorld = world;
             previousCount = -1;
+            previousRequired = -1;
             feedbackUntil = 0;
             hovered = null;
             hoverFrame = -1;
@@ -234,11 +236,14 @@ public sealed class PlayerGameplay : MonoBehaviour
         int count = world != null ? world.CollectedFruitCount : 0;
         if (appleIcons != null)
             for (int i = 0; i < appleIcons.Length; i++) if (appleIcons[i] != null)
-                appleIcons[i].gameObject.SetActive(i >= count && i < required);
+                appleIcons[i].gameObject.SetActive(i < required - count);
         // Every client responds to replicated progress, including collection by another player.
-        if (world != null && previousCount >= 0 && count > previousCount)
+        if (world != null && previousRequired > 0 && required > previousRequired)
+            ShowFeedback($"觀眾追加一顆蘋果！　{count}/{required}");
+        else if (world != null && previousCount >= 0 && count > previousCount)
             ShowFeedback(world.MissionComplete ? "蘋果已收集完成！" : $"已收集蘋果 {count}/{required}");
         previousCount = count;
+        previousRequired = required;
         string message = eliminated
             ? $"你已遭淘汰　·　存活 { (world != null ? world.AliveVRPlayerCount : 0) } 人\n觀戰：左手 X 上一位／右手 A 下一位　{GetComponent<VRSpectatorController>()?.TargetLabel}"
             : world != null && world.MissionComplete ? $"蘋果已收集完成！　{count}/{required}"

@@ -13,11 +13,13 @@ namespace LiveStock.Items
         [SerializeField, Min(1)] private int damage = 1;
         [SerializeField, Min(0.01f)] private float diameter = 0.22f;
         [SerializeField, Min(0.01f)] private float lifetime = 5f;
+        [SerializeField, Min(0)] private float blastRadius;
 
         private Rigidbody body;
         private SphereCollider sphere;
         private bool inFlight;
         private double expiresAt;
+        private BombBlast blast;
 
         internal ItemUseManager.ProjectilePool Pool { get; private set; }
         internal int ActiveIndex { get; set; } = -1;
@@ -45,9 +47,10 @@ namespace LiveStock.Items
                 return false;
             }
             if (!IsFinite(speed) || speed <= 0f || !IsFinite(lifetime) || lifetime <= 0f ||
-                !IsFinite(diameter) || diameter <= 0f || !IsFinite(upwardSpeed) || damage < 1)
+                !IsFinite(diameter) || diameter <= 0f || !IsFinite(upwardSpeed) || damage < 1 ||
+                !IsFinite(blastRadius) || blastRadius < 0f)
             {
-                error = "Projectile speed, lifetime and diameter must be finite and positive; upwardSpeed must be finite and damage at least one.";
+                error = "Projectile speed, lifetime and diameter must be finite and positive; blast radius must be finite and nonnegative.";
                 return false;
             }
             error = null;
@@ -131,6 +134,11 @@ namespace LiveStock.Items
             // Claim the shot before applying damage: further contacts cannot apply it twice.
             inFlight = false;
             body.detectCollisions = false;
+            if (blastRadius > 0f)
+            {
+                Explode();
+                return;
+            }
             var target = collision.collider.GetComponentInParent<NetworkNpcAuthorityGate>();
             bool killed = target != null && target.TryApplyDamage(damage);
             var playerTarget = target == null ? collision.collider.GetComponentInParent<VRNetworkAvatar>() : null;
@@ -142,7 +150,29 @@ namespace LiveStock.Items
             }
             killed |= playerEliminated;
             Pool.Owner.FinishProjectile(this, killed ? "kill" : "hit",
-                target != null ? target.gameObject.name : playerTarget != null ? "VR Player" : collision.collider.gameObject.name);
+                target != null ? target.gameObject.name : playerTarget != null ? "VR Player" : collision.collider.gameObject.name,
+                killed ? 1 : 0);
+        }
+
+        private void Explode()
+        {
+            var center = body.position;
+            var scene = gameObject.scene;
+            var runner = Fusion.NetworkRunner.GetRunnerForGameObject(gameObject);
+            var world = runner != null && runner.IsRunning ? NetworkWorld.For(runner) : null;
+            if (world != null) world.PlayBombBlast(center, blastRadius);
+            else BombBlast.Play(scene, center, blastRadius);
+
+            blast ??= new BombBlast();
+            var targets = blast.CollectTargets(scene.GetPhysicsScene(), center, blastRadius);
+            int kills = 0;
+            foreach (var target in targets)
+            {
+                if (target is NetworkNpcAuthorityGate npc && npc.TryApplyDamage(damage)) kills++;
+                else if (target is VRNetworkAvatar avatar && world != null && world.TryEliminateVRPlayer(avatar)) kills++;
+            }
+            Pool.Owner.FinishProjectile(this, kills > 0 ? "kill" : targets.Count > 0 ? "hit" : "miss", "爆炸範圍", kills);
+            targets.Clear();
         }
 
         private void OnDisable()
