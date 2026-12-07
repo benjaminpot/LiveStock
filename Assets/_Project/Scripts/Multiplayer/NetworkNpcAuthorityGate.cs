@@ -457,6 +457,20 @@ namespace LiveStock.Multiplayer
             hitFlashApplied = active;
         }
 
+        /// <summary>讓 NavMeshAgent 的內部位置對齊目前 Transform（找不到附近 NavMesh 時保留原狀並警告）。</summary>
+        private void WarpAgentToTransform()
+        {
+            if (navMeshAgent == null || !navMeshAgent.enabled)
+                return;
+
+            Vector3 position = transform.position;
+            var filter = new NavMeshQueryFilter { agentTypeID = navMeshAgent.agentTypeID, areaMask = navMeshAgent.areaMask };
+            if (NavMesh.SamplePosition(position, out NavMeshHit hit, 2f, filter))
+                position = hit.position;
+            if (!navMeshAgent.Warp(position))
+                Debug.LogWarning($"[{name}] NavMeshAgent 無法 Warp 到生成點 {transform.position}；請確認該處有 NavMesh。", this);
+        }
+
         private void ApplyAuthorityState(bool hasStateAuthority)
         {
             if (animalNpc != null)
@@ -471,6 +485,9 @@ namespace LiveStock.Multiplayer
                 navMeshAgent.enabled = true;
                 navMeshAgent.updatePosition = authorityUpdatePosition;
                 navMeshAgent.updateRotation = authorityUpdateRotation;
+                // Fusion 先在 prefab 原點 Instantiate、之後才移到生成點；Agent 已在原點綁上 NavMesh，
+                // 不 Warp 的話會把 Transform 拉回地圖中央，所有 NPC 擠在同一處。
+                WarpAgentToTransform();
                 return;
             }
 

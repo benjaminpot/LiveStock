@@ -20,6 +20,12 @@ namespace LiveStock.Items
         private bool inFlight;
         private double expiresAt;
         private BombBlast blast;
+        private NetworkWorld visualWorld;
+        private int flightId;
+
+        internal ProjectileFlightState FlightPose(ProjectileModel model) => new ProjectileFlightState {
+            Model = model, Position = body.position, Rotation = body.rotation, Scale = transform.lossyScale.x
+        };
 
         internal ItemUseManager.ProjectilePool Pool { get; private set; }
         internal int ActiveIndex { get; set; } = -1;
@@ -94,11 +100,18 @@ namespace LiveStock.Items
             body.linearVelocity = LaunchVelocity(ray.direction);
             body.angularVelocity = Vector3.zero;
             body.WakeUp();
+
+            var runner = Fusion.NetworkRunner.GetRunnerForGameObject(gameObject);
+            visualWorld = runner != null && runner.IsServer ? NetworkWorld.For(runner) : null;
+            if (visualWorld != null) flightId = visualWorld.TrackProjectile(this, ItemUseManager.VisualModel(itemId));
         }
 
         internal void ResetForPool()
         {
             inFlight = false;
+            if (flightId != 0 && visualWorld != null) visualWorld.UntrackProjectile(flightId);
+            flightId = 0;
+            visualWorld = null;
             expiresAt = 0d;
             PlayerId = null;
             ItemId = null;

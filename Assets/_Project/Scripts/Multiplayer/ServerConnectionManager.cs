@@ -94,6 +94,21 @@ public sealed class ServerConnectionManager : MonoBehaviour
         Runner.LoadScene(SceneRef.FromIndex(index), LoadSceneMode.Single);
     }
 
+    /// <summary>After a round ends, reopens the room and brings every connected player back to the Lobby.</summary>
+    [ContextMenu("Return to Lobby")]
+    public void ReturnToLobby()
+    {
+        var state = State;
+        if (IsBusy || Runner == null || !Runner.IsServer || state == null || !state.CanReturnToLobby) return;
+        int index = SceneUtility.GetBuildIndexByScenePath(NetworkSceneSettings.Current.LobbyScene);
+        if (index < 0) { Status = "Enable the Lobby scene in the build scene list."; return; }
+        if (!state.ResetToLobby()) return;
+        // Players who already left with "Return to Menu" can join again for the next round.
+        Runner.SessionInfo.IsOpen = true;
+        Status = "Returning to Lobby...";
+        Runner.LoadScene(SceneRef.FromIndex(index), LoadSceneMode.Single);
+    }
+
     /// <summary>Starts gameplay only after all connected players finish map loading.</summary>
     public void StartGame()
     {
@@ -111,6 +126,7 @@ public sealed class ServerConnectionManager : MonoBehaviour
             var world = state.World;
             if (world != null && world.CctvSource != null) world.CctvSource.TryLaunchAudienceVote(world);
         }
+        else if (state.Phase == LobbySessionState.SessionPhase.Ended) ReturnToLobby();
         else StartGame();
     }
 
@@ -130,7 +146,9 @@ public sealed class ServerConnectionManager : MonoBehaviour
             Status = state.Phase == LobbySessionState.SessionPhase.Lobby ? "Lobby - ready to load map."
                 : state.Phase == LobbySessionState.SessionPhase.LoadingMainGame ? "Loading MainGame..."
                 : state.Phase == LobbySessionState.SessionPhase.AwaitingStart ? "Map ready. Waiting for Start Game."
-                : state.Phase == LobbySessionState.SessionPhase.Ended ? "Round ended. Hunters win."
+                : state.Phase == LobbySessionState.SessionPhase.Ended
+                    ? (state.Winner == LobbySessionState.RoundWinner.VRPlayers ? "Round ended. VR players win." : "Round ended. Hunters win.")
+                        + "\nPress Back to Lobby for a new round."
                 : $"Game running. {state.ClockText}";
         if (roomText != null) roomText.text = $"Room: {roomName} | Region: {region}";
         if (statusText != null) statusText.text = Status;
@@ -139,15 +157,17 @@ public sealed class ServerConnectionManager : MonoBehaviour
                 + (state.World != null ? $" | Avatars: {state.World.AvatarCount} | VR alive: {state.World.AliveVRPlayerCount}" : "");
         if (loadMapButton != null) loadMapButton.interactable = !IsBusy && state != null && state.CanLoadMap;
         bool running = state != null && state.Phase == LobbySessionState.SessionPhase.Running;
+        bool ended = state != null && state.Phase == LobbySessionState.SessionPhase.Ended;
         if (startGameButton != null)
         {
             var cctv = running ? state.World?.CctvSource : null;
             startGameButton.interactable = !IsBusy && (running ? cctv != null && cctv.CanLaunchAudienceVote
+                : ended ? state.CanReturnToLobby
                 : state != null && state.CanStart);
         }
         if (primaryActionLabel != null)
         {
-            string label = running ? "Launch Vote" : "Start Game";
+            string label = running ? "Launch Vote" : ended ? "Back to Lobby" : "Start Game";
             if (primaryActionLabel.text != label) primaryActionLabel.text = label;
         }
     }

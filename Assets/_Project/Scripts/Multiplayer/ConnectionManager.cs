@@ -314,7 +314,16 @@ public class ConnectionManager : MonoBehaviour
     {
         var state = IsConnected ? State : null;
         var marker = IsConnected && !Runner.IsSceneManagerBusy ? FlowSceneMarker.For(Runner) : null;
-        if (marker != null && marker.Stage != shownStage)
+        // With random spawn points, wait until the Server's slot replicates so rig and avatar agree.
+        int spawnSlot = -1;
+        bool waitingForSpawnSlot = false;
+        if (marker != null && marker.Stage != shownStage && !IsDesktop && marker.HasRandomSpawns)
+        {
+            var world = NetworkWorld.For(Runner);
+            spawnSlot = world != null ? world.SpawnSlotFor(Runner.LocalPlayer) : -1;
+            waitingForSpawnSlot = spawnSlot < 0;
+        }
+        if (marker != null && marker.Stage != shownStage && !waitingForSpawnSlot)
         {
             shownStage = marker.Stage;
             if (localVRRig != null)
@@ -325,16 +334,18 @@ public class ConnectionManager : MonoBehaviour
             var spawn = marker.VRSpawnPoint;
             if (spawn != null)
             {
-                Vector3 playerSpawn = IsDesktop ? spawn.position : marker.VRSpawnPosition(Runner.LocalPlayer.PlayerId);
-                if (localVRRig != null) localVRRig.transform.SetPositionAndRotation(playerSpawn, spawn.rotation);
+                Vector3 playerSpawn = spawn.position;
+                Quaternion spawnRotation = spawn.rotation;
+                if (!IsDesktop) marker.GetVRSpawnPose(Runner.LocalPlayer.PlayerId, spawnSlot, out playerSpawn, out spawnRotation);
+                if (localVRRig != null) localVRRig.transform.SetPositionAndRotation(playerSpawn, spawnRotation);
                 if (desktopCamera != null && desktopCamera.gameObject.activeSelf)
                 {
                     if (desktopPlayer != null) desktopPlayer.Warp(spawn);
-                    else desktopCamera.transform.SetPositionAndRotation(playerSpawn + Vector3.up * 1.65f, spawn.rotation);
+                    else desktopCamera.transform.SetPositionAndRotation(playerSpawn + Vector3.up * 1.65f, spawnRotation);
                     desktopCamera.cullingMask = desktopWorldMask;
                 }
                 if (sessionCanvas != null)
-                    sessionCanvas.transform.SetPositionAndRotation(playerSpawn + spawn.rotation * new Vector3(0, 1.5f, 2), spawn.rotation);
+                    sessionCanvas.transform.SetPositionAndRotation(playerSpawn + spawnRotation * new Vector3(0, 1.5f, 2), spawnRotation);
             }
         }
         if (state != null)

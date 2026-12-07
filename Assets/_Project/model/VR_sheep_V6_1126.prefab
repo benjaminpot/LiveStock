@@ -15737,7 +15737,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &8863666216525384117
 RectTransform:
   m_ObjectHideFlags: 0
@@ -70939,6 +70939,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 7777000000000000002}
+  - component: {fileID: 7777000000000000001}
   - component: {fileID: 7723122705413558113}
   - component: {fileID: 5598723698040571714}
   - component: {fileID: 6532756304414722508}
@@ -70949,7 +70951,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &7723122705413558113
 RectTransform:
   m_ObjectHideFlags: 0
@@ -78106,6 +78108,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 7777000000000000003}
   - component: {fileID: 1020167646891442550}
   - component: {fileID: 6963003730066378891}
   - component: {fileID: 8133363238168164761}
@@ -78116,7 +78119,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1020167646891442550
 RectTransform:
   m_ObjectHideFlags: 0
@@ -85459,7 +85462,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &7447482463857826464
 RectTransform:
   m_ObjectHideFlags: 0
@@ -99428,3 +99431,69 @@ MonoBehaviour:
   - {fileID: 7288595928163670507}
   - {fileID: 31360479608355159}
   - {fileID: 2383377692971081750}
+--- !u!114 &7777000000000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7271913963670191538}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1d0c1fde4c49344fb75e109f4b0df29, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WarningEyeController
+  warningPanel: {fileID: 1170053214855502236}
+  eyeImage: {fileID: 6996906238518195030}
+  warningText: {fileID: 270226565181599425}
+  glowText: {fileID: 8928893146252086623}
+  openDuration: 2
+  pulsePeriod: 0.8
+--- !u!114 &7777000000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6562396215942204450}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 004c12e91d764fa4c90b379327e49ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CrazyModeTimer
+  countdownPanel: {fileID: 7925186759682244272}
+  timerText: {fileID: 3227984605855132289}
+  countdownDuration: 30
+  onTimerFinished:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!114 &7777000000000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6562396215942204450}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 976b0a7715870c1479010b8806015beb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CrazyModeUI
+  redWarningPanel: {fileID: 1425220054072874635}
+  warningDuration: 2
+  onDoorAnimationStart:
+    m_PersistentCalls:
+      m_Calls:
+      - m_Target: {fileID: 7777000000000000002}
+        m_TargetAssemblyTypeName: CrazyModeUI, Assembly-CSharp
+        m_MethodName: OnDoorAnimationFinished
+        m_Mode: 1
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument: 
+          m_BoolArgument: 0
+        m_CallState: 2
+  crazyModeTimer: {fileID: 7777000000000000001}

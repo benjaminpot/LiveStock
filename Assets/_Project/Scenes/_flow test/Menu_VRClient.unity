@@ -6215,12 +6215,26 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 620352984826559383, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2191181597426349788, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6562396215942204450, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 8309403115944875732, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
       propertyPath: m_Name
       value: VR_sheep_V6_1126
       objectReference: {fileID: 0}
     m_RemovedComponents: []
-    m_RemovedGameObjects: []
+    m_RemovedGameObjects:
+    - {fileID: 2191181597426349788, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+    - {fileID: 620352984826559383, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}

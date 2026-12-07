@@ -23,7 +23,8 @@ public class CrazyModeUI : MonoBehaviour
 
     private void Start()
     {
-        if (redWarningPanel != null)
+        // Canvas may be activated and started in the same frame; don't hide a running sequence.
+        if (!sequenceStarted && redWarningPanel != null)
             redWarningPanel.SetActive(false);
     }
 

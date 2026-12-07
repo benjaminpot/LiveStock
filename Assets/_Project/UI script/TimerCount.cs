@@ -19,6 +19,7 @@ public class CrazyModeTimer : MonoBehaviour
 
     private void Start()
     {
+        if (isCounting) return;
         ResetTimer();
     }
 

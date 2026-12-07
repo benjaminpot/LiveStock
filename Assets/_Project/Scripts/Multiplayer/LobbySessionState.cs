@@ -56,6 +56,21 @@ public sealed class LobbySessionState : NetworkBehaviour
         Phase = SessionPhase.Ended;
     }
 
+    public bool CanReturnToLobby => Object != null && Object.IsValid && Object.HasStateAuthority
+        && Phase == SessionPhase.Ended && !Runner.IsSceneManagerBusy;
+
+    /// <summary>Server: clears the finished round so the Lobby can load a fresh map with the same room.</summary>
+    public bool ResetToLobby()
+    {
+        if (!CanReturnToLobby) return false;
+        Winner = RoundWinner.None;
+        RoundTimer = default;
+        LoadedPlayers = 0;
+        loadedStages.Clear(); // Players re-acknowledge stage 1 once their Lobby copy has loaded.
+        Phase = SessionPhase.Lobby;
+        return true;
+    }
+
     bool ReadyAt(SessionPhase phase) => Object != null && Object.IsValid && Object.HasStateAuthority
         && Phase == phase && PlayerCount > 0 && LoadedPlayers == PlayerCount
         && PlayerCount == Runner.ActivePlayers.Count() && !Runner.IsSceneManagerBusy;
