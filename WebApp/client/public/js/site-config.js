@@ -9,7 +9,7 @@
 export const siteConfig = {
   signaling: 'photon',
   photon: {
-    appId: '',
+    appId: '1804d6b4-6daa-4669-ab55-55aa0aed89b6',
     region: 'asia',
     appVersion: 'livestock-signaling-1',
   },
