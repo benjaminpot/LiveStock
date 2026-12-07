@@ -22014,6 +22014,10 @@ PrefabInstance:
       value: 30
       objectReference: {fileID: 0}
     - target: {fileID: 3182525014924074763, guid: 0a8ff721afbae8e448d94e6f0de86de1, type: 3}
+      propertyPath: AppleHeightOffset
+      value: 0.24
+      objectReference: {fileID: 0}
+    - target: {fileID: 3182525014924074763, guid: 0a8ff721afbae8e448d94e6f0de86de1, type: 3}
       propertyPath: AppleMinimumSpacing
       value: 6.42
       objectReference: {fileID: 0}

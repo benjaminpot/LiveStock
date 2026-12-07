@@ -16,6 +16,7 @@ GameObject:
   - component: {fileID: 2572325495014545763}
   - component: {fileID: 7954996446702008835}
   - component: {fileID: 2838464714822821605}
+  - component: {fileID: 6392847165029384751}
   m_Layer: 0
   m_Name: NetworkApple
   m_TagString: Untagged
@@ -526,8 +527,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 5515696190888077074}
-  - component: {fileID: 5224133014215261563}
-  - component: {fileID: 3038226034392003419}
   - component: {fileID: 1280283737562744608}
   - component: {fileID: 5223193520604314922}
   - component: {fileID: 5029757666241302249}
@@ -550,7 +549,8 @@ Transform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 8261749305128473621}
   m_Father: {fileID: 117232344904829754}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &5224133014215261563
@@ -559,7 +559,7 @@ MeshFilter:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7615149430248163641}
+  m_GameObject: {fileID: 4718293056172839405}
   m_Mesh: {fileID: -3645058858012553506, guid: 7227d98d56be54c48b5b50f5f2bcaf92, type: 3}
 --- !u!23 &3038226034392003419
 MeshRenderer:
@@ -567,7 +567,7 @@ MeshRenderer:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7615149430248163641}
+  m_GameObject: {fileID: 4718293056172839405}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1
@@ -763,3 +763,61 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: a69e1fadf62f421449a6fff443920fd5, type: 3}
   m_PrefabInstance: {fileID: 3078506158958638988}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &4718293056172839405
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8261749305128473621}
+  - component: {fileID: 5224133014215261563}
+  - component: {fileID: 3038226034392003419}
+  m_Layer: 0
+  m_Name: AppleMesh
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8261749305128473621
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4718293056172839405}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5515696190888077074}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6392847165029384751
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 152850183782698683}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6fb3bf73006946a6b08c0dbe106cf060, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FruitVisualFx
+  pickup: {fileID: 2925973527632685973}
+  appleVisual: {fileID: 8261749305128473621}
+  poopVisual: {fileID: 1050533657473295578}
+  bobHeight: 0.04
+  bobPeriod: 2
+  spinSpeed: 30
+  popDuration: 0.75
+  popHeight: 0.35
+  popSpins: 2
+  squash: 0.2
+  keepTracking: 1
+  trackTurnSpeed: 180
+  yawOffset: 0
