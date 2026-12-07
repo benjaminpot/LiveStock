@@ -10,6 +10,8 @@ using LiveStock.VR;
 [RequireComponent(typeof(ConnectionManager))]
 public sealed class PlayerGameplay : MonoBehaviour
 {
+    private static Sprite solidUiSprite;
+    private static Sprite circularUiSprite;
     [SerializeField, Tooltip("The original Player_UI/state text used for aim, collection and completion feedback.")]
     private TMP_Text stateText;
     [SerializeField, Tooltip("Remaining-apple icons in collection order; each server-confirmed apple hides one icon.")]
@@ -403,7 +405,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         rect.offsetMin = offsetMin;
         rect.offsetMax = offsetMax;
         var image = go.GetComponent<Image>();
-        image.sprite = Resources.GetBuiltinResource<Sprite>("UI/Skin/UISprite.psd");
+        image.sprite = GetSolidUiSprite();
         image.color = color;
         image.raycastTarget = false;
     }
@@ -418,9 +420,54 @@ public sealed class PlayerGameplay : MonoBehaviour
         rect.offsetMin = inset;
         rect.offsetMax = -inset;
         var image = go.GetComponent<Image>();
-        image.sprite = Resources.GetBuiltinResource<Sprite>("UI/Skin/Knob.psd");
+        image.sprite = GetCircularUiSprite();
         image.raycastTarget = false;
         return image;
+    }
+
+    private static Sprite GetSolidUiSprite()
+    {
+        if (solidUiSprite != null) return solidUiSprite;
+        var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+        {
+            name = "AppleBuffSolidUI",
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        texture.SetPixel(0, 0, Color.white);
+        texture.Apply(false, true);
+        solidUiSprite = Sprite.Create(texture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 100f);
+        solidUiSprite.name = "AppleBuffSolidUI";
+        return solidUiSprite;
+    }
+
+    private static Sprite GetCircularUiSprite()
+    {
+        if (circularUiSprite != null) return circularUiSprite;
+        const int size = 64;
+        const float radius = (size - 1) * 0.5f;
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            float dx = x + 0.5f - radius - 0.5f;
+            float dy = y + 0.5f - radius - 0.5f;
+            float distance = Mathf.Sqrt(dx * dx + dy * dy);
+            byte alpha = (byte)(Mathf.Clamp01(radius + 0.5f - distance) * 255f);
+            pixels[y * size + x] = new Color32(255, 255, 255, alpha);
+        }
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            name = "AppleBuffCircleUI",
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        circularUiSprite = Sprite.Create(texture, new Rect(0f, 0f, size, size),
+            new Vector2(0.5f, 0.5f), 100f);
+        circularUiSprite.name = "AppleBuffCircleUI";
+        return circularUiSprite;
     }
 
     TMP_Text CreateAbilityText(RectTransform parent, string name, Vector2 position, Vector2 size, float fontSize)
