@@ -200,7 +200,12 @@ namespace LiveStock.Streaming
 
             RenderStreaming.Logger.Log($"Signaling: Joined Photon room '{m_roomName}' as host actor {self}.");
             if (!string.IsNullOrWhiteSpace(m_settings.viewerUrl))
-                Debug.Log($"[PhotonSignaling] 觀眾網址（做成 QR code）: {m_settings.viewerUrl.Trim()}?room={Uri.EscapeDataString(m_roomName)}");
+            {
+                Debug.Log($"[PhotonSignaling] 觀眾網址（做成 QR code）: {ViewerLinks.AudienceUrl(m_settings.viewerUrl, m_roomName)}");
+                string hunterUrl = ViewerLinks.HunterUrl(m_settings.viewerUrl, m_roomName);
+                if (hunterUrl != null)
+                    Debug.Log($"[PhotonSignaling] 獵殺方專屬連結（只傳給獵人）: {hunterUrl}");
+            }
 
             Post(() => OnStart?.Invoke(this));
         }

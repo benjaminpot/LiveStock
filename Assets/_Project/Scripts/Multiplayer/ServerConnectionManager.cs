@@ -34,6 +34,25 @@ public sealed class ServerConnectionManager : MonoBehaviour
         DontDestroyOnLoad(transform.root.gameObject);
         Application.runInBackground = true;
         if (startGameButton != null) primaryActionLabel = startGameButton.GetComponentInChildren<TMP_Text>();
+        ApplyCommandLineOverrides();
+    }
+
+    /// <summary>"-room NAME" and "-region CODE" on the command line override the scene values.</summary>
+    void ApplyCommandLineOverrides()
+    {
+        string room = ReadArg("-room"), reg = ReadArg("-region");
+        if (!string.IsNullOrWhiteSpace(room)) roomName = room.Trim();
+        if (!string.IsNullOrWhiteSpace(reg)) region = reg.Trim().ToLowerInvariant();
+        if (room != null || reg != null)
+            Debug.Log($"[ServerConnectionManager] Command line: room={roomName}, region={region}", this);
+    }
+
+    static string ReadArg(string name)
+    {
+        var args = Environment.GetCommandLineArgs();
+        for (int i = 0; i < args.Length - 1; i++)
+            if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase)) return args[i + 1];
+        return null;
     }
     async void Start() { if (startOnPlay) await StartServerAsync(); }
 
