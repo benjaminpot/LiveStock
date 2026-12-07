@@ -14,6 +14,9 @@ public sealed class PlayerGameplay : MonoBehaviour
     private UnityEngine.UI.Image[] appleIcons;
     [SerializeField, Tooltip("The existing Locomotor's body capsule, not a hand collider.")]
     private CapsuleCollider body;
+    [SerializeField, Tooltip("Optional dedicated HUD text for the nearby real-apple count. " +
+        "When empty, the count is appended to the state text.")]
+    private TMP_Text nearbyAppleText;
     [SerializeField] private WarningEyeController warningPrefab;
     private WarningEyeController cctvWarning;
     private ConnectionManager owner;
@@ -68,19 +71,6 @@ public sealed class PlayerGameplay : MonoBehaviour
         hoverFrame = Time.frameCount;
     }
 
-    /// <summary>Checks the original apple range before asking the server to collect the selected fruit.</summary>
-    /// <returns>True when a request was sent; collection is confirmed later by the server.</returns>
-    public bool TryCollect(FruitPickup fruit)
-    {
-        if (!CanInteract) { ShowFeedback("等待遊戲開始"); return false; }
-        if (fruit == null || fruit.Object == null || !fruit.Object.IsValid || fruit.Runner != owner.Runner || fruit.IsCollected)
-            return false;
-        if (!fruit.IsNearby(ReadBody())) { ShowFeedback("請靠近蘋果"); return false; }
-        ShowFeedback("等待伺服器確認…");
-        NetworkWorld.For(owner.Runner).RequestCollect(fruit);
-        return true;
-    }
-
     /// <summary>Shows a short-lived action result in the user's Player_UI/state field.</summary>
     public void ShowFeedback(string message)
     {
@@ -133,9 +123,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         var ray = desktop.ViewCamera.ViewportPointToRay(new Vector3(.5f, .5f));
         if (!owner.Runner.GetPhysicsScene().Raycast(ray.origin, ray.direction, out var hit, 5f, ~0, QueryTriggerInteraction.Ignore)) return;
         var fruit = hit.collider.GetComponentInParent<FruitPickup>();
-        if (fruit == null) return;
-        OfferTarget(fruit);
-        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) TryCollect(fruit);
+        if (fruit != null) OfferTarget(fruit);
     }
 
     /// <summary>Updates the original icons and status text from this room's replicated apple progress.</summary>
@@ -170,11 +158,18 @@ public sealed class PlayerGameplay : MonoBehaviour
             : Time.unscaledTime < feedbackUntil ? feedback
             : !CanInteract ? "等待遊戲開始"
             : hoverFrame >= Time.frameCount - 1 && hovered != null && !hovered.IsCollected
-                ? hovered.IsNearby(ReadBody()) ? $"按扳機收集蘋果　{count}/{required}" : $"請靠近蘋果　{count}/{required}"
-                : $"瞄準蘋果　{count}/{required}";
-        if (!eliminated && owner != null && !owner.IsDesktop && world != null
-            && owner.State != null && owner.State.Phase == LobbySessionState.SessionPhase.Running)
+                ? hovered.IsNearby(ReadBody())
+                    ? $"{(owner.IsDesktop ? "按住 F" : "低頭")}吃蘋果（{hovered.EatSeconds:0} 秒）　{count}/{required}"
+                    : $"請靠近蘋果　{count}/{required}"
+                : $"尋找蘋果　{count}/{required}";
+        bool running = !eliminated && world != null && owner.State != null
+            && owner.State.Phase == LobbySessionState.SessionPhase.Running;
+        if (running && !owner.IsDesktop)
             message += $"　·　存活 {world.AliveVRPlayerCount} 人　·　{owner.State.ClockText}";
+        string nearby = running
+            ? $"附近 {world.NearbyAppleRadius:0.#}m 內真蘋果：{world.NearbyRealAppleCountFor(owner.Runner.LocalPlayer)} 顆" : "";
+        if (nearbyAppleText != null) nearbyAppleText.text = nearby;
+        else if (nearby.Length > 0) message += "\n" + nearby;
         if (stateText != null) stateText.text = message;
         owner.SetGameplayFeedback(message);
     }
