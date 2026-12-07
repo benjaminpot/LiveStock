@@ -21,6 +21,9 @@ public sealed class PlayerGameplay : MonoBehaviour
     private TMP_Text nearbyAppleText;
     [SerializeField] private WarningEyeController warningPrefab;
     private WarningEyeController cctvWarning;
+    private CrazyModeUI crazyModeUi;
+    private bool playerUiBound;
+    private bool warningFromRig;
     private ConnectionManager owner;
     private DesktopTestPlayer desktop;
     private string feedback;
@@ -98,7 +101,9 @@ public sealed class PlayerGameplay : MonoBehaviour
     void Awake()
     {
         owner = GetComponent<ConnectionManager>();
-        if (warningPrefab != null && !owner.IsDesktop)
+        // VR rigs carry WarningUI / CrazyModeCanvas inside Player_UI (bound lazily in BindPlayerUi);
+        // the prefab is only a fallback for the camera-based VR preview.
+        if (warningPrefab != null && !owner.IsDesktop && owner.IsVRPreview)
         {
             var eye = owner.IsVRPreview ? owner.PreviewCamera.transform : GetComponent<VRClientPoseSource>().HeadAnchor;
             cctvWarning = Instantiate(warningPrefab, eye, false);
@@ -194,15 +199,11 @@ public sealed class PlayerGameplay : MonoBehaviour
     /// <summary>Updates the original icons and status text from this room's replicated apple progress.</summary>
     void LateUpdate()
     {
-        if (cctvWarning != null)
-        {
-            var avatar = CanInteract ? VRNetworkAvatar.LocalFor(owner.Runner) : null;
-            cctvWarning.SetDetected(avatar != null && avatar.IsSpottedByCCTV);
-        }
         var world = owner.IsConnected ? NetworkWorld.For(owner.Runner) : null;
         var marker = owner.IsConnected ? FlowSceneMarker.For(owner.Runner) : null;
         bool inBuffGame = !owner.IsDesktop && marker != null && marker.Stage == 2
             && owner.State != null && owner.State.Phase == LobbySessionState.SessionPhase.Running;
+        UpdateMainGameUi(inBuffGame, world);
         if (inBuffGame) EnsureAbilityHud();
         else
         {
@@ -252,6 +253,47 @@ public sealed class PlayerGameplay : MonoBehaviour
         else if (nearby.Length > 0) message += "\n" + nearby;
         if (stateText != null) stateText.text = message;
         owner.SetGameplayFeedback(message);
+    }
+
+    void BindPlayerUi()
+    {
+        if (playerUiBound || owner.IsDesktop || owner.LocalVRRig == null) return;
+        playerUiBound = true;
+        var eye = owner.LocalVRRig.GetComponentInChildren<WarningEyeController>(true);
+        if (eye != null) { cctvWarning = eye; warningFromRig = true; }
+        crazyModeUi = owner.LocalVRRig.GetComponentInChildren<CrazyModeUI>(true);
+    }
+
+    /// <summary>WarningUI and CrazyModeCanvas stay hidden outside MainGame; the crazy canvas appears with crazy mode.</summary>
+    void UpdateMainGameUi(bool inMainGame, NetworkWorld world)
+    {
+        BindPlayerUi();
+        if (cctvWarning != null)
+        {
+            var warningRoot = cctvWarning.gameObject;
+            // The rig's own WarningUI follows MainGame; the VR-preview fallback stays always active.
+            if (warningFromRig && warningRoot.activeSelf != inMainGame) warningRoot.SetActive(inMainGame);
+            if (warningRoot.activeInHierarchy)
+            {
+                var avatar = CanInteract ? VRNetworkAvatar.LocalFor(owner.Runner) : null;
+                cctvWarning.SetDetected(avatar != null && avatar.IsSpottedByCCTV);
+            }
+        }
+        if (crazyModeUi != null)
+        {
+            var crazyRoot = crazyModeUi.gameObject;
+            bool crazy = inMainGame && world != null && world.GatesOpening;
+            if (crazy)
+            {
+                if (!crazyRoot.activeSelf) crazyRoot.SetActive(true);
+                crazyModeUi.ShowCrazyMode();
+            }
+            else if (crazyRoot.activeSelf)
+            {
+                crazyModeUi.ResetUI();
+                crazyRoot.SetActive(false);
+            }
+        }
     }
 
     /// <summary>Applies the owner-only ability snapshot sent after server-confirmed changes.</summary>

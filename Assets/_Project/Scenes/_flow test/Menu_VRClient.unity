@@ -6103,7 +6103,9 @@ PrefabInstance:
       value: VR_sheep_V6_1126
       objectReference: {fileID: 0}
     m_RemovedComponents: []
-    m_RemovedGameObjects: []
+    m_RemovedGameObjects:
+    - {fileID: 2191181597426349788, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+    - {fileID: 620352984826559383, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
