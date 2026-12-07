@@ -205,10 +205,30 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     expect(shots()).toEqual([{ type: 'item-use', requestId: 1, itemId: 'bow',
       slot: 0, index: 0, x: 0.5, y: 0.5 }]);
     expect(quantity('bow')).toBe('2');
-    expect(sound).toHaveBeenCalledWith('shoot');
     click();
     expect(shots()).toHaveLength(1);
+    expect(sound).not.toHaveBeenCalledWith('shoot');
+    channel.receive(result(shots()[0], 'launched'));
+    expect(sound).toHaveBeenCalledWith('shoot');
     expect(sound.mock.calls.filter(([name]) => name === 'shoot')).toHaveLength(1);
+  });
+
+  test('the sniper makes its own sound once only after a confirmed launch', () => {
+    ready();
+    select('sniper');
+    click();
+    const rejected = shots()[0];
+    expect(sound).not.toHaveBeenCalledWith('sniper');
+    channel.receive(result(rejected, 'no-stock'));
+    expect(sound).not.toHaveBeenCalledWith('sniper');
+    now += 201;
+    click();
+    const accepted = shots()[1];
+    channel.receive(result(accepted, 'launched'));
+    channel.receive(result(accepted, 'launched'));
+    channel.receive(result(accepted, 'hit'));
+    expect(sound.mock.calls.filter(([cue]) => cue === 'sniper')).toHaveLength(1);
+    expect(sound).not.toHaveBeenCalledWith('shoot');
   });
 
   test('last-stock snapshot clears selection before launch and impact feedback still arrives', () => {
@@ -294,6 +314,8 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     channel.readyState = 'open';
     click();
     expect(shots()).toHaveLength(1);
+    expect(sound).not.toHaveBeenCalledWith('shoot');
+    channel.receive(result(shots()[0], 'launched'));
     expect(sound).toHaveBeenCalledWith('shoot');
   });
 

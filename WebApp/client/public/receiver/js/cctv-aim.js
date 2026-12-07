@@ -140,7 +140,7 @@ export class CCTVAim {
     this.aim = aim;
     this.result.textContent = '已瞄準，發射中…';
     this.render();
-    sfx.play('shoot');
+    if (!this.itemActive || this.mode === 'crazy') sfx.play('shoot');
     return true;
   }
 
@@ -198,6 +198,8 @@ export class CCTVAim {
   showResult(message) {
     if (this.mode === 'ended' || !this.aim ||
         message.slot !== this.aim.slot || message.index !== this.aim.index) return;
+    if (message.status === 'launched' && this.mode === 'normal')
+      sfx.play(message.itemId === 'sniper' ? 'sniper' : 'shoot');
     if (['insufficient-funds', 'round-ended'].includes(message.status)) this.stopFiring();
     if (!['kill', 'hit', 'launched', 'miss'].includes(message.status)) sfx.play('unavailable');
     this.result.textContent = formatFireResult(message);
