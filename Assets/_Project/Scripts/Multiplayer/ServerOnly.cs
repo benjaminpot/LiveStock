@@ -88,6 +88,10 @@ namespace LiveStock.Multiplayer
                     managedSignaling.Add(switcher.ManagedSignalingManager);
             }
 
+            // Photon signaling follows the Fusion session name unless its settings name a room.
+            if (runner.SessionInfo != null && runner.SessionInfo.IsValid)
+                LiveStock.Streaming.PhotonSignalingSettings.SessionRoomName = runner.SessionInfo.Name;
+
             foreach (var manager in signalingManagers)
             {
                 if (manager != null && managedSignaling.Contains(manager) &&

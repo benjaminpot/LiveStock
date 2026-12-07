@@ -1,0 +1,20 @@
+{
+    "name": "LiveStock.Streaming",
+    "rootNamespace": "LiveStock.Streaming",
+    "references": [
+        "Photon.Realtime",
+        "Unity.RenderStreaming",
+        "Unity.WebRTC"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "PhotonClient.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -3,6 +3,8 @@ import { createDisplayStringArray } from "../../js/stats.js";
 import { VideoPlayer } from "../../js/videoplayer.js";
 import { RenderStreaming } from "../../module/renderstreaming.js";
 import { Signaling, WebSocketSignaling } from "../../module/signaling.js";
+import { PhotonSignaling } from "../../module/photonsignaling.js";
+import { siteConfig, getSignalingRoom } from "../../js/site-config.js";
 import { CCTVPanel } from "./cctv-panel.js";
 import { CCTVVideo } from "./cctv-video.js";
 import { CCTVAim } from "./cctv-aim.js";
@@ -18,6 +20,8 @@ import { sfx } from "./sfx.js";
 let renderstreaming;
 /** @type {boolean} */
 let useWebSocket;
+/** @type {string | undefined} */
+let signalingType;
 let roomRole = null;
 
 const roomForm = document.querySelector('[data-room-form]');
@@ -191,6 +195,7 @@ window.addEventListener('beforeunload', async () => {
 async function setup() {
   const res = await getServerConfig();
   useWebSocket = res.useWebSocket;
+  signalingType = res.signaling;
   showWarningIfNeeded(res.startupMode);
   showCodecSelect();
   roomFields.disabled = false;
@@ -222,15 +227,15 @@ async function joinRoom(event) {
   videoPlayer.createPlayer(playerDiv, lockMouseCheck);
   try {
     await setupRenderStreaming(roomCode, displayName);
-  } catch {
-    await closeRoom('連線失敗，請確認主機已啟動。');
+  } catch (error) {
+    await closeRoom(error?.name === 'SignalingError' ? error.message : '連線失敗，請確認主機已啟動。');
   }
 }
 
 async function setupRenderStreaming(roomCode, displayName) {
   codecPreferences.disabled = true;
 
-  const signaling = useWebSocket ? new WebSocketSignaling() : new Signaling();
+  const signaling = createSignaling();
   const config = getRTCConfiguration();
   const connection = new RenderStreaming(signaling, config);
   renderstreaming = connection;
@@ -247,6 +252,11 @@ async function setupRenderStreaming(roomCode, displayName) {
 
   await connection.start();
   if (renderstreaming === connection) await connection.createConnection();
+}
+
+function createSignaling() {
+  if (signalingType === 'photon') return new PhotonSignaling(siteConfig.photon, getSignalingRoom());
+  return useWebSocket ? new WebSocketSignaling() : new Signaling();
 }
 
 async function closeRoom(status) {

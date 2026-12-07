@@ -24,6 +24,7 @@ public sealed class PlayerGameplay : MonoBehaviour
     private CrazyModeUI crazyModeUi;
     private bool playerUiBound;
     private bool warningFromRig;
+    private AppleLoadingAnimation fruitWaitAnimation;
     private ConnectionManager owner;
     private DesktopTestPlayer desktop;
     private string feedback;
@@ -35,9 +36,7 @@ public sealed class PlayerGameplay : MonoBehaviour
     private NetworkWorld previousWorld;
     private bool eliminated;
     private Canvas vrGameplayCanvas;
-    private bool vrGameplayCanvasWasEnabled;
     private bool roundResultHidden;
-    private bool roundResultCanvasWasEnabled;
     [Header("Apple Ability HUD")]
     [SerializeField, Min(16f)] private float abilityIconSize = 64f;
     [SerializeField, Min(0f)] private float abilityIconSpacing = 16f;
@@ -151,34 +150,38 @@ public sealed class PlayerGameplay : MonoBehaviour
         feedbackUntil = 0;
         hovered = null;
         hoverFrame = -1;
-        if (vrGameplayCanvas != null)
-        {
-            vrGameplayCanvasWasEnabled = vrGameplayCanvas.enabled;
-            vrGameplayCanvas.enabled = false;
-        }
+        ApplyGameplayCanvasVisibility();
     }
 
     public void ResetEliminated()
     {
-        bool wasEliminated = eliminated;
         eliminated = false;
         feedbackUntil = 0;
-        if (wasEliminated && vrGameplayCanvas != null) vrGameplayCanvas.enabled = vrGameplayCanvasWasEnabled;
+        ApplyGameplayCanvasVisibility();
     }
 
     public void HideForRoundResult()
     {
-        if (roundResultHidden || vrGameplayCanvas == null) return;
         roundResultHidden = true;
-        roundResultCanvasWasEnabled = vrGameplayCanvas.enabled;
-        vrGameplayCanvas.enabled = false;
+        ApplyGameplayCanvasVisibility();
     }
 
     public void RestoreRoundResult()
     {
-        if (!roundResultHidden) return;
         roundResultHidden = false;
-        if (vrGameplayCanvas != null) vrGameplayCanvas.enabled = roundResultCanvasWasEnabled;
+        ApplyGameplayCanvasVisibility();
+    }
+
+    /// <summary>
+    /// Player_UI is hidden while eliminated or showing the round result, and visible otherwise.
+    /// Derived from both flags (instead of each caller saving/restoring the previous enabled state)
+    /// so a new round restores the UI regardless of the order the reset calls arrive in.
+    /// </summary>
+    void ApplyGameplayCanvasVisibility()
+    {
+        if (vrGameplayCanvas == null) return;
+        bool visible = !eliminated && !roundResultHidden;
+        if (vrGameplayCanvas.enabled != visible) vrGameplayCanvas.enabled = visible;
     }
 
     void Update()
@@ -204,6 +207,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         bool inBuffGame = !owner.IsDesktop && marker != null && marker.Stage == 2
             && owner.State != null && owner.State.Phase == LobbySessionState.SessionPhase.Running;
         UpdateMainGameUi(inBuffGame, world);
+        UpdateFruitWaitAnimation(owner.State == null || owner.State.Phase != LobbySessionState.SessionPhase.Running);
         if (inBuffGame) EnsureAbilityHud();
         else
         {
@@ -262,6 +266,47 @@ public sealed class PlayerGameplay : MonoBehaviour
         var eye = owner.LocalVRRig.GetComponentInChildren<WarningEyeController>(true);
         if (eye != null) { cctvWarning = eye; warningFromRig = true; }
         crazyModeUi = owner.LocalVRRig.GetComponentInChildren<CrazyModeUI>(true);
+
+        // The scene's old stateText / appleIcons references were lost when Player_UI moved into the sheep
+        // prefab, so bind FruitCounter's "state" text and Apple1-3 icons from the rig when unassigned.
+        var counter = owner.LocalVRRig.GetComponentInChildren<AppleLoadingAnimation>(true);
+        if (counter != null)
+        {
+            fruitWaitAnimation = counter;
+            if (stateText == null)
+            {
+                foreach (var text in counter.GetComponentsInChildren<TMP_Text>(true))
+                    if (text.gameObject.name == "state") { stateText = text; break; }
+                if (stateText != null)
+                {
+                    vrGameplayCanvas = stateText.GetComponentInParent<Canvas>();
+                    if (VRGameplayFont.Asset != null) stateText.font = VRGameplayFont.Asset;
+                    ApplyGameplayCanvasVisibility();
+                }
+            }
+            if (appleIcons == null || appleIcons.Length == 0 || appleIcons[0] == null)
+            {
+                var icons = new System.Collections.Generic.List<Image>();
+                for (int i = 1; i <= 3; i++)
+                {
+                    var child = counter.transform.Find("Apple" + i);
+                    var img = child != null ? child.GetComponent<Image>() : null;
+                    if (img != null) icons.Add(img);
+                }
+                if (icons.Count > 0) appleIcons = icons.ToArray();
+            }
+        }
+        if (localLocomotion == null) localLocomotion = owner.LocalVRRig.GetComponent<SheepArmSwingLocomotion>();
+        if (localHeadAnchor == null) localHeadAnchor = GetComponent<VRClientPoseSource>()?.HeadAnchor;
+    }
+
+    /// <summary>The apple "loading" pulse is only for the waiting state; in-game the icons show collection progress.</summary>
+    void UpdateFruitWaitAnimation(bool waiting)
+    {
+        if (fruitWaitAnimation == null || fruitWaitAnimation.enabled == waiting) return;
+        fruitWaitAnimation.enabled = waiting;
+        if (!waiting && appleIcons != null)
+            foreach (var icon in appleIcons) if (icon != null) icon.color = Color.white;
     }
 
     /// <summary>WarningUI and CrazyModeCanvas stay hidden outside MainGame; the crazy canvas appears with crazy mode.</summary>
@@ -440,9 +485,35 @@ public sealed class PlayerGameplay : MonoBehaviour
         rect.offsetMin = offsetMin;
         rect.offsetMax = offsetMax;
         var image = go.GetComponent<Image>();
-        image.sprite = Resources.GetBuiltinResource<Sprite>("UI/Skin/UISprite.psd");
+        image.sprite = SquareSprite;
         image.color = color;
         image.raycastTarget = false;
+    }
+
+    // Unity 6.3 no longer ships UI/Skin/Knob.psd / UISprite.psd as builtin resources, so build them once.
+    static Sprite circleSprite, squareSprite;
+    static Sprite CircleSprite => circleSprite != null ? circleSprite : circleSprite = BuildSprite(64, true);
+    static Sprite SquareSprite => squareSprite != null ? squareSprite : squareSprite = BuildSprite(4, false);
+
+    static Sprite BuildSprite(int size, bool circle)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        var pixels = new Color32[size * size];
+        float r = size * 0.5f;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float a = 1f;
+                if (circle)
+                {
+                    float d = Mathf.Sqrt((x + 0.5f - r) * (x + 0.5f - r) + (y + 0.5f - r) * (y + 0.5f - r));
+                    a = Mathf.Clamp01(r - d);
+                }
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+            }
+        tex.SetPixels32(pixels);
+        tex.Apply(false, true);
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
     }
 
     Image CreateAbilityImage(RectTransform parent, string name, Vector2 min, Vector2 max, Vector2 inset)
@@ -455,7 +526,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         rect.offsetMin = inset;
         rect.offsetMax = -inset;
         var image = go.GetComponent<Image>();
-        image.sprite = Resources.GetBuiltinResource<Sprite>("UI/Skin/Knob.psd");
+        image.sprite = CircleSprite;
         image.raycastTarget = false;
         return image;
     }

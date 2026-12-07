@@ -14,9 +14,26 @@ public class AppleLoadingAnimation : MonoBehaviour
     private Color activeColor = Color.white;
     private Color inactiveColor = new Color(1f, 1f, 1f, 0.2f);
 
+    private Coroutine animateRoutine;
+
     private void OnEnable()
     {
-        StartCoroutine(AnimateApples());
+        animateRoutine = StartCoroutine(AnimateApples());
+    }
+
+    // Disabling a MonoBehaviour does not stop its coroutines, so stop the pulse explicitly
+    // and leave every apple fully lit for the in-game collection counter.
+    private void OnDisable()
+    {
+        if (animateRoutine != null)
+        {
+            StopCoroutine(animateRoutine);
+            animateRoutine = null;
+        }
+
+        foreach (Image apple in new[] { apple1, apple2, apple3 })
+            if (apple != null)
+                apple.color = activeColor;
     }
 
     private IEnumerator AnimateApples()
