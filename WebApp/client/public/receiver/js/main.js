@@ -114,7 +114,7 @@ cctvPanel.onMissionStatus = state => {
   if (!state.winner) return;
   cctvAim.stopFiring();
   roundResultTitle.textContent = state.winner === 'vr'
-    ? (roomRole === 'spectator' ? '本局結束' : '獵殺方輸')
+    ? '獵殺方落敗'
     : (roomRole === 'spectator' ? '本局結束：獵殺方獲勝' : '獵殺方獲勝');
   roundResult.hidden = false;
 };
