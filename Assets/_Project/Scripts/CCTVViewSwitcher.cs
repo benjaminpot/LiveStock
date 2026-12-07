@@ -508,8 +508,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             foreach (var monitor in state.Monitors)
             {
                 if (monitor.Viewers <= 0 || monitor.Overheated) continue;
-                bool appleNext = audienceVote.RoundId % 2 == 1 && world != null && world.CanAddAudienceApple;
-                audienceVote.Open(now, appleNext ? CCTVAudienceVote.EventKind.ExtraApple : CCTVAudienceVote.EventKind.CameraBlur);
+                audienceVote.Open(now, world != null && world.CanAddAudienceApple);
                 break;
             }
             return;

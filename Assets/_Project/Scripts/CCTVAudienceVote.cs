@@ -28,11 +28,11 @@ internal sealed class CCTVAudienceVote
     internal Choice VotedFor(int spectator) => ballotBySpectator.TryGetValue(spectator, out var choice) ? choice : Choice.None;
     internal bool IsDisrupted(double now) => now < disruptionEndsAt;
 
-    internal void Open(double now, EventKind kind)
+    internal void Open(double now, bool canAddApple)
     {
         if (!CanOpen(now)) return;
         RoundId++;
-        Kind = kind;
+        Kind = canAddApple && UnityEngine.Random.Range(0, 2) == 0 ? EventKind.ExtraApple : EventKind.CameraBlur;
         closesAt = now + VotingSeconds;
     }
 
