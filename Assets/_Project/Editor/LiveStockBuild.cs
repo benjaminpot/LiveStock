@@ -71,22 +71,47 @@ public static class LiveStockBuild
 
     // ------------------------------------------------------------------
 
-    static string ServerBat(string exe, string webAppRel) =>
+    // Template for Start-Server.bat. @@EXE@@ and @@WEBAPP@@ are replaced below.
+    // Keep this ASCII-only: cmd reads the file with the console code page.
+    const string ServerBatTemplate =
         "@echo off\r\n" +
+        "chcp 65001 >nul\r\n" +
         "cd /d \"%~dp0\"\r\n" +
         "rem ===== Fusion room settings (VR clients and web must use the same room) =====\r\n" +
         "set ROOM=LIVESTOCK-DEV\r\n" +
         "set REGION=asia\r\n" +
+        "rem ===== Viewer page links (printed below and saved to viewer-links.txt) =====\r\n" +
+        "rem VIEWERURL : your GitHub Pages address, ending with /   e.g. https://USER.github.io/REPO/\r\n" +
+        "rem HUNTERKEY : fixed key for the hunter link. Leave empty for a new random key each start.\r\n" +
+        "set VIEWERURL=\r\n" +
+        "set HUNTERKEY=\r\n" +
         "rem ===== WebApp folder, relative to this .bat (leave as is if not used) =====\r\n" +
-        $"set WEBAPP={webAppRel}\r\n" +
+        "set WEBAPP=@@WEBAPP@@\r\n" +
+        "set LOG=%~dp0server.log\r\n" +
         "\r\n" +
         "if exist \"%WEBAPP%\\package.json\" (\r\n" +
         "  start \"LiveStock WebApp\" cmd /k \"cd /d \"%WEBAPP%\" && npm run build && npm start\"\r\n" +
         ") else (\r\n" +
         "  echo WebApp not found at %WEBAPP%, starting Unity server only.\r\n" +
         ")\r\n" +
-        // The server needs a real GPU window (CCTV renders to WebRTC), so no -batchmode.
-        $"start \"\" \"{exe}\" -flow-server -room \"%ROOM%\" -region \"%REGION%\" -screen-width 1280 -screen-height 720 -screen-fullscreen 0\r\n";
+        "\r\n" +
+        "set EXTRA=\r\n" +
+        "if defined VIEWERURL set EXTRA=%EXTRA% -viewerUrl \"%VIEWERURL%\"\r\n" +
+        "if defined HUNTERKEY set EXTRA=%EXTRA% -hunterKey \"%HUNTERKEY%\"\r\n" +
+        "\r\n" +
+        "if exist \"%LOG%\" move /y \"%LOG%\" \"%~dp0server.prev.log\" >nul\r\n" +
+        "rem The server needs a real GPU window (CCTV renders to WebRTC), so no -batchmode.\r\n" +
+        "start \"\" \"@@EXE@@\" -flow-server -room \"%ROOM%\" -region \"%REGION%\" -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -logFile \"%LOG%\"%EXTRA%\r\n" +
+        "\r\n" +
+        "echo Unity server started. Key lines from %LOG% are shown below.\r\n" +
+        "echo Viewer links appear once the match reaches MainGame, and are saved to viewer-links.txt.\r\n" +
+        "echo You can close this window at any time; the server keeps running.\r\n" +
+        "echo.\r\n" +
+        "powershell -NoProfile -ExecutionPolicy Bypass -Command \"$log='%LOG%'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; while(-not (Test-Path -LiteralPath $log)){Start-Sleep 1}; Get-Content -LiteralPath $log -Encoding UTF8 -Wait | Where-Object { $_ -match 'ViewerLinks|PhotonSignaling|Signaling:|ServerConnectionManager|ServerOnly|Exception' }\"\r\n" +
+        "pause\r\n";
+
+    static string ServerBat(string exe, string webAppRel) =>
+        ServerBatTemplate.Replace("@@EXE@@", exe).Replace("@@WEBAPP@@", webAppRel);
 
     static string RelativeWebApp(string batDir)
     {

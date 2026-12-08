@@ -340,7 +340,11 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         // Set before ServerOnly starts signaling, so the hunter link can be logged on join.
         // A generated key lives for the whole run: scene copies and reloads must not
         // invalidate a hunter link that was already handed out.
-        if (!string.IsNullOrWhiteSpace(hunterKey))
+        // Priority: -hunterKey command line, then the Inspector value, then a generated key.
+        string commandLineKey = LiveStock.Streaming.ViewerLinks.ReadCommandLine("-hunterKey");
+        if (!string.IsNullOrEmpty(commandLineKey))
+            LiveStock.Streaming.ViewerLinks.HunterKey = commandLineKey;
+        else if (!string.IsNullOrWhiteSpace(hunterKey))
             LiveStock.Streaming.ViewerLinks.HunterKey = hunterKey.Trim();
         else if (string.IsNullOrEmpty(LiveStock.Streaming.ViewerLinks.HunterKey))
             LiveStock.Streaming.ViewerLinks.HunterKey = LiveStock.Streaming.ViewerLinks.CreateKey();
