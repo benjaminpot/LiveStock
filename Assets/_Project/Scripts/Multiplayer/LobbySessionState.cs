@@ -11,6 +11,9 @@ public sealed class LobbySessionState : NetworkBehaviour
     public enum RoundWinner { None, Hunters, VRPlayers }
     /// <summary>Fallback round length; server_config.yml round.durationSeconds replaces it per server.</summary>
     public const int DefaultRoundDurationSeconds = 180;
+    /// <summary>Fallback crazy-mode countdown; server_config.yml round.crazyModeSeconds replaces it per server.</summary>
+    public const int DefaultCrazyModeSeconds = 60;
+    int crazyModeSeconds = DefaultCrazyModeSeconds; // Server only.
     [Networked] public SessionPhase Phase { get; set; }
     /// <summary>Round length chosen by the Server (replicated so every client clock agrees).</summary>
     [Networked] public int RoundDurationSeconds { get; private set; }
@@ -38,7 +41,7 @@ public sealed class LobbySessionState : NetworkBehaviour
     public bool CanStart => ReadyAt(SessionPhase.AwaitingStart) && World != null && World.HasActiveVRPlayers;
     int RoundLength => RoundDurationSeconds > 0 ? RoundDurationSeconds : DefaultRoundDurationSeconds;
     public int RemainingSeconds => Phase == SessionPhase.Running
-        ? Mathf.Clamp(Mathf.CeilToInt(RoundTimer.RemainingTime(Runner) ?? 0f), 0, RoundLength)
+        ? Mathf.Clamp(Mathf.CeilToInt(RoundTimer.RemainingTime(Runner) ?? 0f), 0, 3600)
         : Phase == SessionPhase.Ended ? 0 : RoundLength;
     public string ClockText => $"{RemainingSeconds / 60:0}:{RemainingSeconds % 60:00}";
 
@@ -49,6 +52,13 @@ public sealed class LobbySessionState : NetworkBehaviour
         RoundTimer = TickTimer.CreateFromSeconds(Runner, RoundLength);
         Phase = SessionPhase.Running;
         return true;
+    }
+
+    /// <summary>Server: crazy mode replaces the remaining round time with round.crazyModeSeconds.</summary>
+    public void StartCrazyModeCountdown()
+    {
+        if (!Object.HasStateAuthority || Phase != SessionPhase.Running) return;
+        RoundTimer = TickTimer.CreateFromSeconds(Runner, crazyModeSeconds);
     }
 
     public void EndHuntersWin()
@@ -105,6 +115,7 @@ public sealed class LobbySessionState : NetworkBehaviour
     void ApplyServerConfig()
     {
         RoundDurationSeconds = ServerConfig.Int(ServerConfigKeys.RoundDurationSeconds, DefaultRoundDurationSeconds, 10, 3600);
+        crazyModeSeconds = ServerConfig.Int(ServerConfigKeys.RoundCrazyModeSeconds, DefaultCrazyModeSeconds, 5, 3600);
         PlayerMaxSpeed = ServerConfig.Float(ServerConfigKeys.PlayerMaxSpeed, 0f, 0f, 20f);
         PlayerAcceleration = ServerConfig.Float(ServerConfigKeys.PlayerAcceleration, 0f, 0f, 100f);
         PlayerDeceleration = ServerConfig.Float(ServerConfigKeys.PlayerDeceleration, 0f, 0f, 100f);

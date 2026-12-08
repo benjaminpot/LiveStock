@@ -358,10 +358,10 @@ public class ConnectionManager : MonoBehaviour
     {
         var state = IsConnected ? State : null;
         var marker = IsConnected && !Runner.IsSceneManagerBusy ? FlowSceneMarker.For(Runner) : null;
-        // With random spawn points, wait until the Server's slot replicates so rig and avatar agree.
+        // Wait until the Server's spawn slot replicates so rig and avatar agree (random point or line place).
         int spawnSlot = -1;
         bool waitingForSpawnSlot = false;
-        if (marker != null && marker.Stage != shownStage && !IsDesktop && marker.HasRandomSpawns)
+        if (marker != null && marker.Stage != shownStage && !IsDesktop)
         {
             var world = NetworkWorld.For(Runner);
             spawnSlot = world != null ? world.SpawnSlotFor(Runner.LocalPlayer) : -1;

@@ -33,23 +33,25 @@ network:                        # ※ 改了要重開 Server；影響「所有�
   serverSendInterval: default   # 目前 1；Server 每幾個 tick 送一次狀態（1 = 每 tick，2 = 減半）
 
 round:
-  durationSeconds: default      # 目前 180；回合秒數，10–3600
-  requiredFruitCount: default   # 目前 3；過關需要的真蘋果數，1–64
+  durationSeconds: 300      # 目前 180；回合秒數，10–3600
+  requiredFruitCount: 4   # 目前 3；過關需要的真蘋果數，1–64
+  crazyModeSeconds: default     # 目前 60；瘋狂模式（蘋果收集完、門打開）倒數秒數，5–3600。
+                                #   進入瘋狂模式時回合計時直接重設為這個秒數，歸零＝獵人勝
 
 player:                         # 由 Server 同步給每個 Client
-  maxSpeed: default             # 目前 2；VR 羊最高移動速度（公尺/秒），0–20
+  maxSpeed: 4             # 目前 2；VR 羊最高移動速度（公尺/秒），0–20
   acceleration: default         # 目前 2.8；加速度（公尺/秒²）
   deceleration: default         # 目前 3.8；減速度（公尺/秒²），也影響到點煞車
   turnSpeed: default            # 目前 55；轉向速度（度/秒），同時套用到搖桿轉向
   desktopMoveSpeed: default     # 目前 3；PC 測試玩家移動速度（Shift 為兩倍）
 
 apples:
-  total: default                # 目前 30（MainGame）；隨機散布的蘋果總數，0–64，0 = 不生成
+  total: 50                # 目前 30（MainGame）；隨機散布的蘋果總數，0–64，0 = 不生成
   real: default                 # 目前 10（MainGame）；其中真蘋果數，其餘吃了變大便。
                                 #   會自動補到至少 round.requiredFruitCount 顆
   minSpacing: default           # 目前 6.42（MainGame）；蘋果彼此最小距離（公尺），放不下會自動放寬
   seed: default                 # 目前 0；蘋果位置亂數種子，0 = 每回合不同，其他值 = 固定位置
-  nearbyRadius: default         # 目前 2；HUD「附近真蘋果」的偵測半徑（公尺）
+  nearbyRadius: 5         # 目前 2；HUD「附近真蘋果」的偵測半徑（公尺）
   fixedFakeCount: default       # 目前 0；場景固定位置蘋果（MapNetworkSetup Scene Objects）中的假蘋果數
 
 buff:                           # 吃蘋果獲得的能力
@@ -60,7 +62,7 @@ buff:                           # 吃蘋果獲得的能力
   escapeSprintMultiplier: default   # 目前 2；逃跑衝刺速度倍率，1–10
 
 npc:
-  count: default                # 目前 35（MainGame，Group 的 Min/Max）；NPC 總數，0–200。
+  count: 50                # 目前 35（MainGame，Group 的 Min/Max）；NPC 總數，0–200。
                                 #   有設定時取代場景上各 Group 的 Min/Max，平均隨機分配到各 Group
   maxNetworked: default         # 目前 60；NPC 數量上限（count 會被限制在這個值以內）
   seed: default                 # 目前 1049；NPC 位置亂數種子，0 = 每回合不同

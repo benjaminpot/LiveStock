@@ -1,4 +1,4 @@
-﻿using Fusion;
+using Fusion;
 using UnityEngine;
 using System.Collections.Generic;
 
@@ -24,20 +24,21 @@ public sealed class FlowSceneMarker : MonoBehaviour
     }
     public bool HasRandomSpawns => RandomSpawnCount > 0;
 
-    /// <summary>Keep each player's local rig and server avatar at the same distinct starting position.</summary>
-    public Vector3 VRSpawnPosition(int playerId) => VRSpawnPoint.position
-        + VRSpawnPoint.rotation * (Vector3.right * Mathf.Max(0, playerId - 1) * VRSpawnSpacing);
+    /// <summary>Position <paramref name="lineIndex"/> (0-based) in the single-line layout beside VRSpawnPoint.</summary>
+    public Vector3 VRSpawnPosition(int lineIndex) => VRSpawnPoint.position
+        + VRSpawnPoint.rotation * (Vector3.right * Mathf.Max(0, lineIndex) * VRSpawnSpacing);
 
     /// <summary>
-    /// Resolves a VR start pose. With random points, <paramref name="randomSlot"/> is the Server-assigned slot;
-    /// slots beyond the point count reuse points with a sideways offset so extra players never overlap.
+    /// Resolves a VR start pose from the Server-assigned <paramref name="randomSlot"/>. With random points,
+    /// slots beyond the point count reuse points with a sideways offset so extra players never overlap; without
+    /// them the slot is the place in the line. A missing slot (-1) falls back to the PlayerId.
     /// </summary>
     public void GetVRSpawnPose(int playerId, int randomSlot, out Vector3 position, out Quaternion rotation)
     {
         int count = RandomSpawnCount;
         if (count == 0 || randomSlot < 0)
         {
-            position = VRSpawnPosition(playerId);
+            position = VRSpawnPosition(randomSlot >= 0 ? randomSlot : playerId - 1);
             rotation = VRSpawnPoint.rotation;
             return;
         }

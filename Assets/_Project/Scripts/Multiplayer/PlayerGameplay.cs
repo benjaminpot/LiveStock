@@ -348,6 +348,11 @@ public sealed class PlayerGameplay : MonoBehaviour
         var eye = owner.LocalVRRig.GetComponentInChildren<WarningEyeController>(true);
         if (eye != null) { cctvWarning = eye; warningFromRig = true; }
         crazyModeUi = owner.LocalVRRig.GetComponentInChildren<CrazyModeUI>(true);
+        // Build the hidden crazy-mode texts now: the CJK font atlas is dynamic, and generating its glyphs the
+        // first time the warning panel appears caused a visible hitch on the headset when crazy mode began.
+        if (crazyModeUi != null)
+            foreach (var text in crazyModeUi.GetComponentsInChildren<TMP_Text>(true))
+                text.ForceMeshUpdate(ignoreActiveState: true, forceTextReparsing: true);
 
         // The scene's old stateText / appleIcons references were lost when Player_UI moved into the sheep
         // prefab, so bind FruitCounter's "state" text and Apple1-3 icons from the rig when unassigned.

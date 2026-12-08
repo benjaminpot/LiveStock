@@ -22560,7 +22560,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1315939619}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: afbbf1adab9fc48109e232d3a814294c, type: 3}
+  m_Script: {fileID: 11500000, guid: 571966dbb3eb4bcaab38c6e63d54ab3c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CrazyModeLightingController
   normalSkybox: {fileID: 2100000, guid: 6a9a29d807a43624b8d8758de7c530d6, type: 2}

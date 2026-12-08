@@ -148,7 +148,9 @@ public sealed class CrazyModeLightingController : MonoBehaviour
 
     void Awake()
     {
-        originalSettings = new RenderSettingsSnapshot();
+        // RenderSettings are captured on the first replicated state instead (see ApplyReplicatedState): during a
+        // Single scene load Awake can run before this scene becomes active, so RenderSettings still hold the
+        // previous scene's ambient values here.
         if (directionalLight != null)
         {
             originalDirectionalIntensity = directionalLight.intensity;
@@ -170,6 +172,7 @@ public sealed class CrazyModeLightingController : MonoBehaviour
         if (!hasReceivedState)
         {
             hasReceivedState = true;
+            originalSettings = new RenderSettingsSnapshot();
             appliedCrazyMode = crazy;
             if (crazy) ApplyCrazyModeImmediately();
             else ApplyNormalMode();
@@ -223,6 +226,7 @@ public sealed class CrazyModeLightingController : MonoBehaviour
 
     void ApplyEnvironment(float progress)
     {
+        if (originalSettings == null) return;
         if (directionalLight != null)
         {
             directionalLight.intensity = Mathf.Lerp(originalDirectionalIntensity,
@@ -296,7 +300,7 @@ public sealed class CrazyModeLightingController : MonoBehaviour
     void ApplyNormalMode()
     {
         StopAnimations();
-        originalSettings.Restore();
+        originalSettings?.Restore();
         if (directionalLight != null)
         {
             directionalLight.intensity = originalDirectionalIntensity;
@@ -329,7 +333,9 @@ public sealed class CrazyModeLightingController : MonoBehaviour
 
     void OnDestroy()
     {
-        ApplyNormalMode();
+        // Not ApplyNormalMode: during a scene change RenderSettings already belong to the next scene,
+        // so restoring this scene's ambient/skybox here would overwrite the Lobby's lighting.
+        StopAnimations();
         foreach (var lamp in warningLamps)
             if (lamp != null) lamp.RestoreEmission();
         foreach (var lamp in gateWhiteEmissions)
