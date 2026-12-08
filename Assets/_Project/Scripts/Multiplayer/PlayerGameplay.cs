@@ -143,6 +143,22 @@ public sealed class PlayerGameplay : MonoBehaviour
         owner.SetGameplayFeedback(message);
     }
 
+    /// <summary>Server admin rescue: moves this client's own rig (or desktop player) to the given feet pose.</summary>
+    public void ApplyServerTeleport(Vector3 position, Quaternion rotation)
+    {
+        if (owner == null) return;
+        if (owner.IsDesktop)
+        {
+            if (desktop == null) desktop = GetComponentInChildren<DesktopTestPlayer>(true);
+            if (desktop != null) desktop.transform.SetPositionAndRotation(position, rotation);
+            return;
+        }
+        if (owner.LocalVRRig == null) return;
+        if (localLocomotion == null) localLocomotion = owner.LocalVRRig.GetComponent<SheepArmSwingLocomotion>();
+        if (localLocomotion != null) localLocomotion.TeleportTo(position, rotation);
+        else owner.LocalVRRig.transform.SetPositionAndRotation(position, rotation);
+    }
+
     public void MarkEliminated()
     {
         ResetLocalAbilities();

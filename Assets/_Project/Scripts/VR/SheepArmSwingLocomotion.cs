@@ -113,9 +113,26 @@ namespace LiveStock.VR
             pendingJumpVelocity = 0f;
         }
 
+        /// <summary>
+        /// Instantly moves the player's feet to a server-chosen point (admin rescue). Uses the locomotor's
+        /// absolute teleport so the character controller, player origin and falling velocity reset together.
+        /// </summary>
+        public void TeleportTo(Vector3 feet, Quaternion rotation)
+        {
+            ClearDestination();
+            if (locomotor == null || !locomotor.isActiveAndEnabled)
+            {
+                transform.SetPositionAndRotation(feet, rotation);
+                return;
+            }
+            locomotor.Velocity = Vector3.zero;
+            locomotor.HandleLocomotionEvent(new LocomotionEvent(GetInstanceID(), new Pose(feet, rotation),
+                LocomotionEvent.TranslationType.Absolute, LocomotionEvent.RotationType.Absolute));
+        }
+
         private void Awake()
         {
-            characterController = locomotor.GetComponent<Oculus.Interaction.Locomotion.CharacterController>();
+            characterController =locomotor.GetComponent<Oculus.Interaction.Locomotion.CharacterController>();
             thumbstickAims = Array.ConvertAll(destinationInteractors, interactor => new ThumbstickAim(interactor));
         }
 

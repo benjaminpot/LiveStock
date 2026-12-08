@@ -52,6 +52,14 @@ public sealed class NetworkWorld : NetworkBehaviour
     
         public bool HasHead;
         public Vector3 HeadPosition, HeadForward;
+
+        // Server admin rescue bookkeeping (never replicated).
+        public bool HasStillAnchor;
+        public Vector3 StillAnchor;
+        public float StillSince;
+        public bool AdminTeleportPending;
+        public Vector3 AdminTeleportTarget;
+        public TickTimer AdminTeleportTimer;
     }
 
     [Header("Apples")]
@@ -458,6 +466,22 @@ public sealed class NetworkWorld : NetworkBehaviour
         entry.HeadForward = rootRotation * input.Pose.ViewHeadRotation.normalized * Vector3.forward;
         entry.HasHead = true;
 
+        // After an admin teleport, poses sampled before the client moved its rig are still in flight;
+        // ignore them so the avatar does not snap back, until the client reports the new position.
+        if (entry.AdminTeleportPending)
+        {
+            bool arrived = (input.Pose.RootPosition - entry.AdminTeleportTarget).sqrMagnitude < 4f;
+            if (arrived || entry.AdminTeleportTimer.ExpiredOrNotRunning(Runner)) entry.AdminTeleportPending = false;
+            if (!arrived && entry.AdminTeleportPending) { entry.HasPreviousBodyCenter = false; return; }
+        }
+        Vector3 root = input.Pose.RootPosition;
+        if (!entry.HasStillAnchor || (root - entry.StillAnchor).sqrMagnitude > AdminStillRadius * AdminStillRadius)
+        {
+            entry.StillAnchor = root;
+            entry.StillSince = Runner.SimulationTime;
+            entry.HasStillAnchor = true;
+        }
+
         if (entry.IsVR) entry.Avatar.GetComponent<VRNetworkAvatar>().SetPose(input.Pose);
         else entry.Avatar.transform.SetPositionAndRotation(input.Pose.RootPosition, input.Pose.RootRotation.normalized);
         acceptedInputCount++;
@@ -470,6 +494,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         entry.HasPreviousBodyCenter = false;
         entry.InputExpiry = default;
         entry.HasHead = false;
+        entry.HasStillAnchor = false;
         if (entry.IsVR && entry.Avatar != null && entry.Avatar.IsValid)
             entry.Avatar.GetComponent<VRNetworkAvatar>().SetTrackingValid(false);
     }
@@ -496,18 +521,179 @@ public sealed class NetworkWorld : NetworkBehaviour
             return false;
         }
 
+        EliminateEntry(player, entry, announce: true);
+        return true;
+    }
+
+    /// <summary>Server: removes a VR player's avatar and ends the round when nobody is left.</summary>
+    void EliminateEntry(PlayerRef player, PlayerEntry entry, bool announce)
+    {
+        var avatarObject = entry.Avatar;
         entry.Eliminated = true;
         entry.Body = default;
         entry.InputExpiry = default;
         entry.Avatar = null;
+        entry.AdminTeleportPending = false;
+        entry.HasStillAnchor = false;
         bool lastPlayer = !HasActiveVRPlayers;
         if (lastPlayer) state.EndHuntersWin();
         RPC_PlayerEliminated(player, lastPlayer);
-        Runner.Despawn(avatar.Object);
+        if (avatarObject != null && avatarObject.IsValid) Runner.Despawn(avatarObject);
         RefreshAliveVRPlayerCount();
-        if (cctv != null)
+        if (announce && cctv != null)
             cctv.BroadcastSystemMessage($"VR 玩家 {player.PlayerId} 被抓了！");
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Server admin rescue (used by ServerAdminPanel). Nothing here is visible to CCTV or other players.
+    // ---------------------------------------------------------------------------------------------
+
+    const float AdminStillRadius = 0.15f;
+    const float AdminTeleportGraceSeconds = 2f;
+    const float AdminBelowMapMargin = 3f;
+
+    /// <summary>Read-only view of one registered player for the server admin panel.</summary>
+    public struct AdminPlayerSnapshot
+    {
+        public PlayerRef Player;
+        public bool IsVR, Eliminated, HasAvatar, InputActive, BelowMap, TeleportPending;
+        public int Stage, PersonalApples;
+        public bool Shield, Sprint;
+        public Vector3 Position;
+        public float NearestSpawnDistance, StillSeconds, RttMs;
+    }
+
+    /// <summary>Server: fills <paramref name="into"/> with every registered player, ordered by PlayerId.</summary>
+    public void GetAdminSnapshots(List<AdminPlayerSnapshot> into)
+    {
+        into.Clear();
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority) return;
+        var marker = Runner.IsSceneManagerBusy ? null : FlowSceneMarker.For(Runner);
+        float belowY = AdminBelowMapY(marker);
+        foreach (var pair in players)
+        {
+            var entry = pair.Value;
+            bool hasAvatar = entry.Avatar != null && entry.Avatar.IsValid;
+            Vector3 position = hasAvatar ? entry.Avatar.transform.position : Vector3.zero;
+            float spawnDistance = -1f;
+            if (hasAvatar && marker != null && TryFindNearestSpawn(pair.Key, entry, marker, position, out var spawn, out _))
+                spawnDistance = Vector3.Distance(position, spawn);
+            double rtt = 0;
+            try { rtt = Runner.GetPlayerRtt(pair.Key); } catch { }
+            into.Add(new AdminPlayerSnapshot
+            {
+                Player = pair.Key,
+                IsVR = entry.IsVR,
+                Eliminated = entry.Eliminated,
+                HasAvatar = hasAvatar,
+                InputActive = !entry.InputExpiry.ExpiredOrNotRunning(Runner),
+                BelowMap = hasAvatar && position.y < belowY,
+                TeleportPending = entry.AdminTeleportPending,
+                Stage = entry.Stage,
+                PersonalApples = entry.PersonalAppleCount,
+                Shield = entry.ShieldAvailable,
+                Sprint = entry.SprintAvailable,
+                Position = position,
+                NearestSpawnDistance = spawnDistance,
+                StillSeconds = entry.HasStillAnchor ? Runner.SimulationTime - entry.StillSince : 0f,
+                RttMs = (float)(rtt * 1000.0),
+            });
+        }
+        into.Sort((a, b) => a.Player.PlayerId.CompareTo(b.Player.PlayerId));
+    }
+
+    /// <summary>Height under which a player is considered to have fallen through the map.</summary>
+    float AdminBelowMapY(FlowSceneMarker marker)
+    {
+        if (marker == null || marker.VRSpawnPoint == null) return float.NegativeInfinity;
+        float lowest = marker.VRSpawnPoint.position.y;
+        if (marker.RandomSpawnPoints != null)
+            foreach (var point in marker.RandomSpawnPoints)
+                if (point != null) lowest = Mathf.Min(lowest, point.position.y);
+        return lowest - AdminBelowMapMargin;
+    }
+
+    /// <summary>Nearest spawn point by horizontal distance (a fallen player's height would skew a 3D distance).</summary>
+    bool TryFindNearestSpawn(PlayerRef player, PlayerEntry entry, FlowSceneMarker marker, Vector3 from,
+        out Vector3 position, out Quaternion rotation)
+    {
+        position = default;
+        rotation = Quaternion.identity;
+        if (marker == null || marker.VRSpawnPoint == null) return false;
+        if (!entry.IsVR || marker.RandomSpawnCount == 0)
+        {
+            GetSpawnPose(player, entry, marker, out position, out rotation);
+            return true;
+        }
+        float best = float.MaxValue;
+        foreach (var point in marker.RandomSpawnPoints)
+        {
+            if (point == null) continue;
+            Vector3 offset = point.position - from;
+            offset.y = 0f;
+            if (offset.sqrMagnitude >= best) continue;
+            best = offset.sqrMagnitude;
+            position = point.position;
+            rotation = point.rotation;
+        }
+        return best < float.MaxValue;
+    }
+
+    /// <summary>Server: moves a stuck or fallen player to the nearest spawn point.</summary>
+    public bool AdminTeleportToNearestSpawn(PlayerRef player, out string result)
+    {
+        result = "失敗";
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority) return false;
+        if (Runner.IsSceneManagerBusy || state.Phase == LobbySessionState.SessionPhase.LoadingMainGame)
+        { result = "場景載入中"; return false; }
+        if (!players.TryGetValue(player, out var entry) || !Runner.ActivePlayers.Contains(player))
+        { result = "玩家不存在"; return false; }
+        if (entry.Eliminated || entry.Avatar == null || !entry.Avatar.IsValid)
+        { result = "玩家沒有角色（已淘汰或尚未生成）"; return false; }
+        var marker = FlowSceneMarker.For(Runner);
+        if (marker == null || marker.Stage != entry.Stage)
+        { result = "找不到目前場景的重生點"; return false; }
+        Vector3 from = entry.Avatar.transform.position;
+        if (!TryFindNearestSpawn(player, entry, marker, from, out var position, out var rotation))
+        { result = "場景沒有重生點"; return false; }
+
+        if (entry.Avatar.TryGetComponent<NetworkTransform>(out var networkTransform))
+            networkTransform.Teleport(position, rotation);
+        else entry.Avatar.transform.SetPositionAndRotation(position, rotation);
+        entry.Avatar.GetComponent<NetworkTargetPose>()?.ResetPose();
+        entry.HasPreviousBodyCenter = false;
+        entry.HasStillAnchor = false;
+        entry.AdminTeleportPending = true;
+        entry.AdminTeleportTarget = position;
+        entry.AdminTeleportTimer = TickTimer.CreateFromSeconds(Runner, AdminTeleportGraceSeconds);
+        RPC_AdminTeleport(player, position, rotation);
+        result = $"已傳送到 ({position.x:0.0}, {position.y:0.0}, {position.z:0.0})";
+        Debug.Log($"[ServerAdmin] Teleported player {player.PlayerId} from {from} to {position}.", this);
         return true;
+    }
+
+    /// <summary>Server: eliminates a VR player regardless of shield. No CCTV announcement.</summary>
+    public bool AdminEliminate(PlayerRef player, out string result)
+    {
+        result = "失敗";
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority) return false;
+        if (state.Phase != LobbySessionState.SessionPhase.Running || Runner.IsSceneManagerBusy)
+        { result = "只能在遊戲進行中使用"; return false; }
+        if (!players.TryGetValue(player, out var entry) || !Runner.ActivePlayers.Contains(player))
+        { result = "玩家不存在"; return false; }
+        if (!entry.IsVR || entry.Stage != 2 || entry.Eliminated)
+        { result = "只能淘汰主遊戲中存活的 VR 玩家"; return false; }
+        EliminateEntry(player, entry, announce: false);
+        result = "已判定死亡";
+        Debug.Log($"[ServerAdmin] Eliminated player {player.PlayerId}.", this);
+        return true;
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    void RPC_AdminTeleport(PlayerRef player, Vector3 position, Quaternion rotation)
+    {
+        if (Runner.LocalPlayer != player) return;
+        ConnectionManager.For(Runner)?.GetComponent<PlayerGameplay>()?.ApplyServerTeleport(position, rotation);
     }
 
     internal void PlayBombBlast(Vector3 center, float radius)
