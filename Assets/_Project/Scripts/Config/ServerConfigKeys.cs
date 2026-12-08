@@ -15,6 +15,7 @@ namespace LiveStock.Config
         // 回合
         public const string RoundDurationSeconds = "round.durationSeconds";
         public const string RoundRequiredFruitCount = "round.requiredFruitCount";
+        public const string RoundCrazyModeSeconds = "round.crazyModeSeconds";
 
         // 玩家（同步給 Client）
         public const string PlayerMaxSpeed = "player.maxSpeed";

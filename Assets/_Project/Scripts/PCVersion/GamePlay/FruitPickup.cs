@@ -175,7 +175,8 @@ public class FruitPickup : NetworkBehaviour
                 visual.gameObject.SetActive(!hideApple);
         }
         foreach (var collider in colliders) collider.enabled = !IsCollected;
-        if (rayInteractable != null) rayInteractable.enabled = !IsCollected;
+        // Apples are eaten head-down; controller rays are reserved for UI (GameMenu) and never target apples.
+        if (rayInteractable != null) rayInteractable.enabled = false;
         if (poopVisual != null) poopVisual.SetActive(showPoop);
 
         if (!playTransitionSound || !justCollected || eatingAudioSource == null) return;

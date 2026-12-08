@@ -1,5 +1,7 @@
+using Oculus.Interaction;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
@@ -79,6 +81,8 @@ namespace LiveStock.VR
         public void Open()
         {
             if (panel == null || quitting) return;
+            // The panel's PointableCanvas registers with a PointableCanvasModule when it becomes active.
+            EnsurePointableCanvasModule();
             ShowMain();
             panel.SetActive(true);
         }
@@ -104,6 +108,28 @@ namespace LiveStock.VR
             SetActive(quitButton, false);
             SetActive(cancelButton, true);
             SetActive(confirmQuitButton, true);
+        }
+
+        /// <summary>
+        /// Ray clicks on world-space UI need a PointableCanvasModule on the active EventSystem. Only the
+        /// Menu_VRClient scene has one, and it is unloaded once the client joins the Lobby/MainGame, so the
+        /// in-game menu adds one (on the scene's EventSystem, or on its own EventSystem kept with the rig).
+        /// </summary>
+        void EnsurePointableCanvasModule()
+        {
+            if (FindAnyObjectByType<PointableCanvasModule>(FindObjectsInactive.Include) != null) return;
+            var system = EventSystem.current;
+            if (system == null)
+            {
+                var go = new GameObject("VR Menu EventSystem", typeof(EventSystem));
+                // The rig (under its ConnectionManager) survives scene loads, so this EventSystem does too.
+                go.transform.SetParent(connection != null ? connection.transform : transform, false);
+                system = go.GetComponent<EventSystem>();
+            }
+            var module = system.gameObject.AddComponent<PointableCanvasModule>();
+            // The EventSystem only runs its first active module; mouse/keyboard modules have no use on a VR client.
+            foreach (var other in system.GetComponents<BaseInputModule>())
+                if (other != module && other.enabled) other.enabled = false;
         }
 
         static void SetActive(Button button, bool active)

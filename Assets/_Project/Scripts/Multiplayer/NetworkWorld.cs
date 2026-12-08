@@ -86,7 +86,11 @@ public sealed class NetworkWorld : NetworkBehaviour
     [Networked] public int AliveVRPlayerCount { get; private set; }
     /// <summary>Real, uneaten apples within <see cref="NearbyAppleRadius"/> of each player, computed by the Server.</summary>
     [Networked, Capacity(32)] NetworkDictionary<PlayerRef, byte> NearbyRealApples => default;
-    /// <summary>Server-chosen random spawn slot per player for the current scene (see <see cref="FlowSceneMarker.RandomSpawnPoints"/>).</summary>
+    /// <summary>
+    /// Server-chosen spawn slot per player for the current scene: a random point from
+    /// <see cref="FlowSceneMarker.RandomSpawnPoints"/>, or the lowest free place in the line when the scene has none.
+    /// Slots (not PlayerIds) keep the line compact after players leave and rejoin with new, larger PlayerIds.
+    /// </summary>
     [Networked, Capacity(16)] NetworkDictionary<PlayerRef, byte> SpawnSlots => default;
     readonly List<int> freeSpawnSlots = new();
     /// <summary>Server-validated display name per connected player; outlives avatar respawns between stages.</summary>
@@ -116,12 +120,11 @@ public sealed class NetworkWorld : NetworkBehaviour
     public int SpawnSlotFor(PlayerRef player)
         => Object != null && Object.IsValid && SpawnSlots.TryGet(player, out var slot) ? slot : -1;
 
-    /// <summary>Server: gives every active player a distinct random slot once this scene's marker has random points.</summary>
+    /// <summary>Server: gives every active player a distinct slot (random point, or lowest free line place).</summary>
     void EnsureSpawnSlots(FlowSceneMarker marker)
     {
         if (!Object.HasStateAuthority || marker == null || Runner.IsSceneManagerBusy) return;
         int count = marker.RandomSpawnCount;
-        if (count == 0) return;
         foreach (var player in Runner.ActivePlayers)
         {
             if (SpawnSlots.ContainsKey(player) || SpawnSlots.Count >= SpawnSlots.Capacity) continue;
@@ -134,7 +137,7 @@ public sealed class NetworkWorld : NetworkBehaviour
                 foreach (var pair in SpawnSlots) if (pair.Value == slot) { used = true; break; }
                 if (!used) freeSpawnSlots.Add(slot);
             }
-            SpawnSlots.Set(player, (byte)freeSpawnSlots[Random.Range(0, freeSpawnSlots.Count)]);
+            SpawnSlots.Set(player, (byte)freeSpawnSlots[count > 0 ? Random.Range(0, freeSpawnSlots.Count) : 0]);
         }
     }
 
@@ -354,6 +357,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         {
             GatesOpening = true;
             GateOpenTimer = TickTimer.CreateFromSeconds(Runner, 2f);
+            state.StartCrazyModeCountdown();
             cctv?.EnterCrazyMode();
         }
         if (escapeGates != null)

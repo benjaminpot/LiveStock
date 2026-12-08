@@ -8,12 +8,27 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-/// <summary>Owns the eliminated VR client's death prompt and local first-person spectator camera.</summary>
+/// <summary>
+/// Owns the eliminated VR client's death prompt and local third-person spectator camera. The camera smoothly
+/// follows behind the observed sheep, but only its position follows: the view direction always comes from the
+/// spectator's own head (plus right-stick snap turns), so another player's head motion never rotates the view.
+/// </summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(ConnectionManager))]
 public sealed class VRSpectatorController : MonoBehaviour
 {
     private enum SpectatorState { Playing, DeathPrompt, Spectating, Result }
+
+    [Header("Third-person spectator")]
+    [SerializeField, Min(0.5f), Tooltip("Horizontal distance behind the observed sheep's head, in metres.")]
+    private float followDistance = 2.5f;
+    [SerializeField, Tooltip("Height above the observed sheep's head, in metres.")]
+    private float followHeight = 1.2f;
+    [SerializeField, Min(0.01f), Tooltip("Position smoothing time; larger is calmer but lags more.")]
+    private float positionSmoothTime = 0.35f;
+    [SerializeField, Min(0f), Tooltip("How quickly the camera swings around behind the target when it turns (1/s). The view itself never rotates.")]
+    private float yawFollowRate = 0.8f;
+    [SerializeField, Range(10f, 90f)] private float snapTurnDegrees = 45f;
 
     [Header("Round Result Audio")]
     [SerializeField] private AudioClip winClip;
@@ -27,10 +42,13 @@ public sealed class VRSpectatorController : MonoBehaviour
     private readonly List<bool> inputDefaults = new();
     private readonly List<Renderer> localVisuals = new();
     private readonly List<bool> localVisualDefaults = new();
-    private readonly List<Renderer> targetVisuals = new();
-    private readonly List<bool> targetVisualDefaults = new();
     private readonly List<VRNetworkAvatar> candidates = new();
     private VRNetworkAvatar target;
+    private bool followInitialized;
+    private Vector3 followPosition, followVelocity;
+    private float followYaw;
+    private Vector3 eyeLocalAtSelect;
+    private bool snapTurnHeld;
     private float nextRefresh;
     private bool waitForARelease;
     private Canvas overlay;
@@ -62,6 +80,8 @@ public sealed class VRSpectatorController : MonoBehaviour
         EnsureOverlay();
         if (deathPanel != null) deathPanel.SetActive(true);
         if (spectatorPanel != null) spectatorPanel.SetActive(false);
+        // The overlay is reused across rounds; never let an earlier round's result show with YOU DIED.
+        if (resultPanel != null) resultPanel.SetActive(false);
     }
 
     public void EndSpectating()
@@ -70,23 +90,26 @@ public sealed class VRSpectatorController : MonoBehaviour
         state = SpectatorState.Playing;
         if (resultAudioSource != null) resultAudioSource.Stop();
         target = null;
+        followInitialized = false;
         waitForARelease = false;
-        RestoreTargetVisuals();
         RestoreLocalInteraction();
         RestoreResultCamera();
         GetComponent<PlayerGameplay>()?.RestoreRoundResult();
+        if (deathPanel != null) deathPanel.SetActive(false);
+        if (spectatorPanel != null) spectatorPanel.SetActive(false);
+        if (resultPanel != null) resultPanel.SetActive(false);
         if (overlay != null) overlay.gameObject.SetActive(false);
     }
 
-    private void OnEnable() => Application.onBeforeRender += FollowTargetHead;
+    // Re-pin after the headset pose update so the follow position holds exactly at render time.
+    private void OnEnable() => Application.onBeforeRender += ApplyFollow;
     private void OnDisable()
     {
-        Application.onBeforeRender -= FollowTargetHead;
+        Application.onBeforeRender -= ApplyFollow;
         if (resultAudioSource != null) resultAudioSource.Stop();
     }
     private void OnDestroy()
     {
-        RestoreTargetVisuals();
         RestoreLocalInteraction();
         RestoreResultCamera();
     }
@@ -163,6 +186,7 @@ public sealed class VRSpectatorController : MonoBehaviour
         if (waitForARelease && !HeldA()) waitForARelease = false;
         if (PressedX()) Cycle(-1);
         if (!waitForARelease && PressedA()) Cycle(1);
+        HandleSnapTurn();
         if (Time.unscaledTime >= nextRefresh || !IsValid(target) || !target.HasPose)
         {
             nextRefresh = Time.unscaledTime + .25f;
@@ -172,7 +196,11 @@ public sealed class VRSpectatorController : MonoBehaviour
         UpdateSpectatorStatus();
     }
 
-    private void LateUpdate() => FollowTargetHead();
+    private void LateUpdate()
+    {
+        UpdateFollow(Time.unscaledDeltaTime);
+        ApplyFollow();
+    }
 
     private bool PressedA() => owner.IsVRPreview
         ? Keyboard.current != null && Keyboard.current.aKey.wasPressedThisFrame
@@ -197,25 +225,81 @@ public sealed class VRSpectatorController : MonoBehaviour
         UpdateSpectatorStatus();
     }
 
-    private void FollowTargetHead()
+    private Transform SpectatorEye => poseSource != null && poseSource.TrackingRig != null
+        ? poseSource.TrackingRig.centerEyeAnchor : null;
+
+    private static float YawOf(Quaternion rotation)
     {
-        if (state != SpectatorState.Spectating || !IsValid(target) || !target.HasPose || poseSource == null) return;
+        Vector3 forward = rotation * Vector3.forward;
+        forward.y = 0f;
+        return forward.sqrMagnitude < 1e-4f ? 0f : Quaternion.LookRotation(forward).eulerAngles.y;
+    }
+
+    private Vector3 DesiredEyePosition(Vector3 headPosition)
+        => headPosition + Quaternion.Euler(0f, followYaw, 0f) * new Vector3(0f, followHeight, -followDistance);
+
+    /// <summary>Snaps behind a newly chosen target once; afterwards only the follow position moves.</summary>
+    private void BeginFollow()
+    {
+        followInitialized = false;
+        if (!IsValid(target) || !target.TryGetViewHeadPose(out Vector3 headPosition, out Quaternion headRotation)) return;
+        followYaw = YawOf(headRotation);
+        followPosition = DesiredEyePosition(headPosition);
+        followVelocity = Vector3.zero;
+        followInitialized = true;
+        if (owner.IsVRPreview) return;
+        var root = poseSource != null ? poseSource.RigRoot : null;
+        var eye = SpectatorEye;
+        if (root == null || eye == null) return;
+        // One rotation at selection: turn the rig so the spectator's current gaze faces the target's heading.
+        float eyeYawInRoot = YawOf(Quaternion.Inverse(root.rotation) * eye.rotation);
+        root.rotation = Quaternion.Euler(0f, followYaw - eyeYawInRoot, 0f);
+        // Keep the spectator's physical head movement from this moment on (leaning still moves the view).
+        eyeLocalAtSelect = root.InverseTransformPoint(eye.position);
+    }
+
+    private void UpdateFollow(float deltaTime)
+    {
+        if (state != SpectatorState.Spectating || !IsValid(target) || !target.HasPose) return;
         if (!target.TryGetViewHeadPose(out Vector3 headPosition, out Quaternion headRotation)) return;
+        if (!followInitialized) { BeginFollow(); return; }
+        float rate = 1f - Mathf.Exp(-yawFollowRate * deltaTime);
+        followYaw = Mathf.LerpAngle(followYaw, YawOf(headRotation), rate);
+        Vector3 desired = DesiredEyePosition(headPosition);
+        // Large jumps (respawn, teleport) snap instead of sliding across the map.
+        if ((desired - followPosition).sqrMagnitude > 15f * 15f) { followPosition = desired; followVelocity = Vector3.zero; }
+        else followPosition = Vector3.SmoothDamp(followPosition, desired, ref followVelocity, positionSmoothTime,
+            Mathf.Infinity, deltaTime);
+    }
+
+    private void ApplyFollow()
+    {
+        if (state != SpectatorState.Spectating || !followInitialized || !IsValid(target)) return;
         if (owner.IsVRPreview)
         {
             var preview = owner.PreviewCamera;
-            if (preview != null) preview.transform.SetPositionAndRotation(headPosition, headRotation);
+            if (preview == null || !target.TryGetViewHeadPose(out Vector3 head, out _)) return;
+            Vector3 look = head - followPosition;
+            preview.transform.SetPositionAndRotation(followPosition,
+                look.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(look) : preview.transform.rotation);
             return;
         }
+        var root = poseSource != null ? poseSource.RigRoot : null;
+        if (root == null) return;
+        // Translate only: the root's rotation is left to the spectator (snap turns), never to the target.
+        root.position = followPosition - root.TransformVector(eyeLocalAtSelect);
+    }
 
-        var root = poseSource.RigRoot;
-        var eye = poseSource.TrackingRig != null ? poseSource.TrackingRig.centerEyeAnchor : null;
-        if (root == null || eye == null) return;
-        // Solve the root transform so the tracked center eye lands on the replicated head pose.
-        Vector3 eyeLocalPosition = root.InverseTransformPoint(eye.position);
-        Quaternion eyeLocalRotation = Quaternion.Inverse(root.rotation) * eye.rotation;
-        Quaternion rootRotation = headRotation * Quaternion.Inverse(eyeLocalRotation);
-        root.SetPositionAndRotation(headPosition - rootRotation * eyeLocalPosition, rootRotation);
+    /// <summary>Right thumbstick left/right turns the spectator in fixed steps around their own eye.</summary>
+    private void HandleSnapTurn()
+    {
+        if (owner.IsVRPreview || !followInitialized) return;
+        float x = OVRInput.Get(OVRInput.Axis2D.PrimaryThumbstick, OVRInput.Controller.RTouch).x;
+        if (Mathf.Abs(x) < 0.3f) { snapTurnHeld = false; return; }
+        if (snapTurnHeld || Mathf.Abs(x) < 0.75f) return;
+        snapTurnHeld = true;
+        var root = poseSource != null ? poseSource.RigRoot : null;
+        if (root != null) root.rotation = Quaternion.Euler(0f, Mathf.Sign(x) * snapTurnDegrees, 0f) * root.rotation;
     }
 
     private void Cycle(int direction)
@@ -230,24 +314,9 @@ public sealed class VRSpectatorController : MonoBehaviour
     private void SelectTarget(VRNetworkAvatar next)
     {
         if (target == next) return;
-        RestoreTargetVisuals();
         target = next;
-        if (!IsValid(target)) return;
-        // Only the spectator's client hides the observed sheep's head from its own camera.
-        foreach (var visual in target.GetComponentsInChildren<Renderer>(true))
-        {
-            targetVisuals.Add(visual);
-            targetVisualDefaults.Add(visual.forceRenderingOff);
-            visual.forceRenderingOff = true;
-        }
-    }
-
-    private void RestoreTargetVisuals()
-    {
-        for (int i = 0; i < targetVisuals.Count; i++)
-            if (targetVisuals[i] != null) targetVisuals[i].forceRenderingOff = targetVisualDefaults[i];
-        targetVisuals.Clear();
-        targetVisualDefaults.Clear();
+        // Third person: the observed sheep stays visible; snap behind it on the next frame.
+        followInitialized = false;
     }
 
     private void RefreshCandidates()
@@ -299,7 +368,7 @@ public sealed class VRSpectatorController : MonoBehaviour
         if (spectatorStatus == null) return;
         var world = NetworkWorld.For(owner.Runner);
         var round = LobbySessionState.For(owner.Runner);
-        spectatorStatus.text = $"觀戰 {TargetLabel}　·　存活 {(world != null ? world.AliveVRPlayerCount : 0)} 人　·　{(round != null ? round.ClockText : "3:00")}\n左手 X 上一位　／　右手 A 下一位";
+        spectatorStatus.text = $"觀戰 {TargetLabel}　·　存活 {(world != null ? world.AliveVRPlayerCount : 0)} 人　·　{(round != null ? round.ClockText : "3:00")}\n左手 X 上一位　／　右手 A 下一位　／　右搖桿 轉向";
     }
 
     private void EnsureOverlay()
