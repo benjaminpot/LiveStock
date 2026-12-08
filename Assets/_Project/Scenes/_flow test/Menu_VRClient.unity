@@ -6587,34 +6587,6 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 2077188641270508604, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
-      propertyPath: m_IsActive
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 2360149115078996406, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
-      propertyPath: m_fontSize
-      value: 72
-      objectReference: {fileID: 0}
-    - target: {fileID: 2568574010692427479, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
-      propertyPath: m_enableAutoSizing
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6510777968412936818, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
-      propertyPath: m_fontSize
-      value: 35
-      objectReference: {fileID: 0}
-    - target: {fileID: 6510777968412936818, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
-      propertyPath: m_enableAutoSizing
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6555115962220045700, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
-      propertyPath: m_AnchoredPosition.y
-      value: -20.4
-      objectReference: {fileID: 0}
-    - target: {fileID: 6793691029945915961, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
-      propertyPath: m_AnchoredPosition.x
-      value: 21.78
-      objectReference: {fileID: 0}
     - target: {fileID: 8309403115944875732, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
       propertyPath: m_Name
       value: VR_sheep_V6_1126
