@@ -147,11 +147,14 @@ PlayerSettings:
   loadStoreDebugModeEnabled: 0
   visionOSBundleVersion: 1.0
   tvOSBundleVersion: 1.0
-  bundleVersion: 0.1.0
+  bundleVersion: 0.1.2
   preloadedAssets:
   - {fileID: 11400000, guid: c5d48729f3c71d0499d03cc4f413d525, type: 2}
   - {fileID: 11400000, guid: 144ce173ccc8d9e43aa3a0a132138f23, type: 2}
   - {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  - {fileID: 270473347551601129, guid: da5575387dc64da4c911159abeb52726, type: 2}
+  - {fileID: -2926494454639514097, guid: 80f4d2222de7bb542bf81f58d7d766fa, type: 2}
+  - {fileID: 11400000, guid: 24f27e63248f96f4884b54bf134a1e39, type: 2}
   metroInputSource: 0
   wsaTransparentSwapchain: 0
   m_HolographicPauseOnTrackingLoss: 1
@@ -540,6 +543,9 @@ PlayerSettings:
       m_SubKind: 
   m_BuildTargetBatching:
   - m_BuildTarget: Android
+    m_StaticBatching: 1
+    m_DynamicBatching: 0
+  - m_BuildTarget: Standalone
     m_StaticBatching: 1
     m_DynamicBatching: 0
   m_BuildTargetShaderSettings: []

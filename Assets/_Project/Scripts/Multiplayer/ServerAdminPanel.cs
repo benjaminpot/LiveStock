@@ -23,7 +23,8 @@ namespace LiveStock.Multiplayer
         readonly List<NetworkWorld.AdminPlayerSnapshot> snapshots = new();
         readonly Dictionary<int, float> lastActionAt = new();
         bool visible;
-        Rect windowRect = new Rect(20, 20, 760, 420);
+        // Opens to the right of the 430px-wide ServerPanel so it never covers the round controls.
+        Rect windowRect = new Rect(462, 16, 760, 420);
         Vector2 scroll;
         string lastResult = "";
         // Elimination needs a second click on the same player within ConfirmWindowSeconds.
@@ -39,6 +40,13 @@ namespace LiveStock.Multiplayer
             var go = new GameObject(nameof(ServerAdminPanel)) { hideFlags = HideFlags.HideInHierarchy };
             DontDestroyOnLoad(go);
             instance = go.AddComponent<ServerAdminPanel>();
+        }
+
+        /// <summary>Shows or hides the panel; used by the "Player Admin" button on the server UI.</summary>
+        public static void Toggle()
+        {
+            Bootstrap();
+            if (instance != null) instance.visible = !instance.visible && HasServerRunner();
         }
 
         void Update()

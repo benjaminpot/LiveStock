@@ -35,7 +35,47 @@ public sealed class ServerConnectionManager : MonoBehaviour
         DontDestroyOnLoad(transform.root.gameObject);
         Application.runInBackground = true;
         if (startGameButton != null) primaryActionLabel = startGameButton.GetComponentInChildren<TMP_Text>();
+        CreateAdminButton();
         ApplyCommandLineOverrides();
+    }
+
+    /// <summary>
+    /// Adds a "Player Admin" button under the round controls by cloning Load MainGame's style.
+    /// The server UI is never streamed (CCTV sends camera textures), so this stays operator-only.
+    /// </summary>
+    void CreateAdminButton()
+    {
+        var template = loadMapButton != null ? loadMapButton : startGameButton;
+        var below = startGameButton != null ? startGameButton : loadMapButton;
+        if (template == null || below == null) return;
+        var button = Instantiate(template, below.transform.parent);
+        button.name = "PlayerAdminButton";
+        button.onClick = new UnityEngine.UI.Button.ButtonClickedEvent(); // drop the cloned Load MainGame listener
+        button.onClick.AddListener(LiveStock.Multiplayer.ServerAdminPanel.Toggle);
+        button.interactable = true;
+        var label = button.GetComponentInChildren<TMP_Text>();
+        if (label != null) label.text = "Player Admin (F9)";
+        button.transform.SetSiblingIndex(below.transform.GetSiblingIndex() + 1);
+        if (button.transform.parent.GetComponent<UnityEngine.UI.LayoutGroup>() != null) return;
+
+        // ServerPanel has no layout group: place it one row below and grow the panel (top-left pivot) to fit.
+        var rect = (RectTransform)button.transform;
+        var belowRect = (RectTransform)below.transform;
+        float step = loadMapButton != null && startGameButton != null
+            ? Mathf.Abs(((RectTransform)startGameButton.transform).anchoredPosition.y
+                - ((RectTransform)loadMapButton.transform).anchoredPosition.y)
+            : belowRect.rect.height + 8f;
+        rect.anchorMin = belowRect.anchorMin;
+        rect.anchorMax = belowRect.anchorMax;
+        rect.pivot = belowRect.pivot;
+        rect.sizeDelta = belowRect.sizeDelta;
+        rect.anchoredPosition = belowRect.anchoredPosition + Vector2.down * step;
+        if (button.transform.parent is not RectTransform panel) return;
+        panel.sizeDelta += new Vector2(0f, step);
+        // Growing a top-pivoted panel drags children anchored at height fraction a down by (1-a)*step; undo that.
+        foreach (Transform child in panel)
+            if (child is RectTransform c && Mathf.Approximately(c.anchorMin.y, c.anchorMax.y))
+                c.anchoredPosition += Vector2.up * (1f - c.anchorMin.y) * step;
     }
 
     /// <summary>server_config.yml overrides the scene values; "-room NAME" and "-region CODE" on the command line win over both.</summary>
