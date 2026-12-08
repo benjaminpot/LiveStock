@@ -78,7 +78,8 @@ public sealed class NetworkSessionController : MonoBehaviour
     }
 
     /// <summary>Starts Fusion with the same room, region and scene contract for both entry points.</summary>
-    public Task<StartGameResult> StartAsync(GameMode mode, string room, string region, int sceneIndex, int playerLimit = 4)
+    public Task<StartGameResult> StartAsync(GameMode mode, string room, string region, int sceneIndex, int playerLimit = 4,
+        byte[] connectionToken = null)
     {
         var settings = PhotonAppSettings.Global.AppSettings.GetCopy();
         if (!string.IsNullOrWhiteSpace(region)) settings.FixedRegion = region.Trim().ToLowerInvariant();
@@ -90,7 +91,7 @@ public sealed class NetworkSessionController : MonoBehaviour
             GameMode = mode, SessionName = room.Trim(), PlayerCount = playerLimit,
             CustomPhotonAppSettings = settings, SceneManager = GetComponent<NetworkSceneManagerDefault>(),
             Scene = scene, EnableClientSessionCreation = mode == GameMode.Server,
-            IsOpen = true, IsVisible = true,
+            IsOpen = true, IsVisible = true, ConnectionToken = connectionToken,
             Config = mode == GameMode.Server ? ServerProjectConfig() : null
         });
     }

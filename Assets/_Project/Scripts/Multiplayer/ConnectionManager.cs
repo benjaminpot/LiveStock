@@ -14,6 +14,8 @@ using UnityEngine.UI;
 public class ConnectionManager : MonoBehaviour
 {
     [Header("LogInMenu references")]
+    [SerializeField, Tooltip("LogInMenu's name field. Create it with LiveStock > Connection Test > Add Player Name Field To LogInMenu.")]
+    TMP_InputField playerNameInput;
     [SerializeField] TMP_InputField roomNameInput;
     [SerializeField] TMP_InputField regionInput;
     [SerializeField] Button connectButton;
@@ -62,12 +64,27 @@ public class ConnectionManager : MonoBehaviour
     // Editor tests may delay this acknowledgement to exercise the server's loaded-player gate.
     [NonSerialized] public float ReadyReportDelaySeconds;
     public LobbySessionState State => LobbySessionState.For(Runner);
+    /// <summary>The sanitized name sent with the last connection attempt.</summary>
+    public string PlayerName { get; private set; } = string.Empty;
+    /// <summary>The camera this peer renders with, used to face other players' name tags.</summary>
+    public Camera ViewCamera
+    {
+        get
+        {
+            if (IsDesktop || IsVRPreview) return desktopCamera;
+            if (localVRRig == null) return null;
+            foreach (var camera in localVRRig.GetComponentsInChildren<Camera>())
+                if (camera.isActiveAndEnabled && camera.stereoTargetEye != StereoTargetEyeMask.None) return camera;
+            return null;
+        }
+    }
     public static ConnectionManager For(NetworkRunner runner) => instances.FirstOrDefault(c => c != null && c.Runner == runner);
 
     void Awake()
     {
         instances.Add(this);
         Application.runInBackground = true;
+        SetupPlayerNameInput();
         // Reparent only explicitly assigned local objects. Never steal another Runner's rig.
         if (localVRRig != null)
         {
@@ -203,11 +220,30 @@ public class ConnectionManager : MonoBehaviour
     {
         string room = roomNameInput != null ? roomNameInput.text : defaultRoomName;
         string region = regionInput != null ? regionInput.text : defaultRegion;
-        await ConnectAsync(room, region);
+        await ConnectAsync(room, region, playerNameInput != null ? playerNameInput.text : null);
+    }
+
+    /// <summary>Restores the last name used on this device into LogInMenu's name field.</summary>
+    void SetupPlayerNameInput()
+    {
+        // On Quest, selecting a field with the ray opens the Meta system keyboard overlay
+        // (OculusProjectConfig > Requires System Keyboard). Editor/desktop runs type on the physical keyboard.
+        foreach (var field in new[] { playerNameInput, roomNameInput, regionInput })
+            if (field != null) { field.shouldHideSoftKeyboard = false; field.shouldHideMobileInput = true; }
+        if (playerNameInput == null) return;
+        playerNameInput.characterLimit = 0; // Sanitize counts visible characters; TMP's limit counts UTF-16 units.
+        playerNameInput.lineType = TMP_InputField.LineType.SingleLine;
+        playerNameInput.contentType = TMP_InputField.ContentType.Standard;
+        playerNameInput.text = PlayerDisplayName.LoadSaved();
+        playerNameInput.onEndEdit.AddListener(value => playerNameInput.SetTextWithoutNotify(PlayerDisplayName.Sanitize(value)));
+        // Room names are ASCII, but player names may be Chinese: use the runtime CJK font.
+        var font = VRGameplayFont.Asset;
+        if (font != null)
+            foreach (var text in playerNameInput.GetComponentsInChildren<TMP_Text>(true)) text.font = font;
     }
 
     /// <summary>Joins an existing room; this never falls back to creating a room or offline mode.</summary>
-    public async Task<bool> ConnectAsync(string room, string region)
+    public async Task<bool> ConnectAsync(string room, string region, string playerName = null)
     {
         if (!Application.isPlaying) { SetStatus("Enter Play Mode before connecting."); return false; }
         if (IsBusy || IsConnected) return false;
@@ -218,6 +254,13 @@ public class ConnectionManager : MonoBehaviour
         int index = SceneUtility.GetBuildIndexByScenePath(NetworkSceneSettings.Current.LobbyScene);
         if (index < 0) { SetStatus("Enable the Lobby scene in the build Scene List."); return false; }
         if (!IsDesktop && ConnectionTestViews.Instance != null) ConnectionTestViews.Instance.Select(this);
+        PlayerName = PlayerDisplayName.Sanitize(playerName);
+        if (string.IsNullOrEmpty(PlayerName)) PlayerName = PlayerDisplayName.RandomDefault();
+        if (playerNameInput != null)
+        {
+            playerNameInput.SetTextWithoutNotify(PlayerName);
+            PlayerDisplayName.Save(PlayerName);
+        }
         IsBusy = true;
         NetworkSessionController connecting = null;
         try
@@ -234,7 +277,8 @@ public class ConnectionManager : MonoBehaviour
                     SetStatus("Disconnected: " + reason);
                 }
             };
-            var result = await connecting.StartAsync(GameMode.Client, room, region, index);
+            var result = await connecting.StartAsync(GameMode.Client, room, region, index,
+                connectionToken: PlayerDisplayName.ToToken(PlayerName));
             if (!result.Ok || !IsConnected)
             {
                 await connecting.ShutdownAsync();
