@@ -28,6 +28,10 @@ public class FruitPickup : NetworkBehaviour
     [Header("Eating sound")]
     [SerializeField, Tooltip("Local 3D source used to play the bite sound on each peer.")]
     private AudioSource eatingAudioSource;
+    [SerializeField, Tooltip("Played once when a real apple is collected.")]
+    private AudioClip appleSuccessSound;
+    [SerializeField, Tooltip("Played once where the fake apple is revealed as poop.")]
+    private AudioClip appleFailureSound;
     [SerializeField, Min(0f), Tooltip("Distance at which the apple bite sound starts to fade.")]
     private float biteMinDistance = 1f;
     [SerializeField, Min(0.1f), Tooltip("Distance at which the apple bite sound becomes inaudible.")]
@@ -76,7 +80,7 @@ public class FruitPickup : NetworkBehaviour
 
     public override void Spawned()
     {
-        ApplyCollected();
+        ApplyCollected(playTransitionSound: false);
         previousEatProgress = EatProgress;
         hasObservedEatProgress = true;
     }
@@ -149,8 +153,11 @@ public class FruitPickup : NetworkBehaviour
     }
 
     /// <summary>Keeps collected meshes hidden even when Fusion reapplies the selected peer's renderer visibility.</summary>
-    void ApplyCollected()
+    void ApplyCollected() => ApplyCollected(playTransitionSound: true);
+
+    void ApplyCollected(bool playTransitionSound)
     {
+        bool justCollected = !appliedCollected && IsCollected;
         appliedCollected = IsCollected;
         appliedPoop = IsPoop;
         // The Server renders the CCTV feed: every eaten apple (real or fake) simply vanishes there.
@@ -170,6 +177,18 @@ public class FruitPickup : NetworkBehaviour
         foreach (var collider in colliders) collider.enabled = !IsCollected;
         if (rayInteractable != null) rayInteractable.enabled = !IsCollected;
         if (poopVisual != null) poopVisual.SetActive(showPoop);
+
+        if (!playTransitionSound || !justCollected || eatingAudioSource == null) return;
+        AudioClip outcomeSound = null;
+        if (IsPoop)
+        {
+            if (showPoop) outcomeSound = appleFailureSound;
+        }
+        else
+        {
+            outcomeSound = appleSuccessSound;
+        }
+        if (outcomeSound != null) eatingAudioSource.PlayOneShot(outcomeSound);
     }
 
     /// <summary>Retains the offline test entry; network apples are eaten through the server.</summary>

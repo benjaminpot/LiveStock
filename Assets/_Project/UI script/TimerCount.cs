@@ -16,21 +16,11 @@ public class CrazyModeTimer : MonoBehaviour
 
     private float remainingTime;
     private bool isCounting = false;
-    private bool externallyDriven;
+    private LobbySessionState networkRound;
+    private bool useNetworkClock;
 
     /// <summary>True while the countdown panel is on screen.</summary>
     public bool IsVisible => countdownPanel != null ? countdownPanel.activeInHierarchy : isCounting;
-
-    /// <summary>
-    /// Shows a time owned by someone else (the replicated round clock) instead of the local
-    /// countdownDuration, so this panel and the HUD clock never disagree.
-    /// </summary>
-    public void SetExternalRemaining(float seconds)
-    {
-        externallyDriven = true;
-        remainingTime = Mathf.Max(0f, seconds);
-        if (isCounting) UpdateTimerText();
-    }
 
     private void Start()
     {
@@ -40,11 +30,12 @@ public class CrazyModeTimer : MonoBehaviour
 
     private void Update()
     {
-        if (!isCounting || externallyDriven)
+        if (!isCounting)
             return;
 
-        remainingTime -= Time.deltaTime;
-        remainingTime = Mathf.Max(0f, remainingTime);
+        remainingTime = useNetworkClock
+            ? ReadNetworkSeconds()
+            : Mathf.Max(0f, remainingTime - Time.deltaTime);
 
         UpdateTimerText();
 
@@ -57,8 +48,14 @@ public class CrazyModeTimer : MonoBehaviour
 
     public void StartCountdown()
     {
-        if (!externallyDriven)
-            remainingTime = countdownDuration;
+        StartCountdown(null);
+    }
+
+    public void StartCountdown(LobbySessionState round)
+    {
+        networkRound = round;
+        useNetworkClock = round != null;
+        remainingTime = useNetworkClock ? ReadNetworkSeconds() : countdownDuration;
         isCounting = true;
 
         if (countdownPanel != null)
@@ -75,7 +72,8 @@ public class CrazyModeTimer : MonoBehaviour
     public void ResetTimer()
     {
         isCounting = false;
-        externallyDriven = false;
+        networkRound = null;
+        useNetworkClock = false;
         remainingTime = countdownDuration;
 
         UpdateTimerText();
@@ -83,6 +81,12 @@ public class CrazyModeTimer : MonoBehaviour
         if (countdownPanel != null)
             countdownPanel.SetActive(false);
     }
+
+    private int ReadNetworkSeconds() =>
+        networkRound != null && networkRound.Object != null && networkRound.Object.IsValid
+            && networkRound.Phase == LobbySessionState.SessionPhase.Running
+            ? networkRound.RemainingSeconds
+            : 0;
 
     private void UpdateTimerText()
     {

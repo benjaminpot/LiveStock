@@ -20,6 +20,7 @@ public class CrazyModeUI : MonoBehaviour
     private Coroutine sequenceRoutine;
     private bool waitingForDoorAnimation;
     private bool sequenceStarted;
+    private LobbySessionState networkRound;
 
     private void Start()
     {
@@ -31,19 +32,18 @@ public class CrazyModeUI : MonoBehaviour
     /// <summary>True once the crazy-mode countdown panel is showing.</summary>
     public bool IsCountdownVisible => crazyModeTimer != null && crazyModeTimer.IsVisible;
 
-    /// <summary>Drives the crazy-mode countdown from the replicated round clock.</summary>
-    public void SyncRemainingTime(float seconds)
-    {
-        if (crazyModeTimer != null)
-            crazyModeTimer.SetExternalRemaining(seconds);
-    }
-
     // Call this exactly once when the final apple is collected.
     public void ShowCrazyMode()
+    {
+        ShowCrazyMode(null);
+    }
+
+    public void ShowCrazyMode(LobbySessionState round)
     {
         if (sequenceStarted)
             return;
 
+        networkRound = round;
         sequenceStarted = true;
         waitingForDoorAnimation = false;
 
@@ -82,7 +82,7 @@ public class CrazyModeUI : MonoBehaviour
             redWarningPanel.SetActive(false);
 
         if (crazyModeTimer != null)
-            crazyModeTimer.StartCountdown();
+            crazyModeTimer.StartCountdown(networkRound);
         else
             Debug.LogWarning("CrazyModeUI: Assign Crazy Mode Timer in Inspector.", this);
     }
@@ -98,6 +98,7 @@ public class CrazyModeUI : MonoBehaviour
 
         waitingForDoorAnimation = false;
         sequenceStarted = false;
+        networkRound = null;
 
         if (redWarningPanel != null)
             redWarningPanel.SetActive(false);

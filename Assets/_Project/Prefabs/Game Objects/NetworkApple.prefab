@@ -64,6 +64,8 @@ MonoBehaviour:
   poopVisual: {fileID: 6712355025587673593}
   progressVisual: {fileID: 4832845077066995383}
   eatingAudioSource: {fileID: 35080765211237}
+  appleSuccessSound: {fileID: 8300000, guid: 52f24f785321e04499f328ca97055ecb, type: 3}
+  appleFailureSound: {fileID: 8300000, guid: cdfafb7dc41015f4eb82e24bcee64627, type: 3}
   biteMinDistance: 1
   biteMaxDistance: 12
   _IsCollected:
