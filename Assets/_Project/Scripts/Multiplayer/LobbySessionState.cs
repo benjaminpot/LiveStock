@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Fusion;
+using LiveStock.Config;
 using UnityEngine;
 
 /// <summary>Server-owned room state that survives Lobby-to-MainGame scene changes.</summary>
@@ -8,8 +9,17 @@ public sealed class LobbySessionState : NetworkBehaviour
 {
     public enum SessionPhase { Lobby = 1, LoadingMainGame = 2, AwaitingStart = 3, Running = 4, Ended = 5 }
     public enum RoundWinner { None, Hunters, VRPlayers }
-    public const int RoundDurationSeconds = 180;
+    /// <summary>Fallback round length; server_config.yml round.durationSeconds replaces it per server.</summary>
+    public const int DefaultRoundDurationSeconds = 180;
     [Networked] public SessionPhase Phase { get; set; }
+    /// <summary>Round length chosen by the Server (replicated so every client clock agrees).</summary>
+    [Networked] public int RoundDurationSeconds { get; private set; }
+    // Server-chosen player tuning from server_config.yml. Zero means "keep the client's prefab value".
+    [Networked] public float PlayerMaxSpeed { get; private set; }
+    [Networked] public float PlayerAcceleration { get; private set; }
+    [Networked] public float PlayerDeceleration { get; private set; }
+    [Networked] public float PlayerTurnSpeed { get; private set; }
+    [Networked] public float DesktopMoveSpeed { get; private set; }
     [Networked] public TickTimer RoundTimer { get; private set; }
     [Networked] public RoundWinner Winner { get; private set; }
     [Networked] public int PlayerCount { get; set; }
@@ -26,16 +36,17 @@ public sealed class LobbySessionState : NetworkBehaviour
 
     public bool CanLoadMap => ReadyAt(SessionPhase.Lobby);
     public bool CanStart => ReadyAt(SessionPhase.AwaitingStart) && World != null && World.HasActiveVRPlayers;
+    int RoundLength => RoundDurationSeconds > 0 ? RoundDurationSeconds : DefaultRoundDurationSeconds;
     public int RemainingSeconds => Phase == SessionPhase.Running
-        ? Mathf.Clamp(Mathf.CeilToInt(RoundTimer.RemainingTime(Runner) ?? 0f), 0, RoundDurationSeconds)
-        : Phase == SessionPhase.Ended ? 0 : RoundDurationSeconds;
+        ? Mathf.Clamp(Mathf.CeilToInt(RoundTimer.RemainingTime(Runner) ?? 0f), 0, RoundLength)
+        : Phase == SessionPhase.Ended ? 0 : RoundLength;
     public string ClockText => $"{RemainingSeconds / 60:0}:{RemainingSeconds % 60:00}";
 
     public bool TryStartRound()
     {
         if (!CanStart) return false;
         Winner = RoundWinner.None;
-        RoundTimer = TickTimer.CreateFromSeconds(Runner, RoundDurationSeconds);
+        RoundTimer = TickTimer.CreateFromSeconds(Runner, RoundLength);
         Phase = SessionPhase.Running;
         return true;
     }
@@ -67,6 +78,7 @@ public sealed class LobbySessionState : NetworkBehaviour
         RoundTimer = default;
         LoadedPlayers = 0;
         loadedStages.Clear(); // Players re-acknowledge stage 1 once their Lobby copy has loaded.
+        ApplyServerConfig(); // Picks up server_config.yml edits made between rounds.
         Phase = SessionPhase.Lobby;
         return true;
     }
@@ -82,7 +94,22 @@ public sealed class LobbySessionState : NetworkBehaviour
     public override void Spawned()
     {
         instances.Add(this);
-        if (Object.HasStateAuthority) Phase = SessionPhase.Lobby;
+        if (Object.HasStateAuthority)
+        {
+            Phase = SessionPhase.Lobby;
+            ApplyServerConfig();
+        }
+    }
+
+    /// <summary>Server: copies the per-server rules that clients also need into replicated state.</summary>
+    void ApplyServerConfig()
+    {
+        RoundDurationSeconds = ServerConfig.Int(ServerConfigKeys.RoundDurationSeconds, DefaultRoundDurationSeconds, 10, 3600);
+        PlayerMaxSpeed = ServerConfig.Float(ServerConfigKeys.PlayerMaxSpeed, 0f, 0f, 20f);
+        PlayerAcceleration = ServerConfig.Float(ServerConfigKeys.PlayerAcceleration, 0f, 0f, 100f);
+        PlayerDeceleration = ServerConfig.Float(ServerConfigKeys.PlayerDeceleration, 0f, 0f, 100f);
+        PlayerTurnSpeed = ServerConfig.Float(ServerConfigKeys.PlayerTurnSpeed, 0f, 0f, 720f);
+        DesktopMoveSpeed = ServerConfig.Float(ServerConfigKeys.PlayerDesktopMoveSpeed, 0f, 0f, 50f);
     }
 
     public override void Despawned(NetworkRunner runner, bool hasState) => instances.Remove(this);

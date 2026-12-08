@@ -67,7 +67,7 @@ namespace LiveStock.Streaming
             };
         }
 
-        /// <summary>Supports -signalingRoom, -photonAppId and -photonRegion command line overrides.</summary>
+        /// <summary>Supports -signalingRoom, -photonAppId, -photonRegion and -viewerUrl command line overrides.</summary>
         public override bool ParseArguments(string[] arguments)
         {
             if (arguments == null)
@@ -76,6 +76,7 @@ namespace LiveStock.Streaming
             m_roomName = ReadArgument(arguments, "-signalingRoom") ?? m_roomName;
             m_appId = ReadArgument(arguments, "-photonAppId") ?? m_appId;
             m_region = ReadArgument(arguments, "-photonRegion") ?? m_region;
+            m_viewerUrl = ReadArgument(arguments, "-viewerUrl") ?? m_viewerUrl;
             return true;
         }
 

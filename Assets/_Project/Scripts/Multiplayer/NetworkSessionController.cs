@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Fusion;
 using Fusion.Photon.Realtime;
+using LiveStock.Config;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -89,8 +90,45 @@ public sealed class NetworkSessionController : MonoBehaviour
             GameMode = mode, SessionName = room.Trim(), PlayerCount = playerLimit,
             CustomPhotonAppSettings = settings, SceneManager = GetComponent<NetworkSceneManagerDefault>(),
             Scene = scene, EnableClientSessionCreation = mode == GameMode.Server,
-            IsOpen = true, IsVisible = true
+            IsOpen = true, IsVisible = true,
+            Config = mode == GameMode.Server ? ServerProjectConfig() : null
         });
+    }
+
+    /// <summary>
+    /// Server only: copies the global Fusion config with network.tickRate / network.serverSendInterval from
+    /// server_config.yml. Returns null (use the global config) when neither is set or the rate is invalid.
+    /// </summary>
+    static NetworkProjectConfig ServerProjectConfig()
+    {
+        if (!ServerConfig.Has(ServerConfigKeys.NetworkTickRate) && !ServerConfig.Has(ServerConfigKeys.NetworkServerSendInterval))
+            return null;
+        var global = NetworkProjectConfig.Global;
+        var current = TickRate.Resolve(global.Simulation.TickRateSelection);
+        int rate = ServerConfig.Int(ServerConfigKeys.NetworkTickRate, current.Client, 1, 1024);
+        if (!TickRate.IsValid(rate))
+        {
+            Debug.LogWarning($"[ServerConfig] network.tickRate {rate} is not a Fusion tick rate; keeping {current.Client}. " +
+                "Common values: 8, 10, 16, 20, 24, 30, 32, 40, 48, 50, 60, 64, 100, 120, 128.");
+            return null;
+        }
+        int sendInterval = ServerConfig.Int(ServerConfigKeys.NetworkServerSendInterval, 1, 1, 64);
+        if (rate % sendInterval != 0)
+        {
+            Debug.LogWarning($"[ServerConfig] network.serverSendInterval {sendInterval} must divide network.tickRate {rate}; using 1.");
+            sendInterval = 1;
+        }
+        var selection = new TickRate.Selection
+        {
+            Client = rate, ClientSendInterval = 1, ServerTickInterval = 1, ServerSendInterval = sendInterval
+        };
+        // Round-trip through JSON for a private copy; never mutate the Global config (in the Editor it is an asset).
+        var config = NetworkProjectConfig.Deserialize(NetworkProjectConfig.Serialize(global));
+        config.Simulation.TickRateSelection = selection;
+        var resolved = TickRate.Resolve(selection);
+        Debug.Log($"[ServerConfig] Fusion tick {resolved.Server} Hz, server send {resolved.ServerSend} Hz " +
+            $"(was tick {current.Server} Hz, send {current.ServerSend} Hz).");
+        return config;
     }
 
     /// <summary>Shares a single shutdown operation between disconnect callbacks and UI requests.</summary>

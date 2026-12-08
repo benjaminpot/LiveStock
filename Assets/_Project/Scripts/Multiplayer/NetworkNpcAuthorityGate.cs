@@ -100,6 +100,9 @@ namespace LiveStock.Multiplayer
             ApplyRigState();
             if (hasAuthority)
             {
+                // Each spawn is a fresh prefab instance, so the fallback is always the prefab value.
+                maxHealth = LiveStock.Config.ServerConfig.Int(LiveStock.Config.ServerConfigKeys.NpcMaxHealth, maxHealth, 1, 1000);
+                respawnDelay = LiveStock.Config.ServerConfig.Float(LiveStock.Config.ServerConfigKeys.NpcRespawnDelay, respawnDelay, 0.1f, 600f);
                 Health = Mathf.Max(1, maxHealth);
                 MotionIndex = 0;
                 LastHitSoundIndex = 0;

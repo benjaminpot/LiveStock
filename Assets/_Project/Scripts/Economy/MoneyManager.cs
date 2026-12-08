@@ -15,7 +15,10 @@ namespace LiveStock.Economy
 
         private void Awake()
         {
-            state = new MoneyState(initialBalance, incomePerSecond);
+            // server_config.yml overrides the Inspector values; MainGame reloads each round, so edits apply next round.
+            state = new MoneyState(
+                LiveStock.Config.ServerConfig.Int(LiveStock.Config.ServerConfigKeys.EconomyInitialBalance, initialBalance, 0, 100_000_000),
+                LiveStock.Config.ServerConfig.Int(LiveStock.Config.ServerConfigKeys.EconomyIncomePerSecond, incomePerSecond, 0, 100_000_000));
             state.BalanceChanged += OnBalanceChanged;
         }
 

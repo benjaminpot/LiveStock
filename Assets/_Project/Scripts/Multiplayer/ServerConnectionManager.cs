@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Fusion;
 using Fusion.Photon.Realtime;
+using LiveStock.Config;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -34,6 +35,28 @@ public sealed class ServerConnectionManager : MonoBehaviour
         DontDestroyOnLoad(transform.root.gameObject);
         Application.runInBackground = true;
         if (startGameButton != null) primaryActionLabel = startGameButton.GetComponentInChildren<TMP_Text>();
+        ApplyCommandLineOverrides();
+    }
+
+    /// <summary>server_config.yml overrides the scene values; "-room NAME" and "-region CODE" on the command line win over both.</summary>
+    void ApplyCommandLineOverrides()
+    {
+        roomName = ServerConfig.String(ServerConfigKeys.ServerRoom, roomName).Trim();
+        region = ServerConfig.String(ServerConfigKeys.ServerRegion, region).Trim().ToLowerInvariant();
+        playerLimit = ServerConfig.Int(ServerConfigKeys.ServerPlayerLimit, playerLimit, 1, 16);
+        string room = ReadArg("-room"), reg = ReadArg("-region");
+        if (!string.IsNullOrWhiteSpace(room)) roomName = room.Trim();
+        if (!string.IsNullOrWhiteSpace(reg)) region = reg.Trim().ToLowerInvariant();
+        if (room != null || reg != null)
+            Debug.Log($"[ServerConnectionManager] Command line: room={roomName}, region={region}", this);
+    }
+
+    static string ReadArg(string name)
+    {
+        var args = Environment.GetCommandLineArgs();
+        for (int i = 0; i < args.Length - 1; i++)
+            if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase)) return args[i + 1];
+        return null;
     }
     async void Start() { if (startOnPlay) await StartServerAsync(); }
 
@@ -102,6 +125,8 @@ public sealed class ServerConnectionManager : MonoBehaviour
         if (IsBusy || Runner == null || !Runner.IsServer || state == null || !state.CanReturnToLobby) return;
         int index = SceneUtility.GetBuildIndexByScenePath(NetworkSceneSettings.Current.LobbyScene);
         if (index < 0) { Status = "Enable the Lobby scene in the build scene list."; return; }
+        // Edits to server_config.yml apply from the next round (room, region and tick rate need a restart).
+        ServerConfig.Reload();
         if (!state.ResetToLobby()) return;
         // Players who already left with "Return to Menu" can join again for the next round.
         Runner.SessionInfo.IsOpen = true;

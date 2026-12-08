@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Fusion;
+using LiveStock.Config;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -142,33 +143,41 @@ namespace LiveStock.Multiplayer
             // 蘋果先放：數量少且影響過關，NPC 再避開蘋果位置。
             SpawnApples(runner);
 
-            var random = Seed == 0 ? new System.Random() : new System.Random(Seed);
-            int remaining = Mathf.Clamp(MaxNetworkedNPCs, 1, 200);
+            // server_config.yml 可覆寫下列 Inspector 值；沒寫的欄位維持原值。
+            int seed = ServerConfig.Int(ServerConfigKeys.NpcSeed, Seed);
+            float spacing = ServerConfig.Float(ServerConfigKeys.NpcMinSpacing, MinimumSpacing, 0f, 50f);
+            int perFrame = ServerConfig.Int(ServerConfigKeys.NpcSpawnPerFrame, spawnPerFrame, 1, 200);
+            int maxNetworked = ServerConfig.Int(ServerConfigKeys.NpcMaxNetworked, MaxNetworkedNPCs, 1, 200);
+
+            var random = seed == 0 ? new System.Random() : new System.Random(seed);
+            int[] counts = PlanGroupCounts(random, maxNetworked);
             int batch = 0;
-            foreach (var group in Groups)
+            for (int g = 0; g < Groups.Length; g++)
             {
-                if (group == null || group.Prefab == null || remaining <= 0) continue;
-                int min = Mathf.Clamp(group.MinCount, 0, 200);
-                int max = Mathf.Clamp(group.MaxCount, min, 200);
-                int count = Mathf.Min(random.Next(min, max + 1), remaining);
+                var group = Groups[g];
+                int count = counts[g];
+                if (group == null || group.Prefab == null || count <= 0) continue;
                 var agent = group.Prefab.GetComponent<NavMeshAgent>();
                 int made = 0;
                 for (int i = 0; i < count; i++)
                 {
                     if (runner == null || !runner.IsRunning) { pendingSpawn = null; yield break; }
-                    if (!TryPosition(random, agent, HeightOffset, MinimumSpacing, positions, out var position)) continue;
+                    if (!TryPosition(random, agent, HeightOffset, spacing, positions, out var position)) continue;
                     var rotation = Quaternion.Euler(0, (float)random.NextDouble() * 360, 0);
                     var npc = runner.Spawn(group.Prefab, position, rotation, onBeforeSpawned: (r, obj) =>
                     {
                         var animal = obj.GetComponent<AnimalNPC>();
-                        if (animal != null) animal.waypoints = waypoints;
+                        if (animal != null)
+                        {
+                            animal.waypoints = waypoints;
+                            ApplyNpcConfig(animal);
+                        }
                     });
                     if (npc == null) continue;
                     spawned.Add(npc);
                     positions.Add(position);
                     made++;
-                    remaining--;
-                    if (++batch >= spawnPerFrame) { batch = 0; yield return null; }
+                    if (++batch >= perFrame) { batch = 0; yield return null; }
                 }
                 if (made < count) Debug.LogWarning($"{name}: {group.Prefab.name} 生成 {made}/{count}；請加大範圍或檢查地面 Layer／NavMesh。", this);
             }
@@ -181,10 +190,53 @@ namespace LiveStock.Multiplayer
             pendingSpawn = null;
         }
 
+        /// <summary>
+        /// 每個 Group 要生成幾隻。npc.count 有設定時，總數固定為該值並隨機分配到各 Group；
+        /// 否則照各 Group 的 Min/Max 隨機。兩者都不超過 maxNetworked。
+        /// </summary>
+        int[] PlanGroupCounts(System.Random random, int maxNetworked)
+        {
+            var counts = new int[Groups.Length];
+            var valid = new List<int>();
+            for (int g = 0; g < Groups.Length; g++)
+                if (Groups[g] != null && Groups[g].Prefab != null) valid.Add(g);
+            if (valid.Count == 0) return counts;
+
+            int remaining = Mathf.Clamp(maxNetworked, 1, 200);
+            int total = ServerConfig.Int(ServerConfigKeys.NpcCount, -1, -1, 200);
+            if (total >= 0)
+            {
+                if (total > remaining)
+                    Debug.LogWarning($"{name}: npc.count {total} 超過 npc.maxNetworked {remaining}，只生成 {remaining} 隻。", this);
+                for (int i = Mathf.Min(total, remaining); i > 0; i--) counts[valid[random.Next(valid.Count)]]++;
+                return counts;
+            }
+            foreach (int g in valid)
+            {
+                int min = Mathf.Clamp(Groups[g].MinCount, 0, 200);
+                int max = Mathf.Clamp(Groups[g].MaxCount, min, 200);
+                counts[g] = Mathf.Min(random.Next(min, max + 1), remaining);
+                remaining -= counts[g];
+            }
+            return counts;
+        }
+
+        /// <summary>生成前套用 NPC 行為參數；沒設定的欄位維持 prefab 上的值。</summary>
+        static void ApplyNpcConfig(AnimalNPC animal)
+        {
+            animal.thinkInterval = ServerConfig.Float(ServerConfigKeys.NpcThinkInterval, animal.thinkInterval, 0.1f, 60f);
+            animal.hungerIncreasePerSecond = ServerConfig.Float(ServerConfigKeys.NpcHungerPerSecond, animal.hungerIncreasePerSecond, 0f, 100f);
+            animal.thirstIncreasePerSecond = ServerConfig.Float(ServerConfigKeys.NpcThirstPerSecond, animal.thirstIncreasePerSecond, 0f, 100f);
+        }
+
         /// <summary>Server：在範圍內散布蘋果，並秘密指定哪些是假蘋果（不會同步給 Client）。</summary>
         void SpawnApples(NetworkRunner runner)
         {
-            if (ApplePrefab == null || TotalApples <= 0) return;
+            int totalApples = ServerConfig.Int(ServerConfigKeys.ApplesTotal, TotalApples, 0, 64);
+            int realApples = ServerConfig.Int(ServerConfigKeys.ApplesReal, RealApples, 0, 64);
+            float appleSpacing = ServerConfig.Float(ServerConfigKeys.ApplesMinSpacing, AppleMinimumSpacing, 0f, 100f);
+            int appleSeed = ServerConfig.Int(ServerConfigKeys.ApplesSeed, AppleSeed);
+            if (ApplePrefab == null || totalApples <= 0) return;
             var world = NetworkWorld.For(runner);
             if (world == null || !world.Object.HasStateAuthority)
             {
@@ -194,15 +246,15 @@ namespace LiveStock.Multiplayer
             if (!ApplePrefab.TryGetComponent<FruitPickup>(out _))
                 Debug.LogWarning($"{name}: ApplePrefab 沒有 FruitPickup，生成後無法被吃。", this);
 
-            var random = AppleSeed == 0 ? new System.Random() : new System.Random(AppleSeed);
-            int total = Mathf.Clamp(TotalApples, 0, 64);
+            var random = appleSeed == 0 ? new System.Random() : new System.Random(appleSeed);
+            int total = Mathf.Clamp(totalApples, 0, 64);
             var apples = new List<FruitPickup>(total);
             for (int i = 0; i < total; i++)
             {
                 // 間距太大放不下時逐步放寬，盡量把指定數量都放出來。
                 Vector3 position = default;
                 bool found = false;
-                for (float spacing = AppleMinimumSpacing; !found && spacing >= 0.5f; spacing *= 0.5f)
+                for (float spacing = appleSpacing; !found && spacing >= 0.5f; spacing *= 0.5f)
                     found = TryPosition(random, null, AppleHeightOffset, spacing, applePositions, out position);
                 if (!found) continue;
 
@@ -217,14 +269,14 @@ namespace LiveStock.Multiplayer
             if (apples.Count < total)
                 Debug.LogWarning($"{name}: 蘋果只生成 {apples.Count}/{total} 顆；請檢查 NavMesh 或範圍。", this);
 
-            AssignFakeApples(apples, world.RequiredFruitCount, random);
+            AssignFakeApples(apples, world.RequiredFruitCount, realApples, random);
         }
 
-        void AssignFakeApples(List<FruitPickup> apples, int requiredReal, System.Random random)
+        void AssignFakeApples(List<FruitPickup> apples, int requiredReal, int realApples, System.Random random)
         {
-            int real = Mathf.Clamp(Mathf.Max(RealApples, requiredReal), 0, apples.Count);
-            if (real > RealApples)
-                Debug.LogWarning($"{name}: 真蘋果設定 {RealApples} 顆少於過關需要的 {requiredReal} 顆，已自動改為 {real} 顆。", this);
+            int real = Mathf.Clamp(Mathf.Max(realApples, requiredReal), 0, apples.Count);
+            if (real > realApples)
+                Debug.LogWarning($"{name}: 真蘋果設定 {realApples} 顆少於過關需要的 {requiredReal} 顆，已自動改為 {real} 顆。", this);
             if (real < requiredReal)
                 Debug.LogWarning($"{name}: 只生成 {apples.Count} 顆蘋果，少於過關需要的 {requiredReal} 顆真蘋果。", this);
 

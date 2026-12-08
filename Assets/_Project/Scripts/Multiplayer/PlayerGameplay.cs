@@ -143,6 +143,22 @@ public sealed class PlayerGameplay : MonoBehaviour
         owner.SetGameplayFeedback(message);
     }
 
+    /// <summary>Server admin rescue: moves this client's own rig (or desktop player) to the given feet pose.</summary>
+    public void ApplyServerTeleport(Vector3 position, Quaternion rotation)
+    {
+        if (owner == null) return;
+        if (owner.IsDesktop)
+        {
+            if (desktop == null) desktop = GetComponentInChildren<DesktopTestPlayer>(true);
+            if (desktop != null) desktop.transform.SetPositionAndRotation(position, rotation);
+            return;
+        }
+        if (owner.LocalVRRig == null) return;
+        if (localLocomotion == null) localLocomotion = owner.LocalVRRig.GetComponent<SheepArmSwingLocomotion>();
+        if (localLocomotion != null) localLocomotion.TeleportTo(position, rotation);
+        else owner.LocalVRRig.transform.SetPositionAndRotation(position, rotation);
+    }
+
     public void MarkEliminated()
     {
         ResetLocalAbilities();
@@ -548,10 +564,21 @@ public sealed class PlayerGameplay : MonoBehaviour
         return text;
     }
 
+    /// <summary>Copies the Server's replicated player tuning (server_config.yml) onto the local VR locomotion.</summary>
+    void ApplyServerPlayerTuning()
+    {
+        if (localLocomotion == null || owner == null || !owner.IsConnected) return;
+        var state = owner.State;
+        if (state == null || state.Object == null || !state.Object.IsValid) return;
+        localLocomotion.SetServerTuning(state.PlayerMaxSpeed, state.PlayerAcceleration,
+            state.PlayerDeceleration, state.PlayerTurnSpeed);
+    }
+
     void UpdateAbilityHud()
     {
         if (localLocomotion == null && owner != null && owner.LocalVRRig != null)
             localLocomotion = owner.LocalVRRig.GetComponent<SheepArmSwingLocomotion>();
+        ApplyServerPlayerTuning();
         float now = Time.unscaledTime;
         bool activeSprint = now < sprintEndsAt;
         bool activeEscape = now < escapeSprintEndsAt;

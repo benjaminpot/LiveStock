@@ -21,11 +21,11 @@ MonoBehaviour:
     - rid: 6377790047038210276
       type: {class: PhotonSignalingSettings, ns: LiveStock.Streaming, asm: LiveStock.Streaming}
       data:
-        m_appId: 
+        m_appId: 1804d6b4-6daa-4669-ab55-55aa0aed89b6
         m_region: asia
         m_appVersion: livestock-signaling-1
         m_roomName: 
-        m_viewerUrl: 
+        m_viewerUrl: https://benjaminpot.github.io/LiveStock/
         m_iceServers:
         - m_urls:
           - stun:stun.l.google.com:19302

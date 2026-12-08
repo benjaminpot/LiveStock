@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using LiveStock.Config;
 using Unity.RenderStreaming;
 using Unity.WebRTC;
 using UnityEngine;
@@ -48,6 +49,10 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
 
     [Header("Test projectile")]
     [SerializeField] private CCTVTestProjectile projectilePrefab;
+
+    [Header("Hunter link")]
+    [Tooltip("Key that web hunters must carry in their link (?key=). Leave empty to generate a new random key every time the server starts; the hunter link is printed in the Console.")]
+    [SerializeField] private string hunterKey;
 
     private int previewIndex;
     private CCTVMonitorState state;
@@ -267,7 +272,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public int lastRequestId;
         public string mode;
         public string gunItemId = LiveStock.Items.ItemUseManager.CrazyGunItemId;
-        public int shotCost = LiveStock.Items.ItemUseManager.CrazyShotCost;
+        public int shotCost;
         public float fireInterval;
     }
 
@@ -306,6 +311,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public int requestId;
         public string text;
         public string roomCode;
+        public string hunterKey;
         public string displayName;
         public int hunterId;
         public int voteRoundId;
@@ -323,8 +329,27 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public int kills;
     }
 
+    private static bool IsValidHunterKey(string key)
+    {
+        string expected = LiveStock.Streaming.ViewerLinks.HunterKey;
+        return !string.IsNullOrEmpty(expected) && !string.IsNullOrEmpty(key) &&
+            string.Equals(key.Trim(), expected, StringComparison.OrdinalIgnoreCase);
+    }
+
     private void Awake()
     {
+        // Set before ServerOnly starts signaling, so the hunter link can be logged on join.
+        // A generated key lives for the whole run: scene copies and reloads must not
+        // invalidate a hunter link that was already handed out.
+        // Priority: -hunterKey command line, then the Inspector value, then a generated key.
+        string commandLineKey = LiveStock.Streaming.ViewerLinks.ReadCommandLine("-hunterKey");
+        if (!string.IsNullOrEmpty(commandLineKey))
+            LiveStock.Streaming.ViewerLinks.HunterKey = commandLineKey;
+        else if (!string.IsNullOrWhiteSpace(hunterKey))
+            LiveStock.Streaming.ViewerLinks.HunterKey = hunterKey.Trim();
+        else if (string.IsNullOrEmpty(LiveStock.Streaming.ViewerLinks.HunterKey))
+            LiveStock.Streaming.ViewerLinks.HunterKey = LiveStock.Streaming.ViewerLinks.CreateKey();
+
         if (videoSender == null || views.Length == 0)
         {
             Debug.LogWarning("[CCTVViewSwitcher] Assign Video Sender and at least one view.", this);
@@ -386,9 +411,18 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
                     switchAction = inputActions.FindAction(actionEvent.actionId);
         if (switchAction == null) switchAction = inputActions.FindAction("Player/CCTV Switch");
 
+        // server_config.yml overrides; MainGame reloads every round, so the fallback is the Inspector value.
+        heatLimit = ServerConfig.Float(ServerConfigKeys.CctvHeatLimit, heatLimit, 1f, 100000f);
+        heatPerViewer = ServerConfig.Float(ServerConfigKeys.CctvHeatPerViewer, heatPerViewer, 0.1f, 100000f);
+        coolingRate = ServerConfig.Float(ServerConfigKeys.CctvCoolingRate, coolingRate, 0f, 100000f);
+        recoveryDuration = ServerConfig.Float(ServerConfigKeys.CctvRecoveryDuration, recoveryDuration, 0.1f, 600f);
+        switchCooldown = ServerConfig.Float(ServerConfigKeys.CctvSwitchCooldown, switchCooldown, 0f, 600f);
         state = new CCTVMonitorState(views.Length, heatLimit, heatPerViewer,
             coolingRate, recoveryDuration, switchCooldown);
-        audienceVote = new CCTVAudienceVote();
+        audienceVote = new CCTVAudienceVote(
+            ServerConfig.Float(ServerConfigKeys.AudienceVotingSeconds, CCTVAudienceVote.DefaultVotingSeconds, 1f, 600f),
+            ServerConfig.Float(ServerConfigKeys.AudienceRoundIntervalSeconds, CCTVAudienceVote.DefaultRoundIntervalSeconds, 1f, 3600f),
+            ServerConfig.Float(ServerConfigKeys.AudienceDisruptionSeconds, CCTVAudienceVote.DefaultDisruptionSeconds, 0f, 600f));
 
         // Register video creation before Broadcast answers the offer. Broadcast
         // continues to handle audio; it must not also send the shared video/input.
@@ -791,7 +825,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             {
                 string displayName = command.displayName?.Trim();
                 string status = IsValidChatText(displayName, DisplayNameLimit)
-                    ? AdmitToRoom(session, command.roomCode) : "invalid-name";
+                    ? AdmitToRoom(session, command.roomCode, command.hunterKey) : "invalid-name";
                 if (session.room != WebRoom.None) session.displayName = displayName;
                 session.channel.Send(JsonUtility.ToJson(new RoomStatusMessage {
                     status = status, displayName = session.displayName
@@ -867,7 +901,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         SendStatus();
     }
 
-    private string AdmitToRoom(Session session, string roomCode)
+    private string AdmitToRoom(Session session, string roomCode, string key)
     {
         switch (roomCode)
         {
@@ -875,6 +909,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
                 session.room = WebRoom.Spectator;
                 return "spectator";
             case PlayerRoomCode:
+                // Hunters must come from the private hunter link; the audience QR code has no key.
+                if (!IsValidHunterKey(key)) return "bad-key";
                 int slot = Array.IndexOf(hunters, null);
                 if (slot < 0) return "full";
                 hunters[slot] = session;
@@ -1032,7 +1068,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         string mode = itemUseManager.Mode == LiveStock.Economy.ItemUseState.UseMode.Crazy ? "crazy"
             : itemUseManager.Mode == LiveStock.Economy.ItemUseState.UseMode.Ended ? "ended" : "normal";
         channel.Send(JsonUtility.ToJson(new ItemStatusMessage {
-            lastRequestId = lastRequestId, mode = mode, fireInterval = itemUseManager.CrazyFireInterval
+            lastRequestId = lastRequestId, mode = mode, fireInterval = itemUseManager.CrazyFireInterval,
+            shotCost = itemUseManager.CrazyShotCost
         }));
     }
 

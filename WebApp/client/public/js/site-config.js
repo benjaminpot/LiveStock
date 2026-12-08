@@ -17,6 +17,15 @@ export const siteConfig = {
   defaultRoom: 'LIVESTOCK-DEV',
 };
 
+/**
+ * Hunter key from ?key=... (only in the private hunter link; the audience QR code has none).
+ * Unity checks it before admitting a web player as a hunter.
+ */
+export function getHunterKey() {
+  const key = new URLSearchParams(location.search).get('key');
+  return key ? key.trim() : '';
+}
+
 /** Room from ?room=CODE (the QR code URL), else the default room. */
 export function getSignalingRoom() {
   const room = new URLSearchParams(location.search).get('room');

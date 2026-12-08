@@ -15,6 +15,11 @@ public sealed class VRSpectatorController : MonoBehaviour
 {
     private enum SpectatorState { Playing, DeathPrompt, Spectating, Result }
 
+    [Header("Round Result Audio")]
+    [SerializeField] private AudioClip winClip;
+    [SerializeField] private AudioClip loseClip;
+    private AudioSource resultAudioSource;
+
     private ConnectionManager owner;
     private VRClientPoseSource poseSource;
     private SpectatorState state;
@@ -63,6 +68,7 @@ public sealed class VRSpectatorController : MonoBehaviour
     {
         if (state == SpectatorState.Playing) return;
         state = SpectatorState.Playing;
+        if (resultAudioSource != null) resultAudioSource.Stop();
         target = null;
         waitForARelease = false;
         RestoreTargetVisuals();
@@ -73,7 +79,11 @@ public sealed class VRSpectatorController : MonoBehaviour
     }
 
     private void OnEnable() => Application.onBeforeRender += FollowTargetHead;
-    private void OnDisable() => Application.onBeforeRender -= FollowTargetHead;
+    private void OnDisable()
+    {
+        Application.onBeforeRender -= FollowTargetHead;
+        if (resultAudioSource != null) resultAudioSource.Stop();
+    }
     private void OnDestroy()
     {
         RestoreTargetVisuals();
@@ -100,6 +110,23 @@ public sealed class VRSpectatorController : MonoBehaviour
         if (resultPanel != null) resultPanel.SetActive(true);
         if (resultTitle != null) resultTitle.text = won ? "YOU WIN" : "YOU LOSE";
         if (won) HideResultEnvironment();
+        PlayResultAudio(won);
+    }
+
+    private void PlayResultAudio(bool won)
+    {
+        AudioClip clip = won ? winClip : loseClip;
+        if (clip == null) return;
+
+        if (resultAudioSource == null)
+        {
+            resultAudioSource = gameObject.AddComponent<AudioSource>();
+            resultAudioSource.playOnAwake = false;
+            resultAudioSource.loop = false;
+            resultAudioSource.spatialBlend = 0f;
+        }
+
+        resultAudioSource.PlayOneShot(clip);
     }
 
     private void Update()

@@ -44,9 +44,10 @@ public sealed class MapNetworkSetup : MonoBehaviour
     /// <summary>Randomly picks fake apples on the Server; the choice is never replicated.</summary>
     void AssignFakeApples(List<FruitPickup> spawnedApples, int requiredReal)
     {
-        int fakes = Mathf.Clamp(fakeAppleCount, 0, Mathf.Max(0, spawnedApples.Count - requiredReal));
-        if (fakes < fakeAppleCount)
-            Debug.LogWarning($"[MapNetworkSetup] Only {fakes} of {fakeAppleCount} fake apples assigned so " +
+        int wanted = LiveStock.Config.ServerConfig.Int(LiveStock.Config.ServerConfigKeys.ApplesFixedFakeCount, fakeAppleCount, 0, 64);
+        int fakes = Mathf.Clamp(wanted, 0, Mathf.Max(0, spawnedApples.Count - requiredReal));
+        if (fakes < wanted)
+            Debug.LogWarning($"[MapNetworkSetup] Only {fakes} of {wanted} fake apples assigned so " +
                 $"{requiredReal} real apples remain.", this);
         for (int i = spawnedApples.Count - 1; i > 0; i--)
         {

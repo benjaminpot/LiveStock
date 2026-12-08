@@ -8,9 +8,11 @@ namespace LiveStock.Economy
     {
         public enum UseMode { Normal, Crazy, Ended }
         public const string CrazyGunItemId = "crazy-gun";
-        public const int CrazyShotCost = 100;
+        public const int DefaultCrazyShotCost = 100;
 
         public UseMode Mode { get; private set; }
+        /// <summary>Money charged per crazy-gun shot (items.crazyShotCost in server_config.yml).</summary>
+        public int CrazyShotCost { get; }
 
         public enum UseStatus
         {
@@ -54,9 +56,11 @@ namespace LiveStock.Economy
 
         public ItemUseState(IReadOnlyList<string> itemIds, Func<string, string, bool> tryConsumeItem,
             double cooldownSeconds = 0.2, Func<string, int, Action, bool> trySpendMoney = null,
-            double crazyFireInterval = 0.2)
+            double crazyFireInterval = 0.2, int crazyShotCost = DefaultCrazyShotCost)
         {
             if (itemIds == null || itemIds.Count == 0) throw new ArgumentException(nameof(itemIds));
+            if (crazyShotCost < 0) throw new ArgumentOutOfRangeException(nameof(crazyShotCost));
+            CrazyShotCost = crazyShotCost;
             this.tryConsumeItem = tryConsumeItem ?? throw new ArgumentNullException(nameof(tryConsumeItem));
             if (!IsFinite(cooldownSeconds) || cooldownSeconds < 0)
                 throw new ArgumentOutOfRangeException(nameof(cooldownSeconds));

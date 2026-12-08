@@ -1,16 +1,16 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.onCandidate = exports.onAnswer = exports.onOffer = exports.onDisconnect = exports.onConnect = exports.remove = exports.add = exports.reset = void 0;
-var offer_1 = require("./offer");
-var answer_1 = require("./answer");
-var candidate_1 = require("./candidate");
-var isPrivate;
+const offer_1 = require("./offer");
+const answer_1 = require("./answer");
+const candidate_1 = require("./candidate");
+let isPrivate;
 // [{sessonId:[connectionId,...]}]
-var clients = new Map();
+const clients = new Map();
 // [{connectionId:[sessionId1, sessionId2]}]
-var connectionPair = new Map();
+const connectionPair = new Map();
 function getOrCreateConnectionIds(session) {
-    var connectionIds = null;
+    let connectionIds = null;
     if (!clients.has(session)) {
         connectionIds = new Set();
         clients.set(session, connectionIds);
@@ -27,11 +27,11 @@ function add(ws) {
 }
 exports.add = add;
 function remove(ws) {
-    var connectionIds = clients.get(ws);
-    connectionIds.forEach(function (connectionId) {
-        var pair = connectionPair.get(connectionId);
+    const connectionIds = clients.get(ws);
+    connectionIds.forEach(connectionId => {
+        const pair = connectionPair.get(connectionId);
         if (pair) {
-            var otherSessionWs = pair[0] == ws ? pair[1] : pair[0];
+            const otherSessionWs = pair[0] == ws ? pair[1] : pair[0];
             if (otherSessionWs) {
                 otherSessionWs.send(JSON.stringify({ type: "disconnect", connectionId: connectionId }));
             }
@@ -42,12 +42,12 @@ function remove(ws) {
 }
 exports.remove = remove;
 function onConnect(ws, connectionId) {
-    var polite = true;
+    let polite = true;
     if (isPrivate) {
         if (connectionPair.has(connectionId)) {
-            var pair = connectionPair.get(connectionId);
+            const pair = connectionPair.get(connectionId);
             if (pair[0] != null && pair[1] != null) {
-                ws.send(JSON.stringify({ type: "error", message: "".concat(connectionId, ": This connection id is already used.") }));
+                ws.send(JSON.stringify({ type: "error", message: `${connectionId}: This connection id is already used.` }));
                 return;
             }
             else if (pair[0] != null) {
@@ -59,17 +59,17 @@ function onConnect(ws, connectionId) {
             polite = false;
         }
     }
-    var connectionIds = getOrCreateConnectionIds(ws);
+    const connectionIds = getOrCreateConnectionIds(ws);
     connectionIds.add(connectionId);
     ws.send(JSON.stringify({ type: "connect", connectionId: connectionId, polite: polite }));
 }
 exports.onConnect = onConnect;
 function onDisconnect(ws, connectionId) {
-    var connectionIds = clients.get(ws);
+    const connectionIds = clients.get(ws);
     connectionIds.delete(connectionId);
     if (connectionPair.has(connectionId)) {
-        var pair = connectionPair.get(connectionId);
-        var otherSessionWs = pair[0] == ws ? pair[1] : pair[0];
+        const pair = connectionPair.get(connectionId);
+        const otherSessionWs = pair[0] == ws ? pair[1] : pair[0];
         if (otherSessionWs) {
             otherSessionWs.send(JSON.stringify({ type: "disconnect", connectionId: connectionId }));
         }
@@ -79,12 +79,12 @@ function onDisconnect(ws, connectionId) {
 }
 exports.onDisconnect = onDisconnect;
 function onOffer(ws, message) {
-    var connectionId = message.connectionId;
-    var newOffer = new offer_1.default(message.sdp, Date.now(), false);
+    const connectionId = message.connectionId;
+    const newOffer = new offer_1.default(message.sdp, Date.now(), false);
     if (isPrivate) {
         if (connectionPair.has(connectionId)) {
-            var pair = connectionPair.get(connectionId);
-            var otherSessionWs = pair[0] == ws ? pair[1] : pair[0];
+            const pair = connectionPair.get(connectionId);
+            const otherSessionWs = pair[0] == ws ? pair[1] : pair[0];
             if (otherSessionWs) {
                 newOffer.polite = true;
                 otherSessionWs.send(JSON.stringify({ from: connectionId, to: "", type: "offer", data: newOffer }));
@@ -93,7 +93,7 @@ function onOffer(ws, message) {
         return;
     }
     connectionPair.set(connectionId, [ws, null]);
-    clients.forEach(function (_v, k) {
+    clients.forEach((_v, k) => {
         if (k == ws) {
             return;
         }
@@ -102,15 +102,15 @@ function onOffer(ws, message) {
 }
 exports.onOffer = onOffer;
 function onAnswer(ws, message) {
-    var connectionId = message.connectionId;
-    var connectionIds = getOrCreateConnectionIds(ws);
+    const connectionId = message.connectionId;
+    const connectionIds = getOrCreateConnectionIds(ws);
     connectionIds.add(connectionId);
-    var newAnswer = new answer_1.default(message.sdp, Date.now());
+    const newAnswer = new answer_1.default(message.sdp, Date.now());
     if (!connectionPair.has(connectionId)) {
         return;
     }
-    var pair = connectionPair.get(connectionId);
-    var otherSessionWs = pair[0] == ws ? pair[1] : pair[0];
+    const pair = connectionPair.get(connectionId);
+    const otherSessionWs = pair[0] == ws ? pair[1] : pair[0];
     if (!isPrivate) {
         connectionPair.set(connectionId, [otherSessionWs, ws]);
     }
@@ -118,19 +118,19 @@ function onAnswer(ws, message) {
 }
 exports.onAnswer = onAnswer;
 function onCandidate(ws, message) {
-    var connectionId = message.connectionId;
-    var candidate = new candidate_1.default(message.candidate, message.sdpMLineIndex, message.sdpMid, Date.now());
+    const connectionId = message.connectionId;
+    const candidate = new candidate_1.default(message.candidate, message.sdpMLineIndex, message.sdpMid, Date.now());
     if (isPrivate) {
         if (connectionPair.has(connectionId)) {
-            var pair = connectionPair.get(connectionId);
-            var otherSessionWs = pair[0] == ws ? pair[1] : pair[0];
+            const pair = connectionPair.get(connectionId);
+            const otherSessionWs = pair[0] == ws ? pair[1] : pair[0];
             if (otherSessionWs) {
                 otherSessionWs.send(JSON.stringify({ from: connectionId, to: "", type: "candidate", data: candidate }));
             }
         }
         return;
     }
-    clients.forEach(function (_v, k) {
+    clients.forEach((_v, k) => {
         if (k === ws) {
             return;
         }

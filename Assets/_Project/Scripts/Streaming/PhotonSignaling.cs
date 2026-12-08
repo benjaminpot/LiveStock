@@ -199,8 +199,7 @@ namespace LiveStock.Streaming
                     $"Signaling: Photon room '{m_roomName}' already had players. If another Unity host uses the same room, viewers may connect to the wrong one.");
 
             RenderStreaming.Logger.Log($"Signaling: Joined Photon room '{m_roomName}' as host actor {self}.");
-            if (!string.IsNullOrWhiteSpace(m_settings.viewerUrl))
-                Debug.Log($"[PhotonSignaling] 觀眾網址（做成 QR code）: {m_settings.viewerUrl.Trim()}?room={Uri.EscapeDataString(m_roomName)}");
+            ViewerLinks.Announce(m_settings.viewerUrl, m_roomName);
 
             Post(() => OnStart?.Invoke(this));
         }
