@@ -74,6 +74,9 @@ npc:
                                 #   NPC 反應變慢（這是 NPC 專屬的負載旋鈕，network.tickRate 是全域的）
   hungerPerSecond: default      # 目前 0.28；飢餓值每秒增加量（越大越常去吃草）
   thirstPerSecond: default      # 目前 0.42；口渴值每秒增加量（越大越常去喝水）
+  skinWeights: default          # 目前用各 SheepSkin asset 的 NpcWeight（white 55, cream 25, dark 12, goat_white 4, goat_dark 4）。
+                                #   覆寫範例："white:60, cream:30, dark:10"；沒寫到的外觀權重為 0（NPC 不會出現）。
+                                #   玩家能選的外觀最好都保留權重，否則選了它的玩家會很顯眼
 
 economy:                        # 獵人（網頁觀眾）的錢
   initialBalance: default       # 目前 0；開局金額

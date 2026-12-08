@@ -50,6 +50,9 @@ namespace LiveStock.Multiplayer
         [Tooltip("NPC 位置的亂數種子。0 每次不同，其他值可重現相同隨機排列。")]
         public int Seed;
         public float HeightOffset;
+        [Tooltip("NPC 外觀權重覆寫，格式 white:55, cream:25, dark:12。空白 = 用各 SheepSkin asset 的 NpcWeight。" +
+            "server_config.yml 的 npc.skinWeights 優先。")]
+        public string SkinWeights = "";
 
         [Header("蘋果")]
         [Tooltip("已註冊在 Fusion prefab table、帶有 FruitPickup 的蘋果 prefab。留空則不生成蘋果。")]
@@ -151,6 +154,12 @@ namespace LiveStock.Multiplayer
 
             var random = seed == 0 ? new System.Random() : new System.Random(seed);
             int[] counts = PlanGroupCounts(random, maxNetworked);
+            // 外觀用獨立的亂數，改權重不會打亂 NPC 位置；固定 seed 時外觀也可重現。
+            var skinCatalog = LiveStock.Skins.SheepSkinCatalog.Load();
+            var skinRandom = seed == 0 ? new System.Random() : new System.Random(unchecked(seed * 31 + 7));
+            float[] skinWeights = skinCatalog != null
+                ? skinCatalog.ResolveNpcWeights(ServerConfig.String(ServerConfigKeys.NpcSkinWeights, SkinWeights), this)
+                : null;
             int batch = 0;
             for (int g = 0; g < Groups.Length; g++)
             {
@@ -164,8 +173,11 @@ namespace LiveStock.Multiplayer
                     if (runner == null || !runner.IsRunning) { pendingSpawn = null; yield break; }
                     if (!TryPosition(random, agent, HeightOffset, spacing, positions, out var position)) continue;
                     var rotation = Quaternion.Euler(0, (float)random.NextDouble() * 360, 0);
+                    int skin = skinCatalog != null ? skinCatalog.PickWeighted(skinRandom, skinWeights) : 0;
                     var npc = runner.Spawn(group.Prefab, position, rotation, onBeforeSpawned: (r, obj) =>
                     {
+                        if (skinCatalog != null && obj.TryGetComponent<LiveStock.Skins.SheepSkinSync>(out var sheepSkin))
+                            sheepSkin.SetSkinAsServer(skin);
                         var animal = obj.GetComponent<AnimalNPC>();
                         if (animal != null)
                         {

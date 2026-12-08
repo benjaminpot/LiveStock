@@ -43,13 +43,39 @@ public static class PlayerDisplayName
         PlayerPrefs.Save();
     }
 
+    // Token v1: [0x01][skin index][UTF-8 name]. A sanitized name never starts with a control character,
+    // so a plain UTF-8 token (old clients) is still read as a name with no skin.
+    const byte TokenV1 = 0x01;
+
     public static byte[] ToToken(string name) => Encoding.UTF8.GetBytes(Sanitize(name));
 
-    /// <summary>Server: reads a client's connection token; an empty or invalid token yields an empty name.</summary>
-    public static string FromToken(byte[] token)
+    /// <summary>Client: name plus the sheep skin chosen in Menu_VRClient.</summary>
+    public static byte[] ToToken(string name, int skinIndex)
     {
+        var text = Encoding.UTF8.GetBytes(Sanitize(name));
+        var token = new byte[text.Length + 2];
+        token[0] = TokenV1;
+        token[1] = (byte)Mathf.Clamp(skinIndex, 0, byte.MaxValue);
+        System.Array.Copy(text, 0, token, 2, text.Length);
+        return token;
+    }
+
+    /// <summary>Server: reads a client's connection token; an empty or invalid token yields an empty name.</summary>
+    public static string FromToken(byte[] token) => FromToken(token, out _);
+
+    /// <summary>Server: name and requested skin (-1 when the client sent none). Validate the skin before use.</summary>
+    public static string FromToken(byte[] token, out int skinIndex)
+    {
+        skinIndex = -1;
         if (token == null || token.Length == 0 || token.Length > 256) return string.Empty;
-        try { return Sanitize(new UTF8Encoding(false, true).GetString(token)); }
+        int start = 0;
+        if (token[0] == TokenV1)
+        {
+            if (token.Length < 2) return string.Empty;
+            skinIndex = token[1];
+            start = 2;
+        }
+        try { return Sanitize(new UTF8Encoding(false, true).GetString(token, start, token.Length - start)); }
         catch (System.ArgumentException) { return string.Empty; }
     }
 }

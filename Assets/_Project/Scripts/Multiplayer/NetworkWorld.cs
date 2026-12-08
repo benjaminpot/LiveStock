@@ -33,6 +33,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     {
         public bool IsVR;
         public string DisplayName;
+        public int SkinIndex; // Validated sheep skin from the connection token (VR players).
         public bool Eliminated;
         public int Stage;
         public bool Spawning;
@@ -243,7 +244,10 @@ public sealed class NetworkWorld : NetworkBehaviour
     /// <summary>Server: validates the name the client sent in its connection token and makes it unique in the room.</summary>
     void AssignDisplayName(PlayerRef player, PlayerEntry entry)
     {
-        string requested = PlayerDisplayName.FromToken(Runner.GetPlayerConnectionToken(player));
+        string requested = PlayerDisplayName.FromToken(Runner.GetPlayerConnectionToken(player), out int skin);
+        var skins = LiveStock.Skins.SheepSkinCatalog.Load();
+        // Only skins offered in the menu are accepted; anything else (old client, tampered token) gets the default.
+        entry.SkinIndex = skins == null ? 0 : skins.IsPlayerSelectable(skin) ? skin : skins.SafeDefault;
         if (string.IsNullOrEmpty(requested)) requested = $"Sheep-{player.PlayerId}";
         requested = FitNetworkName(requested, 26); // Leaves room for a " (16)" suffix within NetworkString<_32>.
         string unique = requested;
@@ -471,7 +475,13 @@ public sealed class NetworkWorld : NetworkBehaviour
         try
         {
             GetSpawnPose(player, entry, marker, out var position, out var rotation);
+            int skin = entry.SkinIndex;
             var avatar = await runner.SpawnAsync(prefab, position, rotation, player,
+                onBeforeSpawned: (_, obj) =>
+                {
+                    if (obj.TryGetComponent<LiveStock.Skins.SheepSkinSync>(out var sheepSkin))
+                        sheepSkin.SetSkinAsServer(skin);
+                },
                 flags: NetworkSpawnFlags.DontDestroyOnLoad);
             // A completed spawn may belong to a departed player, an earlier stage or a stopped Runner.
             bool current = this != null && Object != null && Object.IsValid && runner != null && runner.IsRunning

@@ -50,6 +50,7 @@ namespace LiveStock.Config
         public const string NpcThinkInterval = "npc.thinkInterval";
         public const string NpcHungerPerSecond = "npc.hungerPerSecond";
         public const string NpcThirstPerSecond = "npc.thirstPerSecond";
+        public const string NpcSkinWeights = "npc.skinWeights";
 
         // 經濟
         public const string EconomyInitialBalance = "economy.initialBalance";

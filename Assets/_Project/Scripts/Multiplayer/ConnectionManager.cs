@@ -240,6 +240,8 @@ public class ConnectionManager : MonoBehaviour
         var font = VRGameplayFont.Asset;
         if (font != null)
             foreach (var text in playerNameInput.GetComponentsInChildren<TMP_Text>(true)) text.font = font;
+        // VR players are sheep and pick their skin next to the name; desktop players are not sheep.
+        if (!IsDesktop) LiveStock.Skins.SheepSkinPicker.CreateBeside(playerNameInput, connectButton);
     }
 
     /// <summary>Joins an existing room; this never falls back to creating a room or offline mode.</summary>
@@ -278,7 +280,7 @@ public class ConnectionManager : MonoBehaviour
                 }
             };
             var result = await connecting.StartAsync(GameMode.Client, room, region, index,
-                connectionToken: PlayerDisplayName.ToToken(PlayerName));
+                connectionToken: PlayerDisplayName.ToToken(PlayerName, LiveStock.Skins.SheepSkinChoice.Current));
             if (!result.Ok || !IsConnected)
             {
                 await connecting.ShutdownAsync();
