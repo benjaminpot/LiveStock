@@ -1,27 +1,26 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-var websocket = require("ws");
-var handler = require("./class/websockethandler");
-var WSSignaling = /** @class */ (function () {
-    function WSSignaling(server, mode) {
-        var _this = this;
+const websocket = require("ws");
+const handler = require("./class/websockethandler");
+class WSSignaling {
+    constructor(server, mode) {
         this.server = server;
-        this.wss = new websocket.Server({ server: server });
+        this.wss = new websocket.Server({ server });
         handler.reset(mode);
-        this.wss.on('connection', function (ws) {
+        this.wss.on('connection', (ws) => {
             handler.add(ws);
-            ws.onclose = function () {
+            ws.onclose = () => {
                 handler.remove(ws);
             };
-            ws.onmessage = function (event) {
+            ws.onmessage = (event) => {
                 // type: connect, disconnect JSON Schema
                 // connectionId: connect or disconnect connectionId
                 // type: offer, answer, candidate JSON Schema
                 // from: from connection id
                 // to: to connection id
                 // data: any message data structure
-                var msg = JSON.parse(event.data);
-                if (!msg || !_this) {
+                const msg = JSON.parse(event.data);
+                if (!msg || !this) {
                     return;
                 }
                 console.log(msg);
@@ -47,7 +46,6 @@ var WSSignaling = /** @class */ (function () {
             };
         });
     }
-    return WSSignaling;
-}());
+}
 exports.default = WSSignaling;
 //# sourceMappingURL=websocket.js.map
