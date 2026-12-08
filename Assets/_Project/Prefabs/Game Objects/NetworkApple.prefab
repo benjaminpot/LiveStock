@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 117232344904829754}
   - component: {fileID: 2925973527632685973}
   - component: {fileID: 4786636318492015602}
+  - component: {fileID: 35080765211237}
   - component: {fileID: 680863722375322058}
   - component: {fileID: 1621575128780187765}
   - component: {fileID: 2572325495014545763}
@@ -62,6 +63,9 @@ MonoBehaviour:
   headDownAngle: 30
   poopVisual: {fileID: 6712355025587673593}
   progressVisual: {fileID: 4832845077066995383}
+  eatingAudioSource: {fileID: 35080765211237}
+  biteMinDistance: 1
+  biteMaxDistance: 12
   _IsCollected:
     RawValue: 0
   _IsPoop:
@@ -94,6 +98,34 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
+--- !u!82 &35080765211237
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 152850183782698683}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 8300000, guid: db66d59e87a83b041993c06925e934c6, type: 3}
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 0
+  MinDistance: 1
+  MaxDistance: 12
+  Pan2D: 0
+  rolloffMode: 1
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
 --- !u!114 &680863722375322058
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -25,6 +25,14 @@ public class FruitPickup : NetworkBehaviour
     [SerializeField, Tooltip("Optional child that renders eating progress; excluded from the apple's own visuals.")]
     private GameObject progressVisual;
 
+    [Header("Eating sound")]
+    [SerializeField, Tooltip("Local 3D source used to play the bite sound on each peer.")]
+    private AudioSource eatingAudioSource;
+    [SerializeField, Min(0f), Tooltip("Distance at which the apple bite sound starts to fade.")]
+    private float biteMinDistance = 1f;
+    [SerializeField, Min(0.1f), Tooltip("Distance at which the apple bite sound becomes inaudible.")]
+    private float biteMaxDistance = 12f;
+
     [Networked, OnChangedRender(nameof(ApplyCollected))] public NetworkBool IsCollected { get; private set; }
     /// <summary>Set only when a fake apple is eaten, so Clients cannot tell fakes apart beforehand.</summary>
     [Networked, OnChangedRender(nameof(ApplyCollected))] public NetworkBool IsPoop { get; private set; }
@@ -34,6 +42,10 @@ public class FruitPickup : NetworkBehaviour
     private Renderer[] visuals;
     private Collider[] colliders;
     private bool appliedCollected, appliedPoop;
+    private float previousEatProgress;
+    private float lastProgressIncreaseTime = float.NegativeInfinity;
+    private float nextBiteTime;
+    private bool hasObservedEatProgress;
     // Server-only: never networked, so Clients and the CCTV page cannot inspect it.
     private bool isFake;
     public Collider RayCollider => rayCollider;
@@ -43,6 +55,14 @@ public class FruitPickup : NetworkBehaviour
 
     void Awake()
     {
+        if (eatingAudioSource == null) eatingAudioSource = GetComponent<AudioSource>();
+        if (eatingAudioSource != null)
+        {
+            eatingAudioSource.spatialBlend = 1f;
+            eatingAudioSource.rolloffMode = AudioRolloffMode.Linear;
+            eatingAudioSource.minDistance = biteMinDistance;
+            eatingAudioSource.maxDistance = Mathf.Max(biteMaxDistance, biteMinDistance + 0.1f);
+        }
         var all = GetComponentsInChildren<Renderer>(true);
         var own = new System.Collections.Generic.List<Renderer>(all.Length);
         foreach (var visual in all)
@@ -54,7 +74,35 @@ public class FruitPickup : NetworkBehaviour
 
     static bool IsUnder(Transform child, GameObject root) => root != null && child.IsChildOf(root.transform);
 
-    public override void Spawned() => ApplyCollected();
+    public override void Spawned()
+    {
+        ApplyCollected();
+        previousEatProgress = EatProgress;
+        hasObservedEatProgress = true;
+    }
+
+    public override void Render()
+    {
+        if (Object == null || !Object.IsValid || !hasObservedEatProgress) return;
+
+        float progress = EatProgress;
+        if (progress > previousEatProgress + 0.00001f)
+            lastProgressIncreaseTime = Time.time;
+        else if (progress < previousEatProgress - 0.00001f)
+            lastProgressIncreaseTime = float.NegativeInfinity;
+        previousEatProgress = progress;
+
+        if (IsCollected || eatingAudioSource == null || eatingAudioSource.clip == null) return;
+
+        // EatProgress already replicates. Each peer infers active eating locally, avoiding a
+        // separate network event while keeping the 3D source anchored to this apple.
+        float updateGrace = Mathf.Max(Runner.DeltaTime * 2f, 0.1f);
+        bool isBeingEaten = Time.time - lastProgressIncreaseTime <= updateGrace;
+        if (!isBeingEaten || Time.time < nextBiteTime) return;
+
+        eatingAudioSource.PlayOneShot(eatingAudioSource.clip);
+        nextBiteTime = Time.time + eatingAudioSource.clip.length;
+    }
 
     public override void FixedUpdateNetwork()
     {

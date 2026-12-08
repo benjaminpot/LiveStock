@@ -74,6 +74,8 @@ public sealed class NetworkWorld : NetworkBehaviour
     readonly List<PlayerRef> departed = new();
     LobbySessionState state;
     CCTVViewSwitcher cctv;
+    FlowSceneMarker visualSceneMarker;
+    CrazyModeLightingController sceneLightingController;
     int sceneGeneration;
     bool npcsStarted;
     NetworkEscapeGate[] escapeGates;
@@ -364,15 +366,26 @@ public sealed class NetworkWorld : NetworkBehaviour
     public override void Render()
     {
         if (!Object.HasStateAuthority) RenderProjectileViews();
-        EnsureEscapeGates();
+        var marker = FlowSceneMarker.For(Runner);
+        if (marker != visualSceneMarker)
+        {
+            visualSceneMarker = marker;
+            sceneLightingController = marker != null ? marker.GetComponent<CrazyModeLightingController>() : null;
+        }
+        sceneLightingController?.ApplyReplicatedState(GatesOpening, state != null
+            ? state.Phase : LobbySessionState.SessionPhase.Lobby);
+
+        EnsureEscapeGates(marker);
         if (escapeGates == null) return;
         foreach (var gate in escapeGates) if (gate != null) gate.ShowOpen(GatesOpening, GateOpenTimer, Runner);
     }
 
     void EnsureEscapeGates()
+        => EnsureEscapeGates(FlowSceneMarker.For(Runner));
+
+    void EnsureEscapeGates(FlowSceneMarker marker)
     {
         if (escapeGates != null || Runner.IsSceneManagerBusy) return;
-        var marker = FlowSceneMarker.For(Runner);
         if (marker == null || marker.Stage != 2) return;
         escapeGates = FindObjectsByType<Animator>(FindObjectsSortMode.None)
             .Where(a => a.gameObject.scene == marker.gameObject.scene
