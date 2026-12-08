@@ -220,10 +220,11 @@ public sealed class PlayerGameplay : MonoBehaviour
     {
         var world = owner.IsConnected ? NetworkWorld.For(owner.Runner) : null;
         var marker = owner.IsConnected ? FlowSceneMarker.For(owner.Runner) : null;
+        var round = owner.State;
         bool inBuffGame = !owner.IsDesktop && marker != null && marker.Stage == 2
-            && owner.State != null && owner.State.Phase == LobbySessionState.SessionPhase.Running;
-        UpdateMainGameUi(inBuffGame, world);
-        UpdateFruitWaitAnimation(owner.State == null || owner.State.Phase != LobbySessionState.SessionPhase.Running);
+            && round != null && round.Phase == LobbySessionState.SessionPhase.Running;
+        UpdateMainGameUi(inBuffGame, world, round);
+        UpdateFruitWaitAnimation(round == null || round.Phase != LobbySessionState.SessionPhase.Running);
         if (inBuffGame) EnsureAbilityHud();
         else
         {
@@ -326,7 +327,7 @@ public sealed class PlayerGameplay : MonoBehaviour
     }
 
     /// <summary>WarningUI and CrazyModeCanvas stay hidden outside MainGame; the crazy canvas appears with crazy mode.</summary>
-    void UpdateMainGameUi(bool inMainGame, NetworkWorld world)
+    void UpdateMainGameUi(bool inMainGame, NetworkWorld world, LobbySessionState round)
     {
         BindPlayerUi();
         if (cctvWarning != null)
@@ -347,7 +348,7 @@ public sealed class PlayerGameplay : MonoBehaviour
             if (crazy)
             {
                 if (!crazyRoot.activeSelf) crazyRoot.SetActive(true);
-                crazyModeUi.ShowCrazyMode();
+                crazyModeUi.ShowCrazyMode(round);
             }
             else if (crazyRoot.activeSelf)
             {

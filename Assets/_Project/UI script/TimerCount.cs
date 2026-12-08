@@ -16,6 +16,8 @@ public class CrazyModeTimer : MonoBehaviour
 
     private float remainingTime;
     private bool isCounting = false;
+    private LobbySessionState networkRound;
+    private bool useNetworkClock;
 
     private void Start()
     {
@@ -28,8 +30,9 @@ public class CrazyModeTimer : MonoBehaviour
         if (!isCounting)
             return;
 
-        remainingTime -= Time.deltaTime;
-        remainingTime = Mathf.Max(0f, remainingTime);
+        remainingTime = useNetworkClock
+            ? ReadNetworkSeconds()
+            : Mathf.Max(0f, remainingTime - Time.deltaTime);
 
         UpdateTimerText();
 
@@ -42,7 +45,14 @@ public class CrazyModeTimer : MonoBehaviour
 
     public void StartCountdown()
     {
-        remainingTime = countdownDuration;
+        StartCountdown(null);
+    }
+
+    public void StartCountdown(LobbySessionState round)
+    {
+        networkRound = round;
+        useNetworkClock = round != null;
+        remainingTime = useNetworkClock ? ReadNetworkSeconds() : countdownDuration;
         isCounting = true;
 
         if (countdownPanel != null)
@@ -59,6 +69,8 @@ public class CrazyModeTimer : MonoBehaviour
     public void ResetTimer()
     {
         isCounting = false;
+        networkRound = null;
+        useNetworkClock = false;
         remainingTime = countdownDuration;
 
         UpdateTimerText();
@@ -66,6 +78,12 @@ public class CrazyModeTimer : MonoBehaviour
         if (countdownPanel != null)
             countdownPanel.SetActive(false);
     }
+
+    private int ReadNetworkSeconds() =>
+        networkRound != null && networkRound.Object != null && networkRound.Object.IsValid
+            && networkRound.Phase == LobbySessionState.SessionPhase.Running
+            ? networkRound.RemainingSeconds
+            : 0;
 
     private void UpdateTimerText()
     {

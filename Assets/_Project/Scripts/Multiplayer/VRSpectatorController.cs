@@ -110,6 +110,7 @@ public sealed class VRSpectatorController : MonoBehaviour
         if (resultPanel != null) resultPanel.SetActive(true);
         if (resultTitle != null) resultTitle.text = won ? "YOU WIN" : "YOU LOSE";
         if (won) HideResultEnvironment();
+        MainGameBgm.StopForRoundResult(owner.Runner);
         PlayResultAudio(won);
     }
 

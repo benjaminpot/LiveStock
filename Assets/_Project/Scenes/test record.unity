@@ -5382,6 +5382,18 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 771781835041279894, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.83
+      objectReference: {fileID: 0}
+    - target: {fileID: 771781835041279894, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.388
+      objectReference: {fileID: 0}
+    - target: {fileID: 771781835041279894, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.244
+      objectReference: {fileID: 0}
     - target: {fileID: 1179619573895591782, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
       propertyPath: solvers.pelvis.position.x
       value: 6
@@ -5586,6 +5598,30 @@ PrefabInstance:
       propertyPath: solvers.spine.bones.Array.data[2].solverPosition.z
       value: -4.8371263
       objectReference: {fileID: 0}
+    - target: {fileID: 3099596696646262608, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.105
+      objectReference: {fileID: 0}
+    - target: {fileID: 3099596696646262608, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.44
+      objectReference: {fileID: 0}
+    - target: {fileID: 3099596696646262608, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.56
+      objectReference: {fileID: 0}
+    - target: {fileID: 7026275492965653162, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.22
+      objectReference: {fileID: 0}
+    - target: {fileID: 7026275492965653162, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.138
+      objectReference: {fileID: 0}
+    - target: {fileID: 7026275492965653162, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.696
+      objectReference: {fileID: 0}
     - target: {fileID: 8309403115944875732, guid: ba02e6db463ea0c45ab5ebdbb514160f, type: 3}
       propertyPath: m_Name
       value: VR_sheep_V6_1126
@@ -5643,9 +5679,9 @@ MonoBehaviour:
   npcAnimator: {fileID: 8619932775625065460, guid: 41e45b28b64bafe418becf92388f90a0, type: 3}
   clipName: random_walk
   takeInstructions: 
-  bodyParts: 1
+  bodyParts: -1
   countdownSeconds: 3
-  durationSeconds: 15.09
+  durationSeconds: 1000
   handReturnWaitSeconds: 3
   samplesPerSecond: 60
   outputFolder: {fileID: 0}
@@ -8708,7 +8744,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 4709849611113317751, guid: cb7205390841ab84489efc26fbb34328, type: 3}
       propertyPath: clips.Array.size
-      value: 16
+      value: 18
       objectReference: {fileID: 0}
     - target: {fileID: 4709849611113317751, guid: cb7205390841ab84489efc26fbb34328, type: 3}
       propertyPath: 'clips.Array.data[1]'
@@ -8771,12 +8807,20 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 7400000, guid: 5907f219f0016544a91b81a1d17c7a1a, type: 2}
     - target: {fileID: 4709849611113317751, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+      propertyPath: 'clips.Array.data[16]'
+      value: 
+      objectReference: {fileID: 7400000, guid: 3977a43ac4c9f9f4a977d89f9beca518, type: 2}
+    - target: {fileID: 4709849611113317751, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+      propertyPath: 'clips.Array.data[17]'
+      value: 
+      objectReference: {fileID: 7400000, guid: e3a86936a2a3eda4f83a4d8b70eee32e, type: 2}
+    - target: {fileID: 4709849611113317751, guid: cb7205390841ab84489efc26fbb34328, type: 3}
       propertyPath: preparedClips.Array.size
-      value: 16
+      value: 18
       objectReference: {fileID: 0}
     - target: {fileID: 4709849611113317751, guid: cb7205390841ab84489efc26fbb34328, type: 3}
       propertyPath: selectedClips.Array.size
-      value: 2
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4709849611113317751, guid: cb7205390841ab84489efc26fbb34328, type: 3}
       propertyPath: 'preparedClips.Array.data[1]'
@@ -8846,6 +8890,14 @@ PrefabInstance:
       propertyPath: 'preparedClips.Array.data[15]'
       value: 
       objectReference: {fileID: 7400000, guid: 5907f219f0016544a91b81a1d17c7a1a, type: 2}
+    - target: {fileID: 4709849611113317751, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+      propertyPath: 'preparedClips.Array.data[16]'
+      value: 
+      objectReference: {fileID: 7400000, guid: 3977a43ac4c9f9f4a977d89f9beca518, type: 2}
+    - target: {fileID: 4709849611113317751, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+      propertyPath: 'preparedClips.Array.data[17]'
+      value: 
+      objectReference: {fileID: 7400000, guid: e3a86936a2a3eda4f83a4d8b70eee32e, type: 2}
     - target: {fileID: 6397092473319535258, guid: cb7205390841ab84489efc26fbb34328, type: 3}
       propertyPath: m_Layer
       value: 0

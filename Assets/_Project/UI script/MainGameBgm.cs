@@ -9,6 +9,20 @@ public sealed class MainGameBgm : MonoBehaviour
     private AudioSource bgmSource;
     private AudioClip normalBgm;
     private NetworkRunner runner;
+    private bool roundResultShown;
+
+    public static void StopForRoundResult(NetworkRunner localRunner)
+    {
+        var marker = FlowSceneMarker.For(localRunner);
+        if (marker == null || marker.Stage != 2) return;
+
+        foreach (var bgm in FindObjectsByType<MainGameBgm>(FindObjectsSortMode.None))
+        {
+            if (bgm.gameObject.scene != marker.gameObject.scene) continue;
+            bgm.roundResultShown = true;
+            bgm.bgmSource.Stop();
+        }
+    }
 
     private void Awake()
     {
@@ -37,12 +51,25 @@ public sealed class MainGameBgm : MonoBehaviour
         if (runner == null || !runner.IsRunning)
             return;
 
+        var round = LobbySessionState.For(runner);
+        if (round != null && round.Phase == LobbySessionState.SessionPhase.Ended)
+        {
+            if (bgmSource.isPlaying) bgmSource.Stop();
+            return;
+        }
+
+        if (roundResultShown)
+        {
+            if (round == null || round.Phase != LobbySessionState.SessionPhase.Lobby) return;
+            roundResultShown = false;
+        }
+
         var world = NetworkWorld.For(runner);
         if (world == null || world.Object == null || !world.Object.IsValid)
             return;
 
         AudioClip nextClip = world.GatesOpening ? crazyBgm : normalBgm;
-        if (nextClip == null || bgmSource.clip == nextClip)
+        if (nextClip == null || (bgmSource.clip == nextClip && bgmSource.isPlaying))
             return;
 
         bgmSource.clip = nextClip;
