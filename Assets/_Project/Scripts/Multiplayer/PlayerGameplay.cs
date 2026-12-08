@@ -241,11 +241,9 @@ public sealed class PlayerGameplay : MonoBehaviour
             hovered = null;
             hoverFrame = -1;
         }
-        int required = world != null ? world.RequiredFruitCount : (appleIcons != null ? appleIcons.Length : 3);
+        int required = world != null ? world.RequiredFruitCount : DefaultAppleIconCount;
         int count = world != null ? world.CollectedFruitCount : 0;
-        if (appleIcons != null)
-            for (int i = 0; i < appleIcons.Length; i++) if (appleIcons[i] != null)
-                appleIcons[i].gameObject.SetActive(i < required - count);
+        UpdateAppleIcons(required, count);
         // Every client responds to replicated progress, including collection by another player.
         if (world != null && previousRequired > 0 && required > previousRequired)
             ShowFeedback($"觀眾追加一顆蘋果！　{count}/{required}");
@@ -265,14 +263,81 @@ public sealed class PlayerGameplay : MonoBehaviour
                 : $"尋找蘋果　{count}/{required}";
         bool running = !eliminated && world != null && owner.State != null
             && owner.State.Phase == LobbySessionState.SessionPhase.Running;
+        // During crazy mode the CrazyModeCanvas countdown shows the round clock, so it is not repeated here.
+        bool crazyClockShown = crazyModeUi != null && crazyModeUi.IsCountdownVisible;
+        string info = "";
         if (running && !owner.IsDesktop)
-            message += $"　·　存活 {world.AliveVRPlayerCount} 人　·　{owner.State.ClockText}";
+            info = crazyClockShown ? $"存活 {world.AliveVRPlayerCount} 人"
+                : $"存活 {world.AliveVRPlayerCount} 人　·　剩餘 {owner.State.ClockText}";
         string nearby = running
             ? $"附近 {world.NearbyAppleRadius:0.#}m 內真蘋果：{world.NearbyRealAppleCountFor(owner.Runner.LocalPlayer)} 顆" : "";
-        if (nearbyAppleText != null) nearbyAppleText.text = nearby;
-        else if (nearby.Length > 0) message += "\n" + nearby;
-        if (stateText != null) stateText.text = message;
-        owner.SetGameplayFeedback(message);
+        if (nearby.Length > 0) info = info.Length > 0 ? info + "\n" + nearby : nearby;
+        string full = info.Length > 0 ? message + "\n" + info : message;
+        if (nearbyAppleText != null)
+        {
+            // Separate lines: status above, round info / nearby apples below, apple icons at the bottom.
+            nearbyAppleText.text = info;
+            if (stateText != null) stateText.text = message;
+        }
+        else if (stateText != null) stateText.text = full;
+        owner.SetGameplayFeedback(full);
+    }
+
+    const int DefaultAppleIconCount = 3;
+    [Header("Apple Counter HUD")]
+    [SerializeField, Min(1f), Tooltip("Apple icon size in FruitCounter units.")]
+    private float appleIconSize = 90f;
+    [SerializeField, Min(0f), Tooltip("Gap between apple icons in FruitCounter units.")]
+    private float appleIconGap = 12f;
+    [SerializeField, Min(100f), Tooltip("Maximum row width for the apple icons; icons shrink to fit when the goal is large.")]
+    private float appleRowMaxWidth = 600f;
+    private int laidOutAppleIcons = -1;
+
+    /// <summary>
+    /// Shows one icon per remaining apple. The prefab has three icons; extra ones are cloned so a round
+    /// configured with more apples (or an audience bonus apple) shows the real goal.
+    /// </summary>
+    void UpdateAppleIcons(int required, int collected)
+    {
+        if (appleIcons == null || appleIcons.Length == 0 || appleIcons[0] == null) return;
+        bool waiting = fruitWaitAnimation != null && fruitWaitAnimation.enabled;
+        int wanted = waiting ? DefaultAppleIconCount : Mathf.Max(required, DefaultAppleIconCount);
+        if (appleIcons.Length < wanted)
+        {
+            var template = appleIcons[appleIcons.Length - 1];
+            var list = new System.Collections.Generic.List<Image>(appleIcons);
+            while (list.Count < wanted)
+            {
+                var clone = Instantiate(template, template.transform.parent, false);
+                clone.name = "Apple" + (list.Count + 1);
+                clone.color = Color.white;
+                list.Add(clone);
+            }
+            appleIcons = list.ToArray();
+        }
+        int shown = waiting ? Mathf.Min(DefaultAppleIconCount, appleIcons.Length) : Mathf.Max(0, required - collected);
+        int slots = waiting ? DefaultAppleIconCount : Mathf.Max(1, required);
+        if (slots != laidOutAppleIcons) LayoutAppleIcons(slots);
+        for (int i = 0; i < appleIcons.Length; i++)
+            if (appleIcons[i] != null && appleIcons[i].gameObject.activeSelf != (i < shown))
+                appleIcons[i].gameObject.SetActive(i < shown);
+    }
+
+    /// <summary>Right-aligned row anchored to FruitCounter's bottom-right; Apple1 is the right-most icon.</summary>
+    void LayoutAppleIcons(int slots)
+    {
+        laidOutAppleIcons = slots;
+        float step = Mathf.Min(appleIconSize + appleIconGap, appleRowMaxWidth / Mathf.Max(1, slots));
+        float size = Mathf.Min(appleIconSize, step * appleIconSize / (appleIconSize + appleIconGap));
+        for (int i = 0; i < appleIcons.Length; i++)
+        {
+            if (appleIcons[i] == null) continue;
+            var rect = appleIcons[i].rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(1f, 0f);
+            rect.pivot = new Vector2(1f, 0f);
+            rect.sizeDelta = Vector2.one * size;
+            rect.anchoredPosition = new Vector2(-i * step, 0f);
+        }
     }
 
     void BindPlayerUi()
@@ -299,6 +364,12 @@ public sealed class PlayerGameplay : MonoBehaviour
                     if (VRGameplayFont.Asset != null) stateText.font = VRGameplayFont.Asset;
                     ApplyGameplayCanvasVisibility();
                 }
+            }
+            if (nearbyAppleText == null)
+            {
+                foreach (var text in counter.GetComponentsInChildren<TMP_Text>(true))
+                    if (text.gameObject.name == "info") { nearbyAppleText = text; break; }
+                if (nearbyAppleText != null && VRGameplayFont.Asset != null) nearbyAppleText.font = VRGameplayFont.Asset;
             }
             if (appleIcons == null || appleIcons.Length == 0 || appleIcons[0] == null)
             {
@@ -348,6 +419,9 @@ public sealed class PlayerGameplay : MonoBehaviour
             {
                 if (!crazyRoot.activeSelf) crazyRoot.SetActive(true);
                 crazyModeUi.ShowCrazyMode();
+                // Crazy mode has no clock of its own: it shows the round's remaining time (server_config
+                // round.durationSeconds), so it can never drift from the HUD or the CCTV page.
+                if (owner.State != null) crazyModeUi.SyncRemainingTime(owner.State.RemainingSeconds);
             }
             else if (crazyRoot.activeSelf)
             {

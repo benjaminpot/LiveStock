@@ -192,11 +192,15 @@ namespace LiveStock.Streaming
         public void OnJoinedRoom()
         {
             int self = m_client.LocalPlayer.ActorNumber;
-            m_client.OpSetCustomPropertiesOfRoom(new PhotonHashtable { { HostPropertyKey, self } });
-
-            if (m_client.CurrentRoom.Players.Count > 1)
+            // Browsers wait in the room between rounds (and before the first MainGame), so other
+            // players are normal. Only a host property naming another actor still present means
+            // a second Unity host shares this room.
+            var room = m_client.CurrentRoom;
+            if (room.CustomProperties.TryGetValue(HostPropertyKey, out object previous) && previous is int previousHost &&
+                previousHost != self && room.Players.ContainsKey(previousHost))
                 RenderStreaming.Logger.Log(LogType.Warning,
-                    $"Signaling: Photon room '{m_roomName}' already had players. If another Unity host uses the same room, viewers may connect to the wrong one.");
+                    $"Signaling: Photon room '{m_roomName}' already has a Unity host (actor {previousHost}). Viewers may connect to the wrong one.");
+            m_client.OpSetCustomPropertiesOfRoom(new PhotonHashtable { { HostPropertyKey, self } });
 
             RenderStreaming.Logger.Log($"Signaling: Joined Photon room '{m_roomName}' as host actor {self}.");
             ViewerLinks.Announce(m_settings.viewerUrl, m_roomName);

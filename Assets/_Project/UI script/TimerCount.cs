@@ -16,6 +16,21 @@ public class CrazyModeTimer : MonoBehaviour
 
     private float remainingTime;
     private bool isCounting = false;
+    private bool externallyDriven;
+
+    /// <summary>True while the countdown panel is on screen.</summary>
+    public bool IsVisible => countdownPanel != null ? countdownPanel.activeInHierarchy : isCounting;
+
+    /// <summary>
+    /// Shows a time owned by someone else (the replicated round clock) instead of the local
+    /// countdownDuration, so this panel and the HUD clock never disagree.
+    /// </summary>
+    public void SetExternalRemaining(float seconds)
+    {
+        externallyDriven = true;
+        remainingTime = Mathf.Max(0f, seconds);
+        if (isCounting) UpdateTimerText();
+    }
 
     private void Start()
     {
@@ -25,7 +40,7 @@ public class CrazyModeTimer : MonoBehaviour
 
     private void Update()
     {
-        if (!isCounting)
+        if (!isCounting || externallyDriven)
             return;
 
         remainingTime -= Time.deltaTime;
@@ -42,7 +57,8 @@ public class CrazyModeTimer : MonoBehaviour
 
     public void StartCountdown()
     {
-        remainingTime = countdownDuration;
+        if (!externallyDriven)
+            remainingTime = countdownDuration;
         isCounting = true;
 
         if (countdownPanel != null)
@@ -59,6 +75,7 @@ public class CrazyModeTimer : MonoBehaviour
     public void ResetTimer()
     {
         isCounting = false;
+        externallyDriven = false;
         remainingTime = countdownDuration;
 
         UpdateTimerText();

@@ -153,11 +153,20 @@ public class FruitPickup : NetworkBehaviour
     {
         appliedCollected = IsCollected;
         appliedPoop = IsPoop;
-        // The Server renders the CCTV feed, so hunters keep seeing an apple where a fake one was eaten.
+        // The Server renders the CCTV feed: every eaten apple (real or fake) simply vanishes there.
+        // VR clients still see a fake apple turn into poop.
         bool serverView = Runner != null && Runner.IsServer;
         bool showPoop = IsCollected && IsPoop && !serverView;
-        bool hideApple = IsCollected && !(IsPoop && serverView);
-        foreach (var visual in visuals) visual.forceRenderingOff = hideApple;
+        bool hideApple = IsCollected;
+        foreach (var visual in visuals)
+        {
+            if (visual == null) continue;
+            visual.forceRenderingOff = hideApple;
+            // forceRenderingOff alone can be undone by other visibility code (e.g. FruitVisualFx, view
+            // selection); on the CCTV Server deactivate the mesh objects too so the feed never keeps them.
+            if (serverView && visual.gameObject != gameObject && visual.gameObject.activeSelf == hideApple)
+                visual.gameObject.SetActive(!hideApple);
+        }
         foreach (var collider in colliders) collider.enabled = !IsCollected;
         if (rayInteractable != null) rayInteractable.enabled = !IsCollected;
         if (poopVisual != null) poopVisual.SetActive(showPoop);

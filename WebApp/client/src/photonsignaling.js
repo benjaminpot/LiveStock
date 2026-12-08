@@ -4,6 +4,7 @@ import * as Logger from "./logger.js";
 const EVENT_CODE = 120;
 const HOST_PROPERTY = 'lsHost';
 const JOIN_TIMEOUT_MS = 15000;
+const ROOM_RETRY_MS = 3000;
 const ERROR_GAME_DOES_NOT_EXIST = 32758;
 const ERROR_MAX_CCU_REACHED = 32757;
 
@@ -40,11 +41,18 @@ export class PhotonSignaling extends EventTarget {
   /**
    * @param {{appId: string, region: string, appVersion: string}} options
    * @param {string} roomName
+   * @param {{waitForHost?: boolean, onWaiting?: (reason: 'room' | 'host') => void}} [behavior]
+   *   waitForHost: keep waiting (no timeout) until Unity's CCTV host is in the room, e.g. while
+   *   the server is still in the Lobby. onWaiting reports why start() has not resolved yet.
    */
-  constructor(options, roomName) {
+  constructor(options, roomName, behavior = {}) {
     super();
     this.options = options;
     this.roomName = roomName;
+    this.waitForHost = !!behavior.waitForHost;
+    this.onWaiting = behavior.onWaiting || null;
+    this.retryTimer = null;
+    this._abortStart = null;
     this.client = null;
     this.hostActor = null;
     this.connectionIds = new Set();
@@ -66,6 +74,7 @@ export class PhotonSignaling extends EventTarget {
       const finish = (error) => {
         if (settled) return;
         settled = true;
+        this._abortStart = null;
         clearTimeout(timer);
         if (error) {
           this._shutdown();
@@ -74,18 +83,39 @@ export class PhotonSignaling extends EventTarget {
           resolve();
         }
       };
-      const timer = setTimeout(() => finish(signalingError('連線逾時，請確認主機已啟動。')), JOIN_TIMEOUT_MS);
+      // stop() while still waiting rejects start() instead of leaving it pending forever.
+      this._abortStart = () => finish(signalingError('已取消連線。'));
+      // In wait mode the timeout only covers reaching Photon; waiting for the host is unbounded.
+      let timer = setTimeout(() => finish(signalingError('連線逾時，請確認主機已啟動。')), JOIN_TIMEOUT_MS);
+      const stopTimeout = () => {
+        if (!this.waitForHost) return;
+        clearTimeout(timer);
+        timer = null;
+      };
       const tryResolveHost = () => {
         const host = client.myRoom().getCustomProperty(HOST_PROPERTY);
-        if (typeof host === 'number') {
+        // The property outlives the host: browsers keep the room alive between rounds, so
+        // only trust it while that actor is actually in the room.
+        if (typeof host === 'number' && client.myRoomActors()[host]) {
           this.hostActor = host;
           finish();
+        } else {
+          this.onWaiting?.('host');
         }
+      };
+      const retryJoin = () => {
+        this.onWaiting?.('room');
+        clearTimeout(this.retryTimer);
+        this.retryTimer = setTimeout(() => {
+          this.retryTimer = null;
+          if (this.client === client && !settled) client.joinRoom(this.roomName);
+        }, ROOM_RETRY_MS);
       };
 
       client.onStateChange = (state) => {
         Logger.log(`Photon state: ${LBC.StateToName(state)}`);
         if (state === LBC.State.ConnectedToMaster) {
+          stopTimeout();
           client.joinRoom(this.roomName);
         } else if (state === LBC.State.Disconnected || state === LBC.State.Error) {
           if (!settled) finish(signalingError('無法連到 Photon 伺服器。'));
@@ -94,7 +124,9 @@ export class PhotonSignaling extends EventTarget {
       };
       client.onOperationResponse = (errCode, errMsg, code) => {
         if (errCode && code === Photon.LoadBalancing.Constants.OperationCode.JoinGame) {
-          if (errCode === ERROR_GAME_DOES_NOT_EXIST) finish(signalingError(`找不到房間「${this.roomName}」，請確認主機已啟動。`));
+          // Unity creates the room when MainGame loads; until then keep asking.
+          if (errCode === ERROR_GAME_DOES_NOT_EXIST && this.waitForHost) retryJoin();
+          else if (errCode === ERROR_GAME_DOES_NOT_EXIST) finish(signalingError(`找不到房間「${this.roomName}」，請確認主機已啟動。`));
           else if (errCode === ERROR_MAX_CCU_REACHED) finish(signalingError('目前連線人數已滿，請稍後再試。'));
           else finish(signalingError(`加入房間失敗（${errCode}）：${errMsg}`));
         }
@@ -115,6 +147,9 @@ export class PhotonSignaling extends EventTarget {
           this._onHostLost();
         }
       };
+      client.onActorJoin = () => {
+        if (!settled) tryResolveHost();
+      };
       client.onActorLeave = (actor) => {
         if (actor && actor.actorNr === this.hostActor) this._onHostLost();
       };
@@ -129,10 +164,16 @@ export class PhotonSignaling extends EventTarget {
   }
 
   _shutdown() {
+    const abortStart = this._abortStart;
+    this._abortStart = null;
+    abortStart?.();
+    clearTimeout(this.retryTimer);
+    this.retryTimer = null;
     const client = this.client;
     this.client = null;
     if (!client) return;
     client.onStateChange = () => {};
+    client.onActorJoin = () => {};
     client.onActorLeave = () => {};
     client.onMyRoomPropertiesChange = () => {};
     client.onEvent = () => {};

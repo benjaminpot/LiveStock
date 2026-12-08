@@ -100,6 +100,7 @@
               <p data-cctv-warmup role="status" hidden>鏡頭暖機中，暫時無法射擊</p>
               <p data-cctv-disruption role="status" hidden>觀眾干擾中</p>
               <div id="cctvBlackout" class="feed-overlay blackout" role="status" hidden></div>
+              <div class="feed-overlay round-lock" data-round-lock role="status" hidden><div><strong>監視器尚未啟用</strong><small>等待主持人開始遊戲…</small></div></div>
               <div id="switchingOverlay" class="feed-overlay switching" role="status" hidden>
                 <div class="scanner" aria-hidden="true"></div>
                 <div class="switching-copy"><span class="spinner"></span><strong>ACQUIRING SIGNAL</strong><small data-switching-camera>Switching camera…</small></div>
@@ -111,6 +112,7 @@
             <div id="secondaryScreen" class="cctv-screen" hidden>
               <video id="secondaryVideo" playsinline muted></video>
               <div id="secondaryBlackout" class="cctv-blackout" role="status" hidden></div>
+              <div class="feed-overlay round-lock" data-round-lock role="status" hidden><div><strong>監視器尚未啟用</strong><small>等待主持人開始遊戲…</small></div></div>
               <span data-crosshair aria-label="Crosshair" hidden>＋</span>
             </div>
           </div>

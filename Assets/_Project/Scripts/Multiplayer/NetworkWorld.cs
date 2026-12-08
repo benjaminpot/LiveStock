@@ -415,7 +415,9 @@ public sealed class NetworkWorld : NetworkBehaviour
                 foreach (var apple in apples)
                 {
                     if (apple.IsCollected) continue;
-                    Vector3 offset = apple.transform.position - entry.Body.Center;
+                    // Measure from the player's eyes, which is what "2 m" means to someone in VR; the body
+                    // capsule centre sits behind the head and lags room-scale movement, shrinking the felt radius.
+                    Vector3 offset = apple.transform.position - (entry.HasHead ? entry.HeadPosition : entry.Body.Center);
                     offset.y = 0f;
                     if (!apple.IsFakeOnServer && offset.sqrMagnitude <= radiusSq) nearby++;
                     if (!entry.HasHead || !apple.IsNearby(entry.Body) || !apple.IsHeadDown(entry.HeadForward)) continue;

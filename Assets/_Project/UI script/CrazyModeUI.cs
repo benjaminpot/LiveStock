@@ -28,6 +28,16 @@ public class CrazyModeUI : MonoBehaviour
             redWarningPanel.SetActive(false);
     }
 
+    /// <summary>True once the crazy-mode countdown panel is showing.</summary>
+    public bool IsCountdownVisible => crazyModeTimer != null && crazyModeTimer.IsVisible;
+
+    /// <summary>Drives the crazy-mode countdown from the replicated round clock.</summary>
+    public void SyncRemainingTime(float seconds)
+    {
+        if (crazyModeTimer != null)
+            crazyModeTimer.SetExternalRemaining(seconds);
+    }
+
     // Call this exactly once when the final apple is collected.
     public void ShowCrazyMode()
     {

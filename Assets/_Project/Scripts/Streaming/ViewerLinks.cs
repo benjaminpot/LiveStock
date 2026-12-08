@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using Unity.RenderStreaming;
 using UnityEngine;
 
 namespace LiveStock.Streaming
@@ -18,8 +19,50 @@ namespace LiveStock.Streaming
         public const string LinksFileName = "viewer-links.txt";
         private const string MissingBaseUrl = "<Viewer Url>";
 
-        /// <summary>Key the hunter link must carry. Set by the CCTV host before signaling starts.</summary>
+        /// <summary>Key the hunter link must carry. Set when the Lobby opens (or by the CCTV host in test scenes).</summary>
         public static string HunterKey { get; set; }
+
+        /// <summary>Last links passed to <see cref="Announce"/>, for the server UI. Null before the first announce.</summary>
+        public static string LastAudienceUrl { get; private set; }
+        public static string LastHunterUrl { get; private set; }
+
+        /// <summary>
+        /// Makes sure a hunter key exists. A key lives for the whole run: once a hunter link
+        /// is handed out, scene loads and new rounds must not invalidate it.
+        /// Priority: -hunterKey command line, then a key already in use, then
+        /// <paramref name="preferredKey"/> (an Inspector value), then a generated key.
+        /// </summary>
+        public static void EnsureHunterKey(string preferredKey = null)
+        {
+            string commandLineKey = ReadCommandLine("-hunterKey");
+            if (!string.IsNullOrEmpty(commandLineKey))
+                HunterKey = commandLineKey;
+            else if (!string.IsNullOrEmpty(HunterKey))
+                return;
+            else if (!string.IsNullOrWhiteSpace(preferredKey))
+                HunterKey = preferredKey.Trim();
+            else
+                HunterKey = CreateKey();
+        }
+
+        /// <summary>
+        /// Announces the links as soon as the Fusion session (Lobby) exists, before MainGame
+        /// and its CCTV host are loaded. The viewer page waits in the Photon room until the
+        /// CCTV host joins, so hunters can open the link early. Room and viewer URL resolve
+        /// the same way <see cref="PhotonSignaling"/> will: command line, settings asset, session name.
+        /// </summary>
+        public static void AnnounceForSession(string sessionName)
+        {
+            EnsureHunterKey();
+            if (!string.IsNullOrWhiteSpace(sessionName))
+                PhotonSignalingSettings.SessionRoomName = sessionName;
+            var settings = RenderStreaming.GetSignalingSettings<PhotonSignalingSettings>();
+            string room = ReadCommandLine("-signalingRoom")
+                ?? settings?.ResolveRoomName()
+                ?? (string.IsNullOrWhiteSpace(sessionName) ? PhotonSignalingSettings.DefaultRoomName : sessionName.Trim());
+            string baseUrl = ReadCommandLine("-viewerUrl") ?? settings?.viewerUrl;
+            Announce(baseUrl, room);
+        }
 
         public static string CreateKey(int length = 8)
         {
@@ -63,6 +106,10 @@ namespace LiveStock.Streaming
         {
             string audience = AudienceUrl(baseUrl, room);
             string hunter = HunterUrl(baseUrl, room);
+            if (audience == LastAudienceUrl && hunter == LastHunterUrl)
+                return; // Already announced at Lobby time; MainGame's signaling join repeats it.
+            LastAudienceUrl = audience;
+            LastHunterUrl = hunter;
 
             var text = new StringBuilder();
             text.AppendLine($"[ViewerLinks] 觀眾網址（做成 QR code）: {audience}");

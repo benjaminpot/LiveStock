@@ -51,7 +51,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     [SerializeField] private CCTVTestProjectile projectilePrefab;
 
     [Header("Hunter link")]
-    [Tooltip("Key that web hunters must carry in their link (?key=). Leave empty to generate a new random key every time the server starts; the hunter link is printed in the Console.")]
+    [Tooltip("Only for standalone CCTV test scenes. In the Lobby flow the key is created when the Lobby opens; fix it with -hunterKey (HUNTERKEY in Start-Server.bat). Empty = random key per server run.")]
     [SerializeField] private string hunterKey;
 
     private int previewIndex;
@@ -338,17 +338,9 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
 
     private void Awake()
     {
-        // Set before ServerOnly starts signaling, so the hunter link can be logged on join.
-        // A generated key lives for the whole run: scene copies and reloads must not
-        // invalidate a hunter link that was already handed out.
-        // Priority: -hunterKey command line, then the Inspector value, then a generated key.
-        string commandLineKey = LiveStock.Streaming.ViewerLinks.ReadCommandLine("-hunterKey");
-        if (!string.IsNullOrEmpty(commandLineKey))
-            LiveStock.Streaming.ViewerLinks.HunterKey = commandLineKey;
-        else if (!string.IsNullOrWhiteSpace(hunterKey))
-            LiveStock.Streaming.ViewerLinks.HunterKey = hunterKey.Trim();
-        else if (string.IsNullOrEmpty(LiveStock.Streaming.ViewerLinks.HunterKey))
-            LiveStock.Streaming.ViewerLinks.HunterKey = LiveStock.Streaming.ViewerLinks.CreateKey();
+        // Normally the key already exists: ServerConnectionManager announces the links when
+        // the Lobby opens. Standalone CCTV test scenes still get one here, before signaling starts.
+        LiveStock.Streaming.ViewerLinks.EnsureHunterKey(hunterKey);
 
         if (videoSender == null || views.Length == 0)
         {

@@ -13,6 +13,7 @@ class FakeClient {
     this.roomProps = {};
     this.joined = false;
     this.joinBehavior = 'ok';
+    this.actors = {};
   }
   setLogLevel() {}
   static StateToName(s) { return String(s); }
@@ -28,11 +29,19 @@ class FakeClient {
         return;
       }
       this.joined = true;
-      this.roomProps = { lsHost: HOST };
+      if (this.joinBehavior === 'stale-host') {
+        // Browsers kept the room alive after Unity left: the property names an absent actor.
+        this.roomProps = { lsHost: 3 };
+        this.actors = { 2: { actorNr: 2 } };
+      } else {
+        this.roomProps = { lsHost: HOST };
+        this.actors = { [HOST]: { actorNr: HOST } };
+      }
       this.onJoinRoom(false);
     });
   }
   myRoom() { return { getCustomProperty: key => this.roomProps[key] }; }
+  myRoomActors() { return this.actors; }
   isJoinedToRoom() { return this.joined; }
   raiseEvent(code, content, options) { this.sent.push({ code, msg: JSON.parse(content), options }); }
   disconnect() { this.disconnected = true; }
@@ -49,7 +58,11 @@ beforeEach(() => {
 
 afterEach(() => {
   delete window.Photon;
+  jest.restoreAllMocks();
+  jest.useRealTimers();
 });
+
+const flushMicrotasks = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 
 const options = { appId: 'app', region: 'asia', appVersion: 'v1' };
 
@@ -136,4 +149,65 @@ test('missing room rejects with a viewer-facing message', async () => {
 test('empty App Id fails before connecting', async () => {
   const signaling = new PhotonSignaling({ ...options, appId: '' }, 'ROOM-1');
   await expect(signaling.start()).rejects.toMatchObject({ name: 'SignalingError' });
+});
+
+test('wait mode retries a missing room until Unity creates it', async () => {
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
+  const waiting = [];
+  const signaling = new PhotonSignaling(options, 'LOBBY', { waitForHost: true, onWaiting: r => waiting.push(r) });
+  let joins = 0;
+  const realJoin = FakeClient.prototype.joinRoom;
+  jest.spyOn(FakeClient.prototype, 'joinRoom').mockImplementation(function (name) {
+    this.joinBehavior = ++joins < 3 ? 'missing' : 'ok';
+    return realJoin.call(this, name);
+  });
+  let started = false;
+  const start = signaling.start().then(() => { started = true; });
+  // 7 x 3 s goes past JOIN_TIMEOUT_MS: the timeout stops once Photon is reached.
+  for (let i = 0; i < 7; i++) {
+    await flushMicrotasks();
+    jest.advanceTimersByTime(3000);
+  }
+  await flushMicrotasks();
+  await start;
+  expect(started).toBe(true);
+  expect(joins).toBe(3);
+  expect(waiting).toEqual(['room', 'room']);
+  expect(signaling.hostActor).toBe(HOST);
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+test('wait mode ignores a stale host property until the host joins', async () => {
+  const waiting = [];
+  const signaling = new PhotonSignaling(options, 'ROOM-1', { waitForHost: true, onWaiting: r => waiting.push(r) });
+  const realJoin = FakeClient.prototype.joinRoom;
+  jest.spyOn(FakeClient.prototype, 'joinRoom').mockImplementation(function (name) {
+    this.joinBehavior = 'stale-host';
+    return realJoin.call(this, name);
+  });
+  let started = false;
+  const start = signaling.start().then(() => { started = true; });
+  await new Promise(r => setTimeout(r, 0));
+  expect(started).toBe(false);
+  expect(waiting).toEqual(['host']);
+
+  const client = FakeClient.last;
+  client.actors[4] = { actorNr: 4 };
+  client.onActorJoin({ actorNr: 4 });
+  client.roomProps = { lsHost: 4 };
+  client.onMyRoomPropertiesChange();
+  await start;
+  expect(signaling.hostActor).toBe(4);
+  jest.restoreAllMocks();
+});
+
+test('stop() while waiting rejects start()', async () => {
+  const signaling = new PhotonSignaling(options, 'ROOM-1', { waitForHost: true });
+  jest.spyOn(FakeClient.prototype, 'joinRoom').mockImplementation(function () {});
+  const start = signaling.start();
+  await new Promise(r => setTimeout(r, 0));
+  await signaling.stop();
+  await expect(start).rejects.toMatchObject({ name: 'SignalingError' });
+  jest.restoreAllMocks();
 });

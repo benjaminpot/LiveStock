@@ -5,6 +5,7 @@ using Fusion.Photon.Realtime;
 using LiveStock.Config;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 /// <summary>Starts a dedicated server and exposes separate map-loading and gameplay-start operations.</summary>
@@ -129,6 +130,8 @@ public sealed class ServerConnectionManager : MonoBehaviour
             // Fusion's persistence flag applies on all replicas, not just the server instance.
             await Runner.SpawnAsync(sessionStatePrefab, flags: NetworkSpawnFlags.DontDestroyOnLoad);
             if (Runner.Config.PeerMode == NetworkProjectConfig.PeerModes.Multiple) Runner.SetVisible(false);
+            // Hunters get their link now and wait on the viewer page until MainGame's CCTV host joins.
+            LiveStock.Streaming.ViewerLinks.AnnounceForSession(Runner.SessionInfo.Name);
             Status = "Lobby open. Waiting for players.";
             return true;
         }
@@ -215,7 +218,15 @@ public sealed class ServerConnectionManager : MonoBehaviour
                     ? (state.Winner == LobbySessionState.RoundWinner.VRPlayers ? "Round ended. VR players win." : "Round ended. Hunters win.")
                         + "\nPress Back to Lobby for a new round."
                 : $"Game running. {state.ClockText}";
-        if (roomText != null) roomText.text = $"Room: {roomName} | Region: {region}";
+        string hunterUrl = LiveStock.Streaming.ViewerLinks.LastHunterUrl;
+        var keyboard = Keyboard.current;
+        if (hunterUrl != null && keyboard != null && keyboard.f8Key.wasPressedThisFrame)
+        {
+            GUIUtility.systemCopyBuffer = hunterUrl;
+            Debug.Log("[ServerConnectionManager] Hunter link copied to clipboard.", this);
+        }
+        if (roomText != null) roomText.text = $"Room: {roomName} | Region: {region}"
+            + (hunterUrl != null ? $"\nHunter link (F8 to copy): {hunterUrl}" : "");
         if (statusText != null) statusText.text = Status;
         if (playerCountText != null) playerCountText.text = state == null ? "Connected players: 0"
             : $"Connected players: {state.PlayerCount} | Loaded: {state.LoadedPlayers}/{state.PlayerCount}"
