@@ -80,7 +80,7 @@ public class FruitPickup : NetworkBehaviour
 
     public override void Spawned()
     {
-        ApplyCollected(playTransitionSound: false);
+        ApplyCollectedState(playTransitionSound: false);
         previousEatProgress = EatProgress;
         hasObservedEatProgress = true;
     }
@@ -153,9 +153,9 @@ public class FruitPickup : NetworkBehaviour
     }
 
     /// <summary>Keeps collected meshes hidden even when Fusion reapplies the selected peer's renderer visibility.</summary>
-    void ApplyCollected() => ApplyCollected(playTransitionSound: true);
+    void ApplyCollected() => ApplyCollectedState(playTransitionSound: true);
 
-    void ApplyCollected(bool playTransitionSound)
+    void ApplyCollectedState(bool playTransitionSound)
     {
         bool justCollected = !appliedCollected && IsCollected;
         appliedCollected = IsCollected;

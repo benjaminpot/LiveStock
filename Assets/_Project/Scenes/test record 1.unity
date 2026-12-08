@@ -5644,7 +5644,7 @@ MonoBehaviour:
   clipName: random_walk
   takeInstructions: 
   bodyParts: 1
-  countdownSeconds: 3
+  countdownSeconds: 1.72
   durationSeconds: 15.09
   handReturnWaitSeconds: 3
   samplesPerSecond: 60
