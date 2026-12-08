@@ -32,6 +32,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     sealed class PlayerEntry
     {
         public bool IsVR;
+        public string DisplayName;
         public bool Eliminated;
         public int Stage;
         public bool Spawning;
@@ -73,6 +74,8 @@ public sealed class NetworkWorld : NetworkBehaviour
     readonly List<PlayerRef> departed = new();
     LobbySessionState state;
     CCTVViewSwitcher cctv;
+    FlowSceneMarker visualSceneMarker;
+    CrazyModeLightingController sceneLightingController;
     int sceneGeneration;
     bool npcsStarted;
     NetworkEscapeGate[] escapeGates;
@@ -86,6 +89,12 @@ public sealed class NetworkWorld : NetworkBehaviour
     /// <summary>Server-chosen random spawn slot per player for the current scene (see <see cref="FlowSceneMarker.RandomSpawnPoints"/>).</summary>
     [Networked, Capacity(16)] NetworkDictionary<PlayerRef, byte> SpawnSlots => default;
     readonly List<int> freeSpawnSlots = new();
+    /// <summary>Server-validated display name per connected player; outlives avatar respawns between stages.</summary>
+    [Networked, Capacity(16)] NetworkDictionary<PlayerRef, NetworkString<_32>> PlayerNames => default;
+
+    /// <summary>Returns a player's replicated name, or "" before the Server registers it.</summary>
+    public string DisplayNameFor(PlayerRef player)
+        => Object != null && Object.IsValid && PlayerNames.TryGet(player, out var name) ? name.ToString() : string.Empty;
     // The standard two hunters can have at most 60 shots flying (6 s at 0.2 s per shot).
     [Networked, Capacity(64)] NetworkDictionary<int, ProjectileFlightState> ProjectileFlights => default;
     readonly Dictionary<int, (ItemProjectile projectile, ProjectileModel model)> projectileSources = new();
@@ -210,6 +219,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         {
             entry = new PlayerEntry { IsVR = isVR };
             players.Add(player, entry);
+            AssignDisplayName(player, entry);
         }
         if (entry.IsVR != isVR) return false;
         bool changedStage = entry.Stage != stage;
@@ -225,6 +235,38 @@ public sealed class NetworkWorld : NetworkBehaviour
         }
         EnsureAvatar(player, entry);
         return true;
+    }
+
+    /// <summary>Server: validates the name the client sent in its connection token and makes it unique in the room.</summary>
+    void AssignDisplayName(PlayerRef player, PlayerEntry entry)
+    {
+        string requested = PlayerDisplayName.FromToken(Runner.GetPlayerConnectionToken(player));
+        if (string.IsNullOrEmpty(requested)) requested = $"Sheep-{player.PlayerId}";
+        requested = FitNetworkName(requested, 26); // Leaves room for a " (16)" suffix within NetworkString<_32>.
+        string unique = requested;
+        for (int n = 2; players.Values.Any(p => p != entry && string.Equals(p.DisplayName, unique,
+            System.StringComparison.OrdinalIgnoreCase)); n++)
+            unique = $"{requested} ({n})";
+        entry.DisplayName = unique;
+        if (PlayerNames.Count < PlayerNames.Capacity || PlayerNames.ContainsKey(player)) PlayerNames.Set(player, unique);
+        else Debug.LogWarning($"[NetworkWorld] No room to replicate the name of player {player.PlayerId}.", this);
+    }
+
+    /// <summary>Drops whole characters until the name fits in <paramref name="maxCodePoints"/> UTF-32 code points.</summary>
+    static string FitNetworkName(string name, int maxCodePoints)
+    {
+        var elements = System.Globalization.StringInfo.ParseCombiningCharacters(name);
+        int length = elements.Length;
+        while (length > 0 && CodePoints(name.Substring(0, length < elements.Length ? elements[length] : name.Length)) > maxCodePoints)
+            length--;
+        return length < elements.Length ? name.Substring(0, elements[length]) : name;
+    }
+
+    static int CodePoints(string text)
+    {
+        int count = 0;
+        for (int i = 0; i < text.Length; i++) { count++; if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length) i++; }
+        return count;
     }
 
     /// <summary>Invalidates pending spawns while keeping each connected player's role across scenes.</summary>
@@ -264,6 +306,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     {
         if (!Object.HasStateAuthority) return;
         SpawnSlots.Remove(player);
+        PlayerNames.Remove(player);
         if (!players.Remove(player, out var entry)) return;
         if (entry.Avatar != null && entry.Avatar.IsValid) Runner.Despawn(entry.Avatar);
         RefreshAliveVRPlayerCount();
@@ -323,15 +366,26 @@ public sealed class NetworkWorld : NetworkBehaviour
     public override void Render()
     {
         if (!Object.HasStateAuthority) RenderProjectileViews();
-        EnsureEscapeGates();
+        var marker = FlowSceneMarker.For(Runner);
+        if (marker != visualSceneMarker)
+        {
+            visualSceneMarker = marker;
+            sceneLightingController = marker != null ? marker.GetComponent<CrazyModeLightingController>() : null;
+        }
+        sceneLightingController?.ApplyReplicatedState(GatesOpening, state != null
+            ? state.Phase : LobbySessionState.SessionPhase.Lobby);
+
+        EnsureEscapeGates(marker);
         if (escapeGates == null) return;
         foreach (var gate in escapeGates) if (gate != null) gate.ShowOpen(GatesOpening, GateOpenTimer, Runner);
     }
 
     void EnsureEscapeGates()
+        => EnsureEscapeGates(FlowSceneMarker.For(Runner));
+
+    void EnsureEscapeGates(FlowSceneMarker marker)
     {
         if (escapeGates != null || Runner.IsSceneManagerBusy) return;
-        var marker = FlowSceneMarker.For(Runner);
         if (marker == null || marker.Stage != 2) return;
         escapeGates = FindObjectsByType<Animator>(FindObjectsSortMode.None)
             .Where(a => a.gameObject.scene == marker.gameObject.scene
@@ -556,6 +610,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     public struct AdminPlayerSnapshot
     {
         public PlayerRef Player;
+        public string DisplayName;
         public bool IsVR, Eliminated, HasAvatar, InputActive, BelowMap, TeleportPending;
         public int Stage, PersonalApples;
         public bool Shield, Sprint;
@@ -583,6 +638,7 @@ public sealed class NetworkWorld : NetworkBehaviour
             into.Add(new AdminPlayerSnapshot
             {
                 Player = pair.Key,
+                DisplayName = entry.DisplayName,
                 IsVR = entry.IsVR,
                 Eliminated = entry.Eliminated,
                 HasAvatar = hasAvatar,

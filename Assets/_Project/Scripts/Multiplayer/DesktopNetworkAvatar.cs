@@ -8,5 +8,6 @@ public sealed class DesktopNetworkAvatar : NetworkBehaviour
     {
         if (Object.InputAuthority == Runner.LocalPlayer)
             foreach (var visual in GetComponentsInChildren<Renderer>()) visual.enabled = false;
+        PlayerNameTag.AttachTo(this);
     }
 }
