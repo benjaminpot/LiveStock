@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Fusion;
 using UnityEngine;
+using LiveStock.Config;
 using LiveStock.Items;
 
 /// <summary>Server-owned player registry, avatar lifetime and pose routing for one room.</summary>
@@ -21,7 +22,11 @@ public sealed class NetworkWorld : NetworkBehaviour
         [Tooltip("Offset relative to the MainGame player spawn point.")]
         public Vector3 Offset;
     }
-    private const int StartingFruitGoal = 3;
+    private const int DefaultStartingFruitGoal = 3;
+    // Effective per-round rules: Inspector values overridden by server_config.yml (see ApplyServerConfig).
+    int startingFruitGoal = DefaultStartingFruitGoal;
+    float activeSprintDuration, activeSprintMultiplier, activeInvincibilityDuration,
+        activeEscapeSprintDuration, activeEscapeSprintMultiplier;
     readonly List<NetworkObject> spawnedSceneObjects = new();
 
     sealed class PlayerEntry
@@ -82,7 +87,9 @@ public sealed class NetworkWorld : NetworkBehaviour
     /// <summary>Set by the crazy-mode flow through <see cref="OpenEscapeGatesAsServer"/>; drives the gate guide arrow.</summary>
     [Networked] public NetworkBool EscapeGatesOpen { get; private set; }
     public bool MissionComplete => RequiredFruitCount > 0 && CollectedFruitCount >= RequiredFruitCount;
-    public float NearbyAppleRadius => nearbyAppleRadius;
+    /// <summary>Server-chosen nearby-apple radius, replicated so the client HUD shows the radius actually used.</summary>
+    [Networked] float NearbyRadius { get; set; }
+    public float NearbyAppleRadius => Object != null && Object.IsValid && NearbyRadius > 0f ? NearbyRadius : nearbyAppleRadius;
 
     /// <summary>Returns the replicated nearby real-apple count for one player (0 when unknown).</summary>
     public int NearbyRealAppleCountFor(PlayerRef player)
@@ -148,7 +155,19 @@ public sealed class NetworkWorld : NetworkBehaviour
 
     public override void Spawned()
     {
-        if (Object.HasStateAuthority) { RequiredFruitCount = StartingFruitGoal; AliveVRPlayerCount = 0; }
+        if (Object.HasStateAuthority) { ApplyServerConfig(); RequiredFruitCount = startingFruitGoal; AliveVRPlayerCount = 0; }
+    }
+
+    /// <summary>Server: reads this round's rules. Called on spawn and before every scene load.</summary>
+    void ApplyServerConfig()
+    {
+        startingFruitGoal = ServerConfig.Int(ServerConfigKeys.RoundRequiredFruitCount, DefaultStartingFruitGoal, 1, 64);
+        NearbyRadius = ServerConfig.Float(ServerConfigKeys.ApplesNearbyRadius, nearbyAppleRadius, 0.1f, 100f);
+        activeSprintDuration = ServerConfig.Float(ServerConfigKeys.BuffSprintDuration, sprintDuration, 0f, 60f);
+        activeSprintMultiplier = ServerConfig.Float(ServerConfigKeys.BuffSprintMultiplier, sprintSpeedMultiplier, 1f, 10f);
+        activeInvincibilityDuration = ServerConfig.Float(ServerConfigKeys.BuffInvincibilityDuration, invincibilityDuration, 0f, 60f);
+        activeEscapeSprintDuration = ServerConfig.Float(ServerConfigKeys.BuffEscapeSprintDuration, escapeSprintDuration, 0f, 60f);
+        activeEscapeSprintMultiplier = ServerConfig.Float(ServerConfigKeys.BuffEscapeSprintMultiplier, escapeSprintSpeedMultiplier, 1f, 10f);
     }
     [Header("Runtime diagnostics")]
     [SerializeField, Tooltip("Number of accepted input samples on this Server. Client replicas keep their own zero counter.")]
@@ -210,7 +229,8 @@ public sealed class NetworkWorld : NetworkBehaviour
         spawnedSceneObjects.Clear();
         npcsStarted = false;
         CollectedFruitCount = 0;
-        RequiredFruitCount = StartingFruitGoal;
+        ApplyServerConfig();
+        RequiredFruitCount = startingFruitGoal;
         EscapeGatesOpen = false;
         NearbyRealApples.Clear();
         SpawnSlots.Clear(); // Every scene load draws fresh random spawn points.
@@ -321,7 +341,7 @@ public sealed class NetworkWorld : NetworkBehaviour
             foreach (var obj in spawnedSceneObjects)
                 if (obj != null && obj.IsValid && obj.TryGetComponent<FruitPickup>(out var apple)) apples.Add(apple);
 
-        float radiusSq = nearbyAppleRadius * nearbyAppleRadius;
+        float radiusSq = NearbyAppleRadius * NearbyAppleRadius;
         foreach (var pair in players)
         {
             var entry = pair.Value;
@@ -470,8 +490,8 @@ public sealed class NetworkWorld : NetworkBehaviour
             entry.ShieldAvailable = false;
             entry.ShieldInvincible = true;
             entry.EscapeSprintActive = true;
-            entry.InvincibilityTimer = TickTimer.CreateFromSeconds(Runner, invincibilityDuration);
-            entry.EscapeSprintTimer = TickTimer.CreateFromSeconds(Runner, escapeSprintDuration);
+            entry.InvincibilityTimer = TickTimer.CreateFromSeconds(Runner, activeInvincibilityDuration);
+            entry.EscapeSprintTimer = TickTimer.CreateFromSeconds(Runner, activeEscapeSprintDuration);
             SendAbilityState(player, entry, shieldBroken: true);
             return false;
         }
@@ -591,7 +611,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     private MapNetworkSetup AudienceAppleMap()
     {
         if (!Object.HasStateAuthority || !npcsStarted || state.Phase != LobbySessionState.SessionPhase.Running ||
-            Runner.IsSceneManagerBusy || MissionComplete || RequiredFruitCount != StartingFruitGoal) return null;
+            Runner.IsSceneManagerBusy || MissionComplete || RequiredFruitCount != startingFruitGoal) return null;
         return FlowSceneMarker.For(Runner)?.GetComponent<MapNetworkSetup>();
     }
 
@@ -671,7 +691,7 @@ public sealed class NetworkWorld : NetworkBehaviour
             || !entry.SprintAvailable || entry.SprintActive) return;
         entry.SprintAvailable = false;
         entry.SprintActive = true;
-        entry.SprintTimer = TickTimer.CreateFromSeconds(Runner, sprintDuration);
+        entry.SprintTimer = TickTimer.CreateFromSeconds(Runner, activeSprintDuration);
         SendAbilityState(info.Source, entry);
     }
 
@@ -707,7 +727,7 @@ public sealed class NetworkWorld : NetworkBehaviour
             entry.SprintActive ? entry.SprintTimer.RemainingTime(Runner) ?? 0f : 0f,
             entry.ShieldInvincible ? entry.InvincibilityTimer.RemainingTime(Runner) ?? 0f : 0f,
             entry.EscapeSprintActive ? entry.EscapeSprintTimer.RemainingTime(Runner) ?? 0f : 0f,
-            sprintSpeedMultiplier, escapeSprintSpeedMultiplier, shieldBroken);
+            activeSprintMultiplier, activeEscapeSprintMultiplier, shieldBroken);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]

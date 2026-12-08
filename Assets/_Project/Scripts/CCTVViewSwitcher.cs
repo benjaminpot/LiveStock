@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using LiveStock.Config;
 using Unity.RenderStreaming;
 using Unity.WebRTC;
 using UnityEngine;
@@ -271,7 +272,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public int lastRequestId;
         public string mode;
         public string gunItemId = LiveStock.Items.ItemUseManager.CrazyGunItemId;
-        public int shotCost = LiveStock.Items.ItemUseManager.CrazyShotCost;
+        public int shotCost;
         public float fireInterval;
     }
 
@@ -410,9 +411,18 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
                     switchAction = inputActions.FindAction(actionEvent.actionId);
         if (switchAction == null) switchAction = inputActions.FindAction("Player/CCTV Switch");
 
+        // server_config.yml overrides; MainGame reloads every round, so the fallback is the Inspector value.
+        heatLimit = ServerConfig.Float(ServerConfigKeys.CctvHeatLimit, heatLimit, 1f, 100000f);
+        heatPerViewer = ServerConfig.Float(ServerConfigKeys.CctvHeatPerViewer, heatPerViewer, 0.1f, 100000f);
+        coolingRate = ServerConfig.Float(ServerConfigKeys.CctvCoolingRate, coolingRate, 0f, 100000f);
+        recoveryDuration = ServerConfig.Float(ServerConfigKeys.CctvRecoveryDuration, recoveryDuration, 0.1f, 600f);
+        switchCooldown = ServerConfig.Float(ServerConfigKeys.CctvSwitchCooldown, switchCooldown, 0f, 600f);
         state = new CCTVMonitorState(views.Length, heatLimit, heatPerViewer,
             coolingRate, recoveryDuration, switchCooldown);
-        audienceVote = new CCTVAudienceVote();
+        audienceVote = new CCTVAudienceVote(
+            ServerConfig.Float(ServerConfigKeys.AudienceVotingSeconds, CCTVAudienceVote.DefaultVotingSeconds, 1f, 600f),
+            ServerConfig.Float(ServerConfigKeys.AudienceRoundIntervalSeconds, CCTVAudienceVote.DefaultRoundIntervalSeconds, 1f, 3600f),
+            ServerConfig.Float(ServerConfigKeys.AudienceDisruptionSeconds, CCTVAudienceVote.DefaultDisruptionSeconds, 0f, 600f));
 
         // Register video creation before Broadcast answers the offer. Broadcast
         // continues to handle audio; it must not also send the shared video/input.
@@ -1058,7 +1068,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         string mode = itemUseManager.Mode == LiveStock.Economy.ItemUseState.UseMode.Crazy ? "crazy"
             : itemUseManager.Mode == LiveStock.Economy.ItemUseState.UseMode.Ended ? "ended" : "normal";
         channel.Send(JsonUtility.ToJson(new ItemStatusMessage {
-            lastRequestId = lastRequestId, mode = mode, fireInterval = itemUseManager.CrazyFireInterval
+            lastRequestId = lastRequestId, mode = mode, fireInterval = itemUseManager.CrazyFireInterval,
+            shotCost = itemUseManager.CrazyShotCost
         }));
     }
 

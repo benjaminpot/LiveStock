@@ -19,7 +19,7 @@ export class ItemUseController {
   setState(state) {
     if (state?.type !== 'item-state' || !isShopInt(state.lastRequestId) ||
         !['normal', 'crazy', 'ended'].includes(state.mode) || state.gunItemId !== 'crazy-gun' ||
-        state.shotCost !== 100 || !Number.isFinite(state.fireInterval) || state.fireInterval <= 0) return;
+        !isShopInt(state.shotCost) || !Number.isFinite(state.fireInterval) || state.fireInterval <= 0) return;
     const rank = { normal: 0, crazy: 1, ended: 2 };
     if (this.modeState && rank[state.mode] < rank[this.modeState.mode]) return;
     this.sequence = Math.max(this.sequence, state.lastRequestId);

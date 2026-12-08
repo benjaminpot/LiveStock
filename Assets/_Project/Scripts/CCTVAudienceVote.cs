@@ -4,9 +4,21 @@ using System.Collections.Generic;
 /// <summary>One timed yes/no event vote per room.</summary>
 internal sealed class CCTVAudienceVote
 {
-    private const double VotingSeconds = 15;
-    private const double RoundIntervalSeconds = 60;
-    private const double DisruptionSeconds = 5;
+    internal const float DefaultVotingSeconds = 15;
+    internal const float DefaultRoundIntervalSeconds = 60;
+    internal const float DefaultDisruptionSeconds = 5;
+
+    private readonly double VotingSeconds;
+    private readonly double RoundIntervalSeconds;
+    private readonly double DisruptionSeconds;
+
+    internal CCTVAudienceVote(double votingSeconds = DefaultVotingSeconds,
+        double roundIntervalSeconds = DefaultRoundIntervalSeconds, double disruptionSeconds = DefaultDisruptionSeconds)
+    {
+        VotingSeconds = votingSeconds;
+        RoundIntervalSeconds = roundIntervalSeconds;
+        DisruptionSeconds = disruptionSeconds;
+    }
 
     internal enum Choice { None, Yes, No }
     internal enum EventKind { CameraBlur, ExtraApple }

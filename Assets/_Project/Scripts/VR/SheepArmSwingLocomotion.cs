@@ -67,6 +67,31 @@ namespace LiveStock.VR
         /// <summary>Applies a temporary speed cap multiplier without changing steering or normal Run/Crouch input.</summary>
         public void SetTemporarySpeedMultiplier(float multiplier) => temporarySpeedMultiplier = Mathf.Max(1f, multiplier);
 
+        private bool hasPrefabTuning;
+        private float prefabMaxSpeed, prefabAcceleration, prefabDeceleration, prefabTurnSpeed, prefabThumbstickTurnSpeed;
+
+        /// <summary>
+        /// Applies the Server's server_config.yml player tuning. A value of zero or less keeps this prefab's
+        /// Inspector value, so a server without a config leaves the client unchanged.
+        /// </summary>
+        public void SetServerTuning(float serverMaxSpeed, float serverAcceleration, float serverDeceleration, float serverTurnSpeed)
+        {
+            if (!hasPrefabTuning)
+            {
+                hasPrefabTuning = true;
+                prefabMaxSpeed = maxSpeed;
+                prefabAcceleration = acceleration;
+                prefabDeceleration = deceleration;
+                prefabTurnSpeed = turnSpeed;
+                prefabThumbstickTurnSpeed = thumbstickTurnSpeed;
+            }
+            maxSpeed = serverMaxSpeed > 0f ? serverMaxSpeed : prefabMaxSpeed;
+            acceleration = serverAcceleration > 0f ? serverAcceleration : prefabAcceleration;
+            deceleration = serverDeceleration > 0f ? serverDeceleration : prefabDeceleration;
+            turnSpeed = serverTurnSpeed > 0f ? serverTurnSpeed : prefabTurnSpeed;
+            thumbstickTurnSpeed = serverTurnSpeed > 0f ? serverTurnSpeed : prefabThumbstickTurnSpeed;
+        }
+
         /// <summary>Whether forward-stick aiming and destination steering are enabled.</summary>
         public bool DestinationSteeringEnabled => useDestinationSteering;
 

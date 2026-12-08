@@ -1,4 +1,7 @@
 {
   "name": "LiveStock.Economy",
+  "references": [
+    "LiveStock.Config"
+  ],
   "autoReferenced": true
 }

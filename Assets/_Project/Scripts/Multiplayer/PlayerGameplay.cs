@@ -548,10 +548,21 @@ public sealed class PlayerGameplay : MonoBehaviour
         return text;
     }
 
+    /// <summary>Copies the Server's replicated player tuning (server_config.yml) onto the local VR locomotion.</summary>
+    void ApplyServerPlayerTuning()
+    {
+        if (localLocomotion == null || owner == null || !owner.IsConnected) return;
+        var state = owner.State;
+        if (state == null || state.Object == null || !state.Object.IsValid) return;
+        localLocomotion.SetServerTuning(state.PlayerMaxSpeed, state.PlayerAcceleration,
+            state.PlayerDeceleration, state.PlayerTurnSpeed);
+    }
+
     void UpdateAbilityHud()
     {
         if (localLocomotion == null && owner != null && owner.LocalVRRig != null)
             localLocomotion = owner.LocalVRRig.GetComponent<SheepArmSwingLocomotion>();
+        ApplyServerPlayerTuning();
         float now = Time.unscaledTime;
         bool activeSprint = now < sprintEndsAt;
         bool activeEscape = now < escapeSprintEndsAt;

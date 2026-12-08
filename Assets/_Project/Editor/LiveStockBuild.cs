@@ -63,7 +63,39 @@ public static class LiveStockBuild
         string bat = Path.Combine(dir, "Start-Server.bat");
         File.WriteAllText(bat, ServerBat(exe, RelativeWebApp(dir)));
         Debug.Log("[LiveStockBuild] Wrote " + bat);
+        CopyServerConfig(dir);
         EditorUtility.RevealInFinder(bat);
+    }
+
+    /// <summary>Copies the project's server_config.yml next to the server .exe, never overwriting an edited copy.</summary>
+    static void CopyServerConfig(string dir)
+    {
+        string source = Path.GetFullPath(LiveStock.Config.ServerConfig.FileName);
+        string target = Path.Combine(dir, LiveStock.Config.ServerConfig.FileName);
+        if (!File.Exists(source))
+        {
+            Debug.LogWarning("[LiveStockBuild] " + source + " not found; the server will use Inspector values.");
+            return;
+        }
+        if (File.Exists(target))
+        {
+            Debug.Log("[LiveStockBuild] Kept existing " + target + " (delete it to get a fresh copy).");
+            return;
+        }
+        File.Copy(source, target);
+        Debug.Log("[LiveStockBuild] Copied " + target);
+    }
+
+    [MenuItem("LiveStock/Build/Open server_config.yml", priority = 21)]
+    public static void OpenServerConfig()
+    {
+        string path = Path.GetFullPath(LiveStock.Config.ServerConfig.FileName);
+        if (!File.Exists(path))
+        {
+            EditorUtility.DisplayDialog("LiveStock Build", path + " not found.", "OK");
+            return;
+        }
+        EditorUtility.OpenWithDefaultApp(path);
     }
 
     [MenuItem("LiveStock/Build/Fix Quest XR Settings Only", priority = 20)]
@@ -85,6 +117,9 @@ public static class LiveStockBuild
         "rem HUNTERKEY : fixed key for the hunter link. Leave empty for a new random key each start.\r\n" +
         "set VIEWERURL=\r\n" +
         "set HUNTERKEY=\r\n" +
+        "rem ===== Game rules: edit server_config.yml next to this .bat =====\r\n" +
+        "rem RULES overrides single values for this launch only, e.g. set RULES=-npc.count 20 -player.maxSpeed 3\r\n" +
+        "set RULES=\r\n" +
         "rem ===== WebApp folder, relative to this .bat (leave as is if not used) =====\r\n" +
         "set WEBAPP=@@WEBAPP@@\r\n" +
         "set LOG=%~dp0server.log\r\n" +
@@ -95,7 +130,7 @@ public static class LiveStockBuild
         "  echo WebApp not found at %WEBAPP%, starting Unity server only.\r\n" +
         ")\r\n" +
         "\r\n" +
-        "set EXTRA=\r\n" +
+        "set EXTRA= %RULES%\r\n" +
         "if defined VIEWERURL set EXTRA=%EXTRA% -viewerUrl \"%VIEWERURL%\"\r\n" +
         "if defined HUNTERKEY set EXTRA=%EXTRA% -hunterKey \"%HUNTERKEY%\"\r\n" +
         "\r\n" +
@@ -107,7 +142,7 @@ public static class LiveStockBuild
         "echo Viewer links appear once the match reaches MainGame, and are saved to viewer-links.txt.\r\n" +
         "echo You can close this window at any time; the server keeps running.\r\n" +
         "echo.\r\n" +
-        "powershell -NoProfile -ExecutionPolicy Bypass -Command \"$log='%LOG%'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; while(-not (Test-Path -LiteralPath $log)){Start-Sleep 1}; Get-Content -LiteralPath $log -Encoding UTF8 -Wait | Where-Object { $_ -match 'ViewerLinks|PhotonSignaling|Signaling:|ServerConnectionManager|ServerOnly|Exception' }\"\r\n" +
+        "powershell -NoProfile -ExecutionPolicy Bypass -Command \"$log='%LOG%'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; while(-not (Test-Path -LiteralPath $log)){Start-Sleep 1}; Get-Content -LiteralPath $log -Encoding UTF8 -Wait | Where-Object { $_ -match 'ViewerLinks|PhotonSignaling|Signaling:|ServerConnectionManager|ServerConfig|ServerOnly|Exception' }\"\r\n" +
         "pause\r\n";
 
     static string ServerBat(string exe, string webAppRel) =>
