@@ -97,6 +97,13 @@ public sealed class NetworkWorld : NetworkBehaviour
     /// <summary>Server-validated display name per connected player; outlives avatar respawns between stages.</summary>
     [Networked, Capacity(16)] NetworkDictionary<PlayerRef, NetworkString<_32>> PlayerNames => default;
 
+    /// <summary>Player's display name, or "玩家 N" when no name was registered.</summary>
+    public string PlayerLabel(PlayerRef player)
+    {
+        string name = DisplayNameFor(player);
+        return string.IsNullOrWhiteSpace(name) ? $"玩家 {player.PlayerId}" : name;
+    }
+
     /// <summary>Returns a player's replicated name, or "" before the Server registers it.</summary>
     public string DisplayNameFor(PlayerRef player)
         => Object != null && Object.IsValid && PlayerNames.TryGet(player, out var name) ? name.ToString() : string.Empty;
@@ -350,7 +357,7 @@ public sealed class NetworkWorld : NetworkBehaviour
                     entry.Avatar.TryGetComponent<VRNetworkAvatar>(out var sheep))
                 {
                     bool seen = allowCctvExposure && entry.Stage == 2 && entry.Body.IsValid &&
-                        cctv.IsTargetLit(entry.Body.Center, sheep.transform);
+                        cctv.IsTargetSeen(entry.Body.Center, entry.HasHead, entry.HeadPosition, sheep.transform);
                     sheep.SetCctvExposure(seen);
                 }
             }
@@ -611,7 +618,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         if (avatarObject != null && avatarObject.IsValid) Runner.Despawn(avatarObject);
         RefreshAliveVRPlayerCount();
         if (announce && cctv != null)
-            cctv.BroadcastSystemMessage($"VR 玩家 {player.PlayerId} 被抓了！");
+            cctv.BroadcastSystemMessage($"{PlayerLabel(player)} 被抓了！");
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -815,15 +822,20 @@ public sealed class NetworkWorld : NetworkBehaviour
         }
         var scene = marker.gameObject.scene;
         if (projectileViews != null && !projectileViews.IsInScene(scene)) ClearProjectileViews();
-        if (!TryGetSnapshotsBuffers(out var from, out var to, out float alpha)) return;
-        var reader = GetDictionaryReader<int, ProjectileFlightState>(nameof(ProjectileFlights));
-        var latest = reader.Read(to);
         if (projectileViews == null)
         {
-            if (latest.Count == 0) return;
+            if (ProjectileFlights.Count == 0) return;
             projectileViews = new ProjectileFlightViews(scene, projectileVisualCatalog);
         }
-        projectileViews.Render(ProjectileFlights, reader.Read(from), latest, alpha);
+        // Without interpolation snapshots (e.g. right after joining) still show the latest poses,
+        // so projectiles never disappear on clients.
+        if (!TryGetSnapshotsBuffers(out var from, out var to, out float alpha))
+        {
+            projectileViews.RenderLatest(ProjectileFlights);
+            return;
+        }
+        var reader = GetDictionaryReader<int, ProjectileFlightState>(nameof(ProjectileFlights));
+        projectileViews.Render(ProjectileFlights, reader.Read(from), reader.Read(to), alpha);
     }
 
     private void ClearProjectileViews()

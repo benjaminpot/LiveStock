@@ -67,6 +67,11 @@ namespace LiveStock.VR
         /// <summary>Applies a temporary speed cap multiplier without changing steering or normal Run/Crouch input.</summary>
         public void SetTemporarySpeedMultiplier(float multiplier) => temporarySpeedMultiplier = Mathf.Max(1f, multiplier);
 
+        private float spectatorMaxSpeed;
+
+        /// <summary>Local-only spectator speed cap (m/s) that replaces the server tuning; 0 restores normal play.</summary>
+        public void SetSpectatorMaxSpeed(float metersPerSecond) => spectatorMaxSpeed = Mathf.Max(0f, metersPerSecond);
+
         private bool hasPrefabTuning;
         private float prefabMaxSpeed, prefabAcceleration, prefabDeceleration, prefabTurnSpeed, prefabThumbstickTurnSpeed;
 
@@ -203,7 +208,8 @@ namespace LiveStock.VR
 
             Vector3 forward = Vector3.ProjectOnPlane(cameraRig.transform.forward, Vector3.up).normalized;
             float turn = manualTurn * thumbstickTurnSpeed * deltaTime;
-            float speedLimit = useDestinationSteering
+            float speedLimit = spectatorMaxSpeed > 0f ? spectatorMaxSpeed
+                : useDestinationSteering
                 ? GetDestinationSpeedLimit(forward, deltaTime, manualTurn == 0f, ref turn) * temporarySpeedMultiplier
                 : maxSpeed * temporarySpeedMultiplier;
             UpdateGroundVelocity(forward, speedLimit, deltaTime);
@@ -257,7 +263,8 @@ namespace LiveStock.VR
             }
 
             UpdateSwingEffort(SampleSwing(deltaTime), deltaTime);
-            float requestedSpeed = Mathf.Min(maxSpeed * temporarySpeedMultiplier * swing, speedLimit);
+            float fullSpeed = spectatorMaxSpeed > 0f ? spectatorMaxSpeed : maxSpeed * temporarySpeedMultiplier;
+            float requestedSpeed = Mathf.Min(fullSpeed * swing, speedLimit);
             speed = Mathf.MoveTowards(speed, requestedSpeed,
                 (requestedSpeed > speed ? acceleration : deceleration) * deltaTime);
             groundVelocity = forward * Mathf.Min(speed, speedLimit);

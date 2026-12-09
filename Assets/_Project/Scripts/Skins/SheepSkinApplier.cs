@@ -21,6 +21,11 @@ namespace LiveStock.Skins
 
         readonly Dictionary<string, Transform> bones = new();
         int appliedIndex = -1;
+        // 原 prefab 每個部件槽的 Layer（依綁定的根骨頭記錄）。本機 VR 身體把頭、下巴、脖子、角放在 VR_NO_SEEN，
+        // 換外觀時部件會換到別的槽，所以 Layer 要跟著部件走，不能留在槽上。
+        readonly Dictionary<string, int> originalLayerByRoot = new();
+        int headLayer = -1, bodyLayer;
+        bool layersCaptured;
 
         /// <summary>目前套用的外觀 index；-1 表示仍是 prefab 原本的模型。</summary>
         public int AppliedIndex => appliedIndex;
@@ -29,6 +34,7 @@ namespace LiveStock.Skins
         void Awake()
         {
             EnsureSlots();
+            CaptureOriginalLayers();
             if (followLocalChoice)
             {
                 SheepSkinChoice.Changed += OnLocalChoiceChanged;
@@ -55,6 +61,7 @@ namespace LiveStock.Skins
 
             EnsureSlots();
             if (slots.Count == 0) return false;
+            CaptureOriginalLayers();
             if (bones.Count == 0) CollectBones();
             EnsureSpareSlots(skin.Parts.Length);
 
@@ -74,11 +81,47 @@ namespace LiveStock.Skins
                 slot.localBounds = part.LocalBounds;
                 slot.quality = part.Stretch ? SkinQuality.Bone2 : SkinQuality.Auto;
                 slot.updateWhenOffscreen = part.Stretch;
+                slot.gameObject.layer = LayerFor(root);
             }
             for (int i = used; i < slots.Count; i++)
                 if (slots[i] != null) slots[i].sharedMesh = null;
             appliedIndex = index;
             return true;
+        }
+
+        /// <summary>在套用任何外觀前記下原本的 Layer 配置（頭部 Layer 與身體 Layer）。</summary>
+        void CaptureOriginalLayers()
+        {
+            if (layersCaptured || appliedIndex != -1 || slots.Count == 0) return;
+            layersCaptured = true;
+            bodyLayer = slots[0] != null ? slots[0].gameObject.layer : 0;
+            bool bodyFound = false;
+            foreach (var slot in slots)
+            {
+                if (slot == null || slot.sharedMesh == null || slot.rootBone == null) continue;
+                int layer = slot.gameObject.layer;
+                originalLayerByRoot[slot.rootBone.name] = layer;
+                if (IsHeadBone(slot.rootBone)) headLayer = layer;
+                else if (!bodyFound && layer == 0) { bodyLayer = layer; bodyFound = true; }
+            }
+        }
+
+        /// <summary>頭部（脖子以下的骨頭：頭、下巴、耳朵/角）用原本頭部的 Layer，其他部件用原本同根骨頭或身體的 Layer。</summary>
+        int LayerFor(Transform root)
+        {
+            if (root == null) return bodyLayer;
+            if (headLayer >= 0 && IsHeadBone(root)) return headLayer;
+            return originalLayerByRoot.TryGetValue(root.name, out int layer) && layer != headLayer ? layer : bodyLayer;
+        }
+
+        static bool IsHeadBone(Transform bone)
+        {
+            for (var t = bone; t != null; t = t.parent)
+            {
+                if (t.name == "Neck_M_joint") return true;
+                if (!t.name.EndsWith("_joint")) return false;
+            }
+            return false;
         }
 
         bool TryResolve(SheepSkin.Part part, out Transform[] partBones, out Transform root)

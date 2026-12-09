@@ -100,6 +100,8 @@ namespace LiveStock.Items
             body.linearVelocity = LaunchVelocity(ray.direction);
             body.angularVelocity = Vector3.zero;
             body.WakeUp();
+            ProjectileFx.Attach(transform, ItemUseManager.VisualModel(itemId));
+            ProjectileFx.Restart(transform);
 
             var runner = Fusion.NetworkRunner.GetRunnerForGameObject(gameObject);
             visualWorld = runner != null && runner.IsServer ? NetworkWorld.For(runner) : null;

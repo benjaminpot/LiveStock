@@ -55,28 +55,67 @@ namespace LiveStock.Items
             foreach (var pair in current)
             {
                 var pose = to.TryGet(pair.Key, out var next) ? next : pair.Value;
+                bool spawned = false;
                 if (!active.TryGetValue(pair.Key, out var entry))
                 {
                     var pool = PoolFor(pose.Model);
                     if (pool == null) continue;
                     entry = (pose.Model, pool.Get());
                     active.Add(pair.Key, entry);
+                    spawned = true;
                 }
-                if (from.TryGet(pair.Key, out var previous))
+                if (!spawned && from.TryGet(pair.Key, out var previous))
                     entry.view.SetPositionAndRotation(Vector3.Lerp(previous.Position, pose.Position, alpha),
                         Quaternion.Slerp(previous.Rotation, pose.Rotation, alpha));
                 else entry.view.SetPositionAndRotation(pose.Position, pose.Rotation);
                 entry.view.localScale = Vector3.one * pose.Scale;
                 if (!entry.view.gameObject.activeSelf) entry.view.gameObject.SetActive(true);
+                if (spawned) ProjectileFx.Restart(entry.view);
+            }
+        }
+
+        /// <summary>Fallback without snapshot interpolation: shows the latest replicated poses as they are.</summary>
+        internal void RenderLatest(NetworkDictionary<int, ProjectileFlightState> current)
+        {
+            retired.Clear();
+            foreach (var pair in active)
+                if (!current.ContainsKey(pair.Key)) retired.Add(pair.Key);
+            foreach (int id in retired)
+            {
+                var (model, view) = active[id];
+                pools[model].Release(view);
+                active.Remove(id);
+            }
+            foreach (var pair in current)
+            {
+                var pose = pair.Value;
+                bool spawned = false;
+                if (!active.TryGetValue(pair.Key, out var entry))
+                {
+                    var pool = PoolFor(pose.Model);
+                    if (pool == null) continue;
+                    entry = (pose.Model, pool.Get());
+                    active.Add(pair.Key, entry);
+                    spawned = true;
+                }
+                entry.view.SetPositionAndRotation(pose.Position, pose.Rotation);
+                entry.view.localScale = Vector3.one * pose.Scale;
+                if (!entry.view.gameObject.activeSelf) entry.view.gameObject.SetActive(true);
+                if (spawned) ProjectileFx.Restart(entry.view);
             }
         }
 
         private ObjectPool<Transform> PoolFor(ProjectileModel model)
         {
             if (pools.TryGetValue(model, out var pool)) return pool;
-            var prefab = catalog.VisualPrefab(model);
+            var prefab = catalog != null ? catalog.VisualPrefab(model) : null;
             if (prefab == null) return null;
-            pool = new ObjectPool<Transform>(() => CreateModel(prefab.transform, root.transform),
+            pool = new ObjectPool<Transform>(() =>
+                {
+                    var view = CreateModel(prefab.transform, root.transform);
+                    ProjectileFx.Attach(view, model);
+                    return view;
+                },
                 actionOnRelease: view => view.gameObject.SetActive(false),
                 actionOnDestroy: view => Object.Destroy(view.gameObject), collectionCheck: false);
             pools.Add(model, pool);

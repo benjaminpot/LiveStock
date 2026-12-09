@@ -23,6 +23,24 @@ internal sealed class CCTVAudienceVote
     internal enum Choice { None, Yes, No }
     internal enum EventKind { CameraBlur, ExtraApple }
 
+    /// <summary>Every event kind, in the order the server panel lists them. Add new events here.</summary>
+    internal static readonly EventKind[] AllKinds = (EventKind[])Enum.GetValues(typeof(EventKind));
+
+    internal static string KindLabel(EventKind kind) => kind switch
+    {
+        EventKind.ExtraApple => "羊方多收集一顆蘋果",
+        EventKind.CameraBlur => "所有 CCTV 模糊",
+        _ => kind.ToString()
+    };
+
+    /// <summary>Web id sent in the status message; the web panel picks its question text from it.</summary>
+    internal static string KindId(EventKind kind) => kind switch
+    {
+        EventKind.ExtraApple => "extra-apple",
+        EventKind.CameraBlur => "camera-blur",
+        _ => kind.ToString()
+    };
+
     internal EventKind Kind { get; private set; }
 
     private readonly Dictionary<int, Choice> ballotBySpectator = new();
@@ -41,10 +59,14 @@ internal sealed class CCTVAudienceVote
     internal bool IsDisrupted(double now) => now < disruptionEndsAt;
 
     internal bool TryOpen(double now, bool canAddApple, bool manual = false)
+        => TryOpenKind(now, canAddApple && UnityEngine.Random.Range(0, 2) == 0 ? EventKind.ExtraApple : EventKind.CameraBlur, manual);
+
+    /// <summary>Opens a vote for a specific event chosen by the server operator or the auto-vote pool.</summary>
+    internal bool TryOpenKind(double now, EventKind kind, bool manual = false)
     {
         if (IsOpen || (!manual && now < opensAt)) return false;
         RoundId++;
-        Kind = canAddApple && UnityEngine.Random.Range(0, 2) == 0 ? EventKind.ExtraApple : EventKind.CameraBlur;
+        Kind = kind;
         closesAt = now + VotingSeconds;
         opensAt = now + RoundIntervalSeconds;
         return true;
