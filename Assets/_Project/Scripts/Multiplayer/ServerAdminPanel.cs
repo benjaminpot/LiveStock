@@ -117,7 +117,7 @@ namespace LiveStock.Multiplayer
             GUILayout.Label(s.DisplayName ?? "", label, GUILayout.Width(130));
             GUILayout.Label(s.HasAvatar ? $"({s.Position.x:0.0}, {s.Position.y:0.0}, {s.Position.z:0.0})" : "-", label, GUILayout.Width(170));
             GUILayout.Label(s.NearestSpawnDistance >= 0 ? $"重生點 {s.NearestSpawnDistance:0}m" : "", label, GUILayout.Width(95));
-            GUILayout.Label(s.IsVR ? $"蘋果{s.PersonalApples}{(s.Shield ? " 盾" : "")}{(s.Sprint ? " 衝" : "")}" : "", label, GUILayout.Width(80));
+            GUILayout.Label(s.IsVR ? $"蘋果{s.PersonalApples}{(s.Shield > 0 ? $" 盾{s.Shield}" : "")}{(s.Sprint > 0 ? $" 衝{s.Sprint}" : "")}" : "", label, GUILayout.Width(80));
             GUILayout.Label($"{s.RttMs:0}ms", label, GUILayout.Width(55));
             GUILayout.FlexibleSpace();
 

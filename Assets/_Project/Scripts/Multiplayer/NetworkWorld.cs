@@ -43,8 +43,8 @@ public sealed class NetworkWorld : NetworkBehaviour
         public Vector3 PreviousBodyCenter;
         public bool HasPreviousBodyCenter;
         public int PersonalAppleCount;
-        public bool ShieldAvailable;
-        public bool SprintAvailable;
+        public int ShieldCharges;
+        public int SprintCharges;
         public bool SprintActive;
         public bool ShieldInvincible;
         public bool EscapeSprintActive;
@@ -171,8 +171,36 @@ public sealed class NetworkWorld : NetworkBehaviour
         if (Object != null && Object.IsValid && Object.HasStateAuthority) EscapeGatesOpen = true;
     }
 
+    [Header("Apple skill pool (Server)")]
+    [SerializeField, Min(0f), Tooltip("Relative draw weight. Shield and sprint default to 1:1 (50% each). Full skills are excluded.")]
+    float shieldDrawWeight = 1f;
+    [SerializeField, Min(0f), Tooltip("Relative draw weight for sprint. Zero excludes this skill from draws.")]
+    float sprintDrawWeight = 1f;
+    [SerializeField, Min(1), Tooltip("Maximum stored shield charges per player.")]
+    int maxShieldCharges = 3;
+    [SerializeField, Min(1), Tooltip("Maximum stored sprint charges per player.")]
+    int maxSprintCharges = 3;
+    [SerializeField, Range(0f, 100f), Tooltip("Calculated shield chance before capacity exclusions; updated in Edit Mode.")]
+    float shieldDrawChancePercent = 50f;
+    [SerializeField, Range(0f, 100f), Tooltip("Calculated sprint chance before capacity exclusions; updated in Edit Mode.")]
+    float sprintDrawChancePercent = 50f;
+    bool warnedInvalidSkillPool;
+    bool abilitiesClearedAfterRound;
+
+    void OnValidate()
+    {
+        shieldDrawWeight = float.IsNaN(shieldDrawWeight) || float.IsInfinity(shieldDrawWeight) ? 0f : Mathf.Max(0f, shieldDrawWeight);
+        sprintDrawWeight = float.IsNaN(sprintDrawWeight) || float.IsInfinity(sprintDrawWeight) ? 0f : Mathf.Max(0f, sprintDrawWeight);
+        maxShieldCharges = Mathf.Max(1, maxShieldCharges);
+        maxSprintCharges = Mathf.Max(1, maxSprintCharges);
+        double total = (double)shieldDrawWeight + sprintDrawWeight;
+        shieldDrawChancePercent = total > 0 ? (float)(shieldDrawWeight / total * 100d) : 0f;
+        sprintDrawChancePercent = total > 0 ? 100f - shieldDrawChancePercent : 0f;
+        if (total <= 0d) Debug.LogWarning("Apple skill pool has no positive draw weights; apples will grant no skills.", this);
+    }
+
     [Header("Apple Buff Rules")]
-    [SerializeField, Min(0f), Tooltip("Active sprint duration after a player's second apple.")]
+    [SerializeField, Min(0f), Tooltip("Duration of one active sprint charge.")]
     float sprintDuration = 3f;
     [SerializeField, Min(1f), Tooltip("Temporary movement speed multiplier for active sprint.")]
     float sprintSpeedMultiplier = 1.8f;
@@ -290,6 +318,8 @@ public sealed class NetworkWorld : NetworkBehaviour
     {
         if (!Object.HasStateAuthority) return;
         sceneGeneration++;
+        abilitiesClearedAfterRound = false;
+        warnedInvalidSkillPool = false;
         LiveStock.Multiplayer.RandomNPCSpawner.DespawnFor(Runner);
         foreach (var obj in spawnedSceneObjects) if (obj != null && obj.IsValid) Runner.Despawn(obj);
         spawnedSceneObjects.Clear();
@@ -332,6 +362,16 @@ public sealed class NetworkWorld : NetworkBehaviour
     public override void FixedUpdateNetwork()
     {
         if (!Object.HasStateAuthority) return;
+        if (state.Phase == LobbySessionState.SessionPhase.Running) abilitiesClearedAfterRound = false;
+        else if (state.Phase == LobbySessionState.SessionPhase.Ended && !abilitiesClearedAfterRound)
+        {
+            foreach (var pair in players)
+            {
+                ResetAppleAbilities(pair.Value);
+                SendAbilityState(pair.Key, pair.Value);
+            }
+            abilitiesClearedAfterRound = true;
+        }
         var flights = ProjectileFlights;
         foreach (var pair in projectileSources)
             flights.Set(pair.Key, pair.Value.projectile.FlightPose(pair.Value.model));
@@ -463,11 +503,40 @@ public sealed class NetworkWorld : NetworkBehaviour
 
     void FinishEating(FruitPickup apple, PlayerRef eater)
     {
+        // Both collection entry points reach this only after CollectAsServer changes IsCollected.
+        if (!apple.IsPoop && players.TryGetValue(eater, out var entry) && entry.IsVR && !entry.Eliminated)
+        {
+            entry.PersonalAppleCount++;
+            DrawAppleSkill(entry);
+            SendAbilityState(eater, entry);
+        }
         CollectedFruitCount = spawnedSceneObjects.Count(o => o != null && o.IsValid
             && o.TryGetComponent<FruitPickup>(out var a) && a.IsCollected && !a.IsPoop);
         string feedback = apple.IsPoop ? "噁！這是假蘋果"
             : MissionComplete ? "蘋果已收集完成！" : $"已收集蘋果 {CollectedFruitCount}/{RequiredFruitCount}";
         RPC_CollectFeedback(eater, feedback);
+    }
+
+    void DrawAppleSkill(PlayerEntry entry)
+    {
+        if (entry.ShieldCharges >= maxShieldCharges && entry.SprintCharges >= maxSprintCharges) return;
+        double shieldWeight = entry.ShieldCharges < maxShieldCharges && shieldDrawWeight > 0f
+            && !float.IsInfinity(shieldDrawWeight) ? shieldDrawWeight : 0d;
+        double sprintWeight = entry.SprintCharges < maxSprintCharges && sprintDrawWeight > 0f
+            && !float.IsInfinity(sprintDrawWeight) ? sprintDrawWeight : 0d;
+        double total = shieldWeight + sprintWeight;
+        if (total <= 0d)
+        {
+            if (!warnedInvalidSkillPool)
+            {
+                Debug.LogWarning("No eligible positive-weight apple skill. Apple progress still counts.", this);
+                warnedInvalidSkillPool = true;
+            }
+            return;
+        }
+        if (sprintWeight <= 0d || (shieldWeight > 0d && Random.value * total < shieldWeight))
+            entry.ShieldCharges++;
+        else entry.SprintCharges++;
     }
 
     void EnsureAvatar(PlayerRef player, PlayerEntry entry)
@@ -499,7 +568,11 @@ public sealed class NetworkWorld : NetworkBehaviour
             bool current = this != null && Object != null && Object.IsValid && runner != null && runner.IsRunning
                 && generation == sceneGeneration && players.TryGetValue(player, out var registered)
                 && ReferenceEquals(registered, entry) && runner.ActivePlayers.Contains(player);
-            if (current) entry.Avatar = avatar;
+            if (current)
+            {
+                entry.Avatar = avatar;
+                SendAbilityState(player, entry);
+            }
             else if (runner != null && runner.IsRunning && avatar != null && avatar.IsValid) runner.Despawn(avatar);
         }
         catch (System.Exception exception)
@@ -593,9 +666,9 @@ public sealed class NetworkWorld : NetworkBehaviour
 
         if (entry.ShieldInvincible && !entry.InvincibilityTimer.ExpiredOrNotRunning(Runner)) return false;
         if (playHitSound) RPC_PlayPlayerHit(player);
-        if (entry.ShieldAvailable)
+        if (entry.ShieldCharges > 0)
         {
-            entry.ShieldAvailable = false;
+            entry.ShieldCharges--;
             entry.ShieldInvincible = true;
             entry.EscapeSprintActive = true;
             entry.InvincibilityTimer = TickTimer.CreateFromSeconds(Runner, activeInvincibilityDuration);
@@ -611,6 +684,8 @@ public sealed class NetworkWorld : NetworkBehaviour
     /// <summary>Server: removes a VR player's avatar and ends the round when nobody is left.</summary>
     void EliminateEntry(PlayerRef player, PlayerEntry entry, bool announce)
     {
+        ResetAppleAbilities(entry);
+        SendAbilityState(player, entry);
         var avatarObject = entry.Avatar;
         entry.Eliminated = true;
         entry.Body = default;
@@ -642,7 +717,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         public string DisplayName;
         public bool IsVR, Eliminated, HasAvatar, InputActive, BelowMap, TeleportPending;
         public int Stage, PersonalApples;
-        public bool Shield, Sprint;
+        public int Shield, Sprint;
         public Vector3 Position;
         public float NearestSpawnDistance, StillSeconds, RttMs;
     }
@@ -676,8 +751,8 @@ public sealed class NetworkWorld : NetworkBehaviour
                 TeleportPending = entry.AdminTeleportPending,
                 Stage = entry.Stage,
                 PersonalApples = entry.PersonalAppleCount,
-                Shield = entry.ShieldAvailable,
-                Sprint = entry.SprintAvailable,
+                Shield = entry.ShieldCharges,
+                Sprint = entry.SprintCharges,
                 Position = position,
                 NearestSpawnDistance = spawnDistance,
                 StillSeconds = entry.HasStillAnchor ? Runner.SimulationTime - entry.StillSince : 0f,
@@ -982,22 +1057,14 @@ public sealed class NetworkWorld : NetworkBehaviour
             else if (!fruit.IsNearby(player.Body)) feedback = "請靠近蘋果";
             else if (fruit.CollectAsServer())
             {
-                if (player.IsVR)
-                {
-                    player.PersonalAppleCount++;
-                    if (player.PersonalAppleCount == 1) player.ShieldAvailable = true;
-                    if (player.PersonalAppleCount == 2) player.SprintAvailable = true;
-                    SendAbilityState(info.Source, player);
-                }
-                CollectedFruitCount = spawnedSceneObjects.Count(o => o != null && o.IsValid
-                    && o.TryGetComponent<FruitPickup>(out var apple) && apple.IsCollected);
-                feedback = MissionComplete ? "蘋果已收集完成！" : $"已收集蘋果 {CollectedFruitCount}/{RequiredFruitCount}";
+                FinishEating(fruit, info.Source);
+                return;
             }
         }
         RPC_CollectFeedback(info.Source, feedback);
     }
 
-    /// <summary>Requests the one-time active sprint; State Authority validates eligibility and use count.</summary>
+    /// <summary>Requests one stored sprint charge; State Authority validates eligibility and use count.</summary>
     public void RequestActiveSprint()
     {
         if (Object != null && Object.IsValid) RPC_RequestActiveSprint();
@@ -1009,8 +1076,8 @@ public sealed class NetworkWorld : NetworkBehaviour
         if (state.Phase != LobbySessionState.SessionPhase.Running || Runner.IsSceneManagerBusy
             || !players.TryGetValue(info.Source, out var entry) || !entry.IsVR || entry.Eliminated
             || entry.Stage != 2 || entry.Avatar == null || !entry.Avatar.IsValid
-            || !entry.SprintAvailable || entry.SprintActive) return;
-        entry.SprintAvailable = false;
+            || entry.SprintCharges <= 0 || (entry.SprintActive && !entry.SprintTimer.ExpiredOrNotRunning(Runner))) return;
+        entry.SprintCharges--;
         entry.SprintActive = true;
         entry.SprintTimer = TickTimer.CreateFromSeconds(Runner, activeSprintDuration);
         SendAbilityState(info.Source, entry);
@@ -1031,8 +1098,8 @@ public sealed class NetworkWorld : NetworkBehaviour
     void ResetAppleAbilities(PlayerEntry entry)
     {
         entry.PersonalAppleCount = 0;
-        entry.ShieldAvailable = false;
-        entry.SprintAvailable = false;
+        entry.ShieldCharges = 0;
+        entry.SprintCharges = 0;
         entry.SprintActive = false;
         entry.ShieldInvincible = false;
         entry.EscapeSprintActive = false;
@@ -1044,7 +1111,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         if (entry.Avatar == null || !entry.Avatar.IsValid) return;
         var avatar = entry.Avatar.GetComponent<VRNetworkAvatar>();
         if (avatar == null) return;
-        avatar.SendAbilityState(entry.PersonalAppleCount, entry.ShieldAvailable, entry.SprintAvailable,
+        avatar.SendAbilityState(entry.PersonalAppleCount, entry.ShieldCharges, entry.SprintCharges,
             entry.SprintActive ? entry.SprintTimer.RemainingTime(Runner) ?? 0f : 0f,
             entry.ShieldInvincible ? entry.InvincibilityTimer.RemainingTime(Runner) ?? 0f : 0f,
             entry.EscapeSprintActive ? entry.EscapeSprintTimer.RemainingTime(Runner) ?? 0f : 0f,
