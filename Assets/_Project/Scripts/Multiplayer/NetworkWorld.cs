@@ -7,7 +7,7 @@ using LiveStock.Items;
 
 /// <summary>Server-owned player registry, avatar lifetime and pose routing for one room.</summary>
 [DisallowMultipleComponent]
-public sealed class NetworkWorld : NetworkBehaviour
+public sealed partial class NetworkWorld : NetworkBehaviour
 {
     [Header("Player prefabs")]
     [SerializeField, Tooltip("Desktop avatar registered in Fusion's prefab table.")]
@@ -342,6 +342,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         ProjectileFlights.Clear();
         GatesOpening = false;
         GateOpenTimer = default;
+        ResetAudienceEffects();
 
         foreach (var entry in players.Values)
         {
@@ -824,6 +825,15 @@ public sealed class NetworkWorld : NetworkBehaviour
         if (!TryFindNearestSpawn(player, entry, marker, from, out var position, out var rotation))
         { result = "場景沒有重生點"; return false; }
 
+        TeleportAvatar(player, entry, position, rotation);
+        result = $"已傳送到 ({position.x:0.0}, {position.y:0.0}, {position.z:0.0})";
+        Debug.Log($"[ServerAdmin] Teleported player {player.PlayerId} from {from} to {position}.", this);
+        return true;
+    }
+
+    /// <summary>Server: moves a player's avatar and tells its Client, which owns the VR rig position.</summary>
+    void TeleportAvatar(PlayerRef player, PlayerEntry entry, Vector3 position, Quaternion rotation)
+    {
         if (entry.Avatar.TryGetComponent<NetworkTransform>(out var networkTransform))
             networkTransform.Teleport(position, rotation);
         else entry.Avatar.transform.SetPositionAndRotation(position, rotation);
@@ -834,9 +844,6 @@ public sealed class NetworkWorld : NetworkBehaviour
         entry.AdminTeleportTarget = position;
         entry.AdminTeleportTimer = TickTimer.CreateFromSeconds(Runner, AdminTeleportGraceSeconds);
         RPC_AdminTeleport(player, position, rotation);
-        result = $"已傳送到 ({position.x:0.0}, {position.y:0.0}, {position.z:0.0})";
-        Debug.Log($"[ServerAdmin] Teleported player {player.PlayerId} from {from} to {position}.", this);
-        return true;
     }
 
     /// <summary>Server: eliminates a VR player regardless of shield. No CCTV announcement.</summary>
@@ -1026,12 +1033,25 @@ public sealed class NetworkWorld : NetworkBehaviour
     internal bool CanAddAudienceApple => AudienceAppleMap()?.HasAudienceAppleSpawn == true;
 
     /// <summary>Host callback after an approved spectator vote; never raises the goal without spawning the apple.</summary>
-    internal bool TryAddAudienceApple()
+    internal bool TryAddAudienceApple() => TryAddAudienceApples(1) == 1;
+
+    /// <summary>
+    /// Spawns up to <paramref name="count"/> extra apples next to the map's audience-apple point and raises the goal
+    /// by the number actually spawned. Returns that number.
+    /// </summary>
+    internal int TryAddAudienceApples(int count)
     {
         var map = AudienceAppleMap();
-        if (map == null || !map.HasAudienceAppleSpawn || !map.SpawnAudienceApple(this)) return false;
-        RequiredFruitCount++;
-        return true;
+        if (map == null || !map.HasAudienceAppleSpawn) return 0;
+        int added = 0;
+        for (int i = 0; i < count; i++)
+        {
+            // Spread extra apples on a small circle so they never overlap.
+            Vector3 offset = i == 0 ? Vector3.zero : Quaternion.Euler(0f, i * 137.5f, 0f) * Vector3.forward * 0.8f;
+            if (map.SpawnAudienceApple(this, offset)) added++;
+        }
+        RequiredFruitCount += added;
+        return added;
     }
 
     /// <summary>Routes an interaction from this Client's replicated world to its Server.</summary>

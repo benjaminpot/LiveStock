@@ -64,8 +64,8 @@ namespace LiveStock.VR
         private float pendingJumpVelocity;
         private float temporarySpeedMultiplier = 1f;
 
-        /// <summary>Applies a temporary speed cap multiplier without changing steering or normal Run/Crouch input.</summary>
-        public void SetTemporarySpeedMultiplier(float multiplier) => temporarySpeedMultiplier = Mathf.Max(1f, multiplier);
+        /// <summary>Applies a temporary speed cap multiplier (sprints above 1, audience slowdowns below 1) without changing steering or normal Run/Crouch input.</summary>
+        public void SetTemporarySpeedMultiplier(float multiplier) => temporarySpeedMultiplier = Mathf.Max(0.1f, multiplier);
 
         private float spectatorMaxSpeed;
 

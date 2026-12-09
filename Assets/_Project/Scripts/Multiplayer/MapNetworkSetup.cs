@@ -15,8 +15,10 @@ public sealed class MapNetworkSetup : MonoBehaviour
 
     internal bool HasAudienceAppleSpawn => audienceApplePrefab != null;
 
-    internal bool SpawnAudienceApple(NetworkWorld world) =>
-        world.SpawnObject(audienceApplePrefab, audienceApplePosition, Quaternion.identity) != null;
+    internal bool SpawnAudienceApple(NetworkWorld world) => SpawnAudienceApple(world, Vector3.zero);
+
+    internal bool SpawnAudienceApple(NetworkWorld world, Vector3 offset) =>
+        world.SpawnObject(audienceApplePrefab, audienceApplePosition + offset, Quaternion.identity) != null;
 
     [SerializeField, Min(0), Tooltip("Apples in Scene Objects (fixed offsets) the Server secretly marks as fake each round. " +
         "At least RequiredFruitCount apples always stay real. Randomly scattered apples are configured on the " +

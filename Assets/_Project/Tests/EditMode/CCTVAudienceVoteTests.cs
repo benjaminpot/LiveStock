@@ -68,7 +68,7 @@ public sealed class CCTVAudienceVoteTests
         Assert.That(Vote(2, 2, 101), Is.True);
         Assert.That(Vote(3, 1, 101), Is.True);
         Assert.That(Vote(3, 2, 102), Is.False, "one ballot per spectator");
-        Assert.That(Vote(4, 3, 102), Is.False, "out-of-range option");
+        Assert.That(Vote(4, 99, 102), Is.False, "out-of-range option");
         Assert.That(Resolve(115), Is.True);
         Assert.That(Kind, Is.EqualTo(Enum.GetValues(KindType).GetValue(1)));
         Assert.That((int)VoteType.GetProperty("WinnerVotes", Instance).GetValue(vote), Is.EqualTo(2));

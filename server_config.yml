@@ -91,6 +91,38 @@ audience:                       # 觀眾投票
   votingSeconds: default        # 目前 15；每次投票開放秒數
   roundIntervalSeconds: default # 目前 60；兩次投票之間的間隔秒數
   disruptionSeconds: default    # 目前 5；投票通過「畫面模糊」時持續秒數
+  events:                       # 每個投票事件的名稱（name）與說明（desc）；顯示為「名稱（說明）」。
+                                #   default = 用括號裡的預設文字；desc 寫 none = 只顯示名稱
+    cameraObstruction:
+      name: default             # 監視器停電
+      desc: default             # 遮擋所有監視器畫面
+    extraApple:
+      name: default             # 加點蘋果
+      desc: default             # 蘋果需求 +1
+    shuffle:
+      name: default             # 羊群大風吹
+      desc: default             # 所有玩家隨機傳到重生點
+    npcFrenzy:
+      name: default             # 羊群暴走
+      desc: default             # NPC 速度 x2，10 秒
+    playerSlow:
+      name: default             # 踩到口香糖
+      desc: default             # 玩家減速 50%，5 秒
+    poopRain:
+      name: default             # 天降黃金雨
+      desc: default             # 全場下大便雨，10 秒
+    appleInflation:
+      name: default             # 蘋果通膨
+      desc: default             # 蘋果需求 +2
+    giantNpc:
+      name: default             # 巨羊降臨
+      desc: default             # 一半 NPC 變大兩倍，10 秒
+    cctvLowRes:
+      name: default             # 訊號剩一格
+      desc: default             # 監視器畫質變 144p，10 秒
+    cctvFlip:
+      name: default             # 澳洲視角
+      desc: default             # 監視器上下顛倒，10 秒
 
 cctv:                           # 監視器過熱
   heatLimit: default            # 目前 100；過熱上限

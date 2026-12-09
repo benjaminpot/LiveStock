@@ -53,6 +53,8 @@ public class FruitPickup : NetworkBehaviour
     // Server-only: never networked, so Clients and the CCTV page cannot inspect it.
     private bool isFake;
     public Collider RayCollider => rayCollider;
+    /// <summary>The (inactive) poop model shown for eaten fake apples; audience poop rain clones it.</summary>
+    public GameObject PoopVisualTemplate => poopVisual;
     public float EatSeconds => eatSeconds;
     /// <summary>True only on the State Authority for an apple assigned as fake.</summary>
     public bool IsFakeOnServer => Object != null && Object.IsValid && Object.HasStateAuthority && isFake;

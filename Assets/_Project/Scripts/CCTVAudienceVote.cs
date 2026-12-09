@@ -21,25 +21,24 @@ internal sealed class CCTVAudienceVote
     }
 
     internal enum Choice { None, Yes, No }
-    internal enum EventKind { CameraObstruction, ExtraApple }
+    /// <summary>
+    /// Audience events. Keep existing values in place and append new ones at the end; names, descriptions and
+    /// durations live in <see cref="AudienceEvents"/>.
+    /// </summary>
+    internal enum EventKind
+    {
+        CameraObstruction, ExtraApple, Shuffle, NpcFrenzy, PlayerSlow, PoopRain, AppleInflation, GiantNpc,
+        CctvLowRes, CctvFlip
+    }
 
     /// <summary>Every event kind, in the order the server panel lists them. Add new events here.</summary>
     internal static readonly EventKind[] AllKinds = (EventKind[])Enum.GetValues(typeof(EventKind));
 
-    internal static string KindLabel(EventKind kind) => kind switch
-    {
-        EventKind.ExtraApple => "羊方多收集一顆蘋果",
-        EventKind.CameraObstruction => "遮擋所有 CCTV 畫面",
-        _ => kind.ToString()
-    };
+    /// <summary>Display text: the event's name plus its effect, both editable in server_config.yml.</summary>
+    internal static string KindLabel(EventKind kind) => AudienceEvents.Label(kind);
 
-    /// <summary>Web id sent in the status message; the web panel picks its question text from it.</summary>
-    internal static string KindId(EventKind kind) => kind switch
-    {
-        EventKind.ExtraApple => "extra-apple",
-        EventKind.CameraObstruction => "camera-obstruction",
-        _ => kind.ToString()
-    };
+    /// <summary>Web id sent in the status message.</summary>
+    internal static string KindId(EventKind kind) => AudienceEvents.Id(kind);
 
     internal EventKind Kind { get; private set; }
 

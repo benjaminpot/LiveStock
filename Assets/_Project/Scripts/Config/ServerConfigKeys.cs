@@ -66,6 +66,28 @@ namespace LiveStock.Config
         public const string AudienceRoundIntervalSeconds = "audience.roundIntervalSeconds";
         public const string AudienceDisruptionSeconds = "audience.disruptionSeconds";
 
+        // 觀眾投票事件的名稱與說明（顯示在 Server 面板、網頁投票按鈕和系統廣播）
+        public const string AudienceEventCameraObstructionName = "audience.events.cameraObstruction.name";
+        public const string AudienceEventCameraObstructionDesc = "audience.events.cameraObstruction.desc";
+        public const string AudienceEventExtraAppleName = "audience.events.extraApple.name";
+        public const string AudienceEventExtraAppleDesc = "audience.events.extraApple.desc";
+        public const string AudienceEventShuffleName = "audience.events.shuffle.name";
+        public const string AudienceEventShuffleDesc = "audience.events.shuffle.desc";
+        public const string AudienceEventNpcFrenzyName = "audience.events.npcFrenzy.name";
+        public const string AudienceEventNpcFrenzyDesc = "audience.events.npcFrenzy.desc";
+        public const string AudienceEventPlayerSlowName = "audience.events.playerSlow.name";
+        public const string AudienceEventPlayerSlowDesc = "audience.events.playerSlow.desc";
+        public const string AudienceEventPoopRainName = "audience.events.poopRain.name";
+        public const string AudienceEventPoopRainDesc = "audience.events.poopRain.desc";
+        public const string AudienceEventAppleInflationName = "audience.events.appleInflation.name";
+        public const string AudienceEventAppleInflationDesc = "audience.events.appleInflation.desc";
+        public const string AudienceEventGiantNpcName = "audience.events.giantNpc.name";
+        public const string AudienceEventGiantNpcDesc = "audience.events.giantNpc.desc";
+        public const string AudienceEventCctvLowResName = "audience.events.cctvLowRes.name";
+        public const string AudienceEventCctvLowResDesc = "audience.events.cctvLowRes.desc";
+        public const string AudienceEventCctvFlipName = "audience.events.cctvFlip.name";
+        public const string AudienceEventCctvFlipDesc = "audience.events.cctvFlip.desc";
+
         // CCTV 過熱
         public const string CctvHeatLimit = "cctv.heatLimit";
         public const string CctvHeatPerViewer = "cctv.heatPerViewer";

@@ -74,6 +74,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     private readonly Session[] hunters = new Session[PlayerRoomCapacity];
     private readonly HunterMessage[] hunterRoster = new HunterMessage[PlayerRoomCapacity];
     private CCTVAudienceVote audienceVote;
+    private double cctvLowResEndsAt;
+    private double cctvFlipEndsAt;
     private bool audienceRoundRunning = true;
     private bool AudienceVotingEnabled => audienceRoundRunning &&
         (itemUseManager == null || itemUseManager.Mode != LiveStock.Economy.ItemUseState.UseMode.Ended);
@@ -164,6 +166,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public bool spectatorFreeView;
         public HunterMessage[] hunters;
         public bool allCamerasDisrupted;
+        public bool cctvLowRes;
+        public bool cctvFlipped;
         public bool audienceVotingEnabled;
         public AudienceVoteMessage audienceVote;
     }
@@ -176,6 +180,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public int secondsToNext;
         public int votedChoice;
         public string kind;
+        public string kindLabel;
         // Pick-one votes only: option n (1-based voteChoice) is optionIds[n - 1]; empty for yes/no votes.
         public string[] optionIds;
         public string[] optionLabels;
@@ -508,7 +513,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         bool wasAudienceRunning = audienceRoundRunning;
         audienceRoundRunning = round == null || round.Phase == LobbySessionState.SessionPhase.Running;
         if (audienceRoundRunning) UpdateAudienceVote(now, round?.World);
-        else if (wasAudienceRunning) audienceVote.Cancel();
+        else if (wasAudienceRunning) { audienceVote.Cancel(); ClearCctvEffects(); }
         foreach (var session in sessions.Values) ApplySessionViews(session);
         ApplyPreview();
         if (Time.unscaledTime >= nextStatusTime)
@@ -523,23 +528,17 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         if (!AudienceVotingEnabled) return;
         if (audienceVote.Resolve(now, out bool passed))
         {
-            if (audienceVote.IsMultiChoice)
+            var kind = audienceVote.Kind;
+            string name = AudienceEvents.Name(kind);
+            if (!passed)
             {
-                string label = CCTVAudienceVote.KindLabel(audienceVote.Kind);
-                string picked = audienceVote.WinnerVotes > 0 ? $"觀眾選出（{audienceVote.WinnerVotes} 票）：{label}！"
-                    : $"沒有人投票，隨機選出：{label}！";
-                if (audienceVote.Kind == CCTVAudienceVote.EventKind.ExtraApple &&
-                    (world == null || !world.TryAddAudienceApple()))
-                    picked = $"觀眾選出：{label}，但目前無法追加蘋果。";
-                BroadcastSystemMessage(picked);
+                BroadcastSystemMessage($"觀眾投票未通過，「{name}」不會發生。");
+                return;
             }
-            else if (audienceVote.Kind == CCTVAudienceVote.EventKind.ExtraApple)
-                BroadcastSystemMessage(!passed ? "觀眾投票未通過，蘋果目標不變。"
-                    : world != null && world.TryAddAudienceApple() ? "觀眾投票通過：羊方要多收集一顆蘋果！"
-                    : "觀眾投票通過，但目前無法追加蘋果。");
-            else
-                BroadcastSystemMessage(passed ? "觀眾投票通過：所有 CCTV 畫面暫時遭遮擋。"
-                    : "觀眾投票未通過，本輪不干擾。");
+            string prefix = !audienceVote.IsMultiChoice ? "觀眾投票通過"
+                : audienceVote.WinnerVotes > 0 ? $"觀眾選出（{audienceVote.WinnerVotes} 票）" : "沒有人投票，隨機選出";
+            string problem = ApplyAudienceEvent(kind, world, now);
+            BroadcastSystemMessage(problem == null ? $"{prefix}：{name}！" : $"{prefix}：{name}，但{problem}");
             return;
         }
         // Automatic votes only when the server operator turned them on (off by default).
@@ -548,7 +547,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         foreach (var session in sessions.Values)
         {
             if (session.room != WebRoom.Spectator || session.channel?.ReadyState != RTCDataChannelState.Open) continue;
-            if (AudienceVoteSettings.TryPickAutoKind(world != null && world.CanAddAudienceApple, out var kind))
+            if (AudienceVoteSettings.TryPickAutoKind(world, out var kind))
                 audienceVote.TryOpenKind(now, kind);
             return;
         }
@@ -569,27 +568,81 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
 
     internal bool TryLaunchAudienceVote(NetworkWorld world, CCTVAudienceVote.EventKind kind)
     {
-        if (!CanLaunchAudienceVote || world == null || !AudienceVoteSettings.CanRun(kind, world.CanAddAudienceApple) ||
+        if (!CanLaunchAudienceVote || world == null || !AudienceVoteSettings.CanRun(kind, world) ||
             !audienceVote.TryOpenKind(Time.unscaledTimeAsDouble, kind, manual: true)) return false;
         SendStatus();
         return true;
     }
 
-    /// <summary>Events the server's pick-one vote can offer right now.</summary>
-    internal static List<CCTVAudienceVote.EventKind> RunnableKinds(NetworkWorld world)
+    /// <summary>
+    /// Server: makes a passed or picked event happen. Returns null on success, or why it could not fully happen
+    /// (shown after 「但」 in the result broadcast).
+    /// </summary>
+    private string ApplyAudienceEvent(CCTVAudienceVote.EventKind kind, NetworkWorld world, double now)
     {
-        var kinds = new List<CCTVAudienceVote.EventKind>();
-        if (world == null) return kinds;
-        foreach (var kind in CCTVAudienceVote.AllKinds)
-            if (AudienceVoteSettings.CanRun(kind, world.CanAddAudienceApple)) kinds.Add(kind);
-        return kinds;
+        switch (kind)
+        {
+            case CCTVAudienceVote.EventKind.CameraObstruction:
+                return null; // CCTVAudienceVote.Resolve already started the obstruction.
+            case CCTVAudienceVote.EventKind.CctvLowRes:
+                cctvLowResEndsAt = now + AudienceEvents.CctvLowResSeconds;
+                return null;
+            case CCTVAudienceVote.EventKind.CctvFlip:
+                cctvFlipEndsAt = now + AudienceEvents.CctvFlipSeconds;
+                return null;
+        }
+        if (world == null) return "目前無法執行。";
+        switch (kind)
+        {
+            case CCTVAudienceVote.EventKind.ExtraApple:
+                return world.TryAddAudienceApple() ? null : "目前無法追加蘋果。";
+            case CCTVAudienceVote.EventKind.AppleInflation:
+            {
+                int added = world.TryAddAudienceApples(AudienceEvents.AppleInflationCount);
+                return added == AudienceEvents.AppleInflationCount ? null
+                    : added > 0 ? $"只追加了 {added} 顆蘋果。" : "目前無法追加蘋果。";
+            }
+            case CCTVAudienceVote.EventKind.Shuffle:
+                return world.ShufflePlayers() > 0 ? null : "目前沒有可以傳送的玩家或重生點。";
+            case CCTVAudienceVote.EventKind.NpcFrenzy:
+                world.StartNpcFrenzy();
+                return null;
+            case CCTVAudienceVote.EventKind.PlayerSlow:
+                world.StartPlayerSlow();
+                return null;
+            case CCTVAudienceVote.EventKind.PoopRain:
+                world.StartPoopRain();
+                return null;
+            case CCTVAudienceVote.EventKind.GiantNpc:
+                world.StartGiantNpc();
+                return null;
+            default:
+                return "這個事件還沒有效果。";
+        }
     }
+
+    private bool CctvLowResActive(double now) => now < cctvLowResEndsAt;
+
+    private bool CctvFlipActive(double now) => now < cctvFlipEndsAt;
+
+    private void ClearCctvEffects()
+    {
+        cctvLowResEndsAt = 0;
+        cctvFlipEndsAt = 0;
+    }
+
+    /// <summary>
+    /// The web page shows a flipped feed by rotating the video 180° and still reports where the click landed on the
+    /// unrotated element, so turn that point back to hit what the hunter actually aimed at.
+    /// </summary>
+    private Vector3 AimViewportPoint(float x, float y)
+        => CctvFlipActive(Time.unscaledTimeAsDouble) ? new Vector3(1f - x, 1f - y, 0f) : new Vector3(x, y, 0f);
 
     /// <summary>Server: opens a vote where spectators pick which random event happens; the most-voted one runs.</summary>
     internal bool TryLaunchChoiceVote(NetworkWorld world)
     {
         if (!CanLaunchAudienceVote || world == null ||
-            !audienceVote.TryOpenChoice(Time.unscaledTimeAsDouble, RunnableKinds(world))) return false;
+            !audienceVote.TryOpenChoice(Time.unscaledTimeAsDouble, AudienceVoteSettings.RunnableChoiceKinds(world))) return false;
         SendStatus();
         return true;
     }
@@ -709,6 +762,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     private void OnDisable()
     {
         audienceVote?.Cancel();
+        ClearCctvEffects();
         if (spotlights == null) return;
         foreach (var light in spotlights)
             if (light != null) light.enabled = false;
@@ -1115,7 +1169,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         {
             var output = session.views[command.slot];
             ApplySessionView(output, command.index);
-            Ray ray = output.camera.ViewportPointToRay(new Vector3(command.x, command.y, 0));
+            Ray ray = output.camera.ViewportPointToRay(AimViewportPoint(command.x, command.y));
             var projectile = Instantiate(projectilePrefab, ray.GetPoint(0.12f), Quaternion.LookRotation(ray.direction));
             projectile.Launch(ray.direction, (status, objectName) =>
             {
@@ -1222,7 +1276,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
                 if (allowed)
                 {
                     ApplySessionView(output, command.index);
-                    ray = output.camera.ViewportPointToRay(new Vector3(command.x, command.y, 0));
+                    ray = output.camera.ViewportPointToRay(AimViewportPoint(command.x, command.y));
                 }
             }
             status = itemUseManager.Use(connectionId, command.itemId, command.requestId,
@@ -1305,7 +1359,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         var vote = new AudienceVoteMessage {
             roundId = audienceVote.RoundId, secondsLeft = audienceVote.SecondsLeft(now),
             secondsToNext = audienceVote.SecondsToNext(now),
-            kind = CCTVAudienceVote.KindId(audienceVote.Kind)
+            kind = CCTVAudienceVote.KindId(audienceVote.Kind),
+            kindLabel = CCTVAudienceVote.KindLabel(audienceVote.Kind)
         };
         if (audienceVote.IsMultiChoice && audienceVote.IsOpen)
         {
@@ -1322,6 +1377,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             heatLimit = state.HeatLimit, cooldownDuration = switchCooldown, warmupDuration = switchWarmup,
             audienceVotingEnabled = AudienceVotingEnabled, audienceVote = vote,
             allCamerasDisrupted = audienceVote.IsDisrupted(now),
+            cctvLowRes = CctvLowResActive(now),
+            cctvFlipped = CctvFlipActive(now),
             monitors = new MonitorMessage[views.Length]
         };
         for (int i = 0; i < views.Length; i++)
