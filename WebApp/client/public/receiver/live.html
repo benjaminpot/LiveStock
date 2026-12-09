@@ -94,7 +94,11 @@
             <div class="cctv-screen main-screen">
               <div id="player"></div>
               <p data-cctv-warmup role="status" hidden>鏡頭暖機中，暫時無法射擊</p>
-              <p data-cctv-disruption role="status" hidden>觀眾干擾中</p>
+              <div class="cctv-disruption" data-cctv-disruption hidden>
+                <img class="cctv-disruption-frog" src="../images/vote-naiwa.webp" alt="">
+                <img class="cctv-disruption-ox" src="../images/vote-niulai.webp" alt="">
+                <strong role="status">觀眾干擾中 · 鏡頭遭遮擋</strong>
+              </div>
               <div class="feed-overlay crazy-transition" data-crazy-transition aria-hidden="true"><strong>瘋狂模式</strong></div>
               <p class="feed-alert" data-feed-alert role="status" hidden></p>
               <div id="cctvBlackout" class="feed-overlay blackout" role="status" hidden>

@@ -21,7 +21,7 @@ internal sealed class CCTVAudienceVote
     }
 
     internal enum Choice { None, Yes, No }
-    internal enum EventKind { CameraBlur, ExtraApple }
+    internal enum EventKind { CameraObstruction, ExtraApple }
 
     internal EventKind Kind { get; private set; }
 
@@ -44,7 +44,7 @@ internal sealed class CCTVAudienceVote
     {
         if (IsOpen || (!manual && now < opensAt)) return false;
         RoundId++;
-        Kind = canAddApple && UnityEngine.Random.Range(0, 2) == 0 ? EventKind.ExtraApple : EventKind.CameraBlur;
+        Kind = canAddApple && UnityEngine.Random.Range(0, 2) == 0 ? EventKind.ExtraApple : EventKind.CameraObstruction;
         closesAt = now + VotingSeconds;
         opensAt = now + RoundIntervalSeconds;
         return true;
@@ -70,7 +70,7 @@ internal sealed class CCTVAudienceVote
 
         passed = yesVotes > ballotBySpectator.Count - yesVotes;
         ClearBallots();
-        if (passed && Kind == EventKind.CameraBlur) disruptionEndsAt = now + DisruptionSeconds;
+        if (passed && Kind == EventKind.CameraObstruction) disruptionEndsAt = now + DisruptionSeconds;
         return true;
     }
 

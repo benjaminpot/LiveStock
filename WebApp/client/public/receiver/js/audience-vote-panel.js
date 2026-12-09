@@ -40,7 +40,7 @@ export class AudienceVotePanel {
       button.disabled = vote.votedChoice > 0;
       button.setAttribute('aria-pressed', String(Number(button.value) === vote.votedChoice));
     }
-    const question = vote.kind === 'extra-apple' ? '追加一顆蘋果' : '干擾所有監視器';
+    const question = vote.kind === 'extra-apple' ? '追加一顆蘋果' : '遮擋所有監視器畫面';
     const status = roundId ? !spectator ? `觀眾正在投票是否${question}。`
       : vote.votedChoice > 0 ? '已投票，請等待結果。' : `要不要${question}？每輪只能投一次。`
       : vote.secondsToNext > 0 ? '下輪投票準備中。' : '等待觀眾加入。';

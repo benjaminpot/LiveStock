@@ -126,7 +126,7 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
 
   afterEach(() => { aim.dispose(); jest.restoreAllMocks(); jest.useRealTimers(); });
 
-  test('spectators vote yes or no and hunters keep shooting even after switching blurred feeds', () => {
+  test('spectators vote yes or no and hunters keep shooting even after switching obstructed feeds', () => {
     const panel = document.querySelector('[data-audience-vote]');
     const notice = document.querySelector('[data-cctv-disruption]');
     const vote = new AudienceVotePanel(panel, notice, command => cctv.send(command));
@@ -135,9 +135,11 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     const ballot = {
       ...cameraState, audienceVotingEnabled: true,
       monitors: [...cameraState.monitors, { name: 'Barn', status: 'ready', heat: 0, viewers: 0 }],
-      audienceVote: { roundId: 4, secondsLeft: 15, secondsToNext: 0, votedChoice: 0 }
+      audienceVote: { kind: 'camera-obstruction', roundId: 4, secondsLeft: 15, secondsToNext: 0, votedChoice: 0 }
     };
     channel.receive(ballot);
+    expect(panel.querySelector('[data-vote-status]').textContent).toContain('遮擋所有監視器畫面');
+    expect(notice.hidden).toBe(true);
     const [yes, no] = panel.querySelectorAll('[data-vote-options] button');
     expect([yes.textContent, no.textContent]).toEqual(['要', '不要']);
     no.click();
@@ -158,11 +160,16 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     click();
     expect(shots()).toEqual([{ type: 'item-use', requestId: 1, itemId: 'capture-ball',
       slot: 0, index: 1, x: 0.5, y: 0.5 }]);
+    channel.receive({ ...ballot, selectedIndex: 1, selectedIndices: [1, -1], allCamerasDisrupted: true,
+      monitors: [ballot.monitors[0], { ...ballot.monitors[1], status: 'overheated' }] });
+    expect(notice.hidden).toBe(true);
+    channel.receive({ ...ballot, selectedIndex: 1, selectedIndices: [1, -1], allCamerasDisrupted: true });
+    expect(notice.hidden).toBe(false);
     channel.receive({ ...ballot, selectedIndex: 1, selectedIndices: [1, -1], allCamerasDisrupted: false });
     expect(notice.hidden).toBe(true);
   });
 
-  test('apple ballot names its event without applying camera blur', () => {
+  test('apple ballot names its event without obstructing the feed', () => {
     const panel = document.querySelector('[data-audience-vote]');
     const notice = document.querySelector('[data-cctv-disruption]');
     const vote = new AudienceVotePanel(panel, notice, command => cctv.send(command));

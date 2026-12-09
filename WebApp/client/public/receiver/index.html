@@ -65,7 +65,11 @@
     <div class="cctv-screen">
       <div id="player"></div>
       <p data-cctv-warmup role="status" hidden>鏡頭暖機中，暫時無法射擊</p>
-      <p data-cctv-disruption role="status" hidden>觀眾干擾中</p>
+      <div class="cctv-disruption" data-cctv-disruption hidden>
+        <img class="cctv-disruption-frog" src="../images/vote-naiwa.webp" alt="">
+        <img class="cctv-disruption-ox" src="../images/vote-niulai.webp" alt="">
+        <strong role="status">觀眾干擾中 · 鏡頭遭遮擋</strong>
+      </div>
       <div id="cctvBlackout" role="status" hidden></div>
       <span data-crosshair aria-label="準星" hidden>＋</span>
     </div>

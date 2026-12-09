@@ -522,7 +522,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
                     : world != null && world.TryAddAudienceApple() ? "觀眾投票通過：羊方要多收集一顆蘋果！"
                     : "觀眾投票通過，但目前無法追加蘋果。");
             else
-                BroadcastSystemMessage(passed ? "觀眾投票通過：所有 CCTV 模糊 5 秒。"
+                BroadcastSystemMessage(passed ? "觀眾投票通過：所有 CCTV 畫面暫時遭遮擋。"
                     : "觀眾投票未通過，本輪不干擾。");
             return;
         }
@@ -1169,7 +1169,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         var vote = new AudienceVoteMessage {
             roundId = audienceVote.RoundId, secondsLeft = audienceVote.SecondsLeft(now),
             secondsToNext = audienceVote.SecondsToNext(now),
-            kind = audienceVote.Kind == CCTVAudienceVote.EventKind.ExtraApple ? "extra-apple" : "camera-blur"
+            kind = audienceVote.Kind == CCTVAudienceVote.EventKind.ExtraApple ? "extra-apple" : "camera-obstruction"
         };
         var message = new StatusMessage {
             heatLimit = state.HeatLimit, cooldownDuration = switchCooldown, warmupDuration = switchWarmup,

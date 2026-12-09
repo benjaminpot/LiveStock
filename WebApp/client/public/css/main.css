@@ -147,7 +147,7 @@ div#message {
 }
 
 .cctv-screen #player video {
-  filter: brightness(var(--cctv-brightness, 1)) blur(max(var(--cctv-blur, 0px), var(--cctv-disruption-blur, 0px)));
+  filter: brightness(var(--cctv-brightness, 1)) blur(var(--cctv-blur, 0px));
   transition: translate 140ms ease-out;
 }
 
@@ -188,19 +188,34 @@ div#message {
   pointer-events: none;
 }
 
-.cctv-screen:has(> [data-cctv-disruption]:not([hidden])) { --cctv-disruption-blur: 10px; }
-
-.cctv-screen [data-cctv-disruption]:not([hidden]) {
+.cctv-disruption:not([hidden]) {
   position: absolute;
   z-index: 4;
+  inset: 0;
+  overflow: hidden;
+  background: rgba(5, 6, 9, 0.28);
+  pointer-events: none;
+}
+
+.cctv-disruption img {
+  position: absolute;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 4px 12px #0008);
+}
+
+.cctv-disruption-frog { left: -2%; bottom: -20%; width: 53%; height: 117%; }
+.cctv-disruption-ox { right: -5%; bottom: -15%; width: 79%; height: 125%; }
+
+.cctv-disruption strong {
+  position: absolute;
   top: 40px;
   left: 16px;
-  margin: 0;
   padding: 5px 10px;
   color: white;
   background: rgba(5, 6, 9, 0.88);
   border-radius: 4px;
-  pointer-events: none;
+  font-size: 0.875rem;
 }
 
 .audience-vote:not([hidden]) {
