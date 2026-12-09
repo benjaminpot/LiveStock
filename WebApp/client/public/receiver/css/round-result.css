@@ -5,6 +5,9 @@
   display: grid;
   place-items: center;
   padding: 24px;
+  /* main.css gives every <section> a bottom margin/border, which left a strip uncovered. */
+  margin: 0;
+  border: 0;
   background: rgba(0, 0, 0, .82);
 }
 

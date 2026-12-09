@@ -142,7 +142,7 @@ cctvPanel.onShopResult = result => shopPanel.showResult(result);
 cctvPanel.onChat = message => {
   chatPanel.receive(message);
   if (!feedAlert || message.type !== 'chat-system' || typeof message.text !== 'string' ||
-      !/^VR 玩家 \d+ 被抓了！$/.test(message.text)) return;
+      !/^.+ 被抓了！$/.test(message.text)) return;
   clearTimeout(feedAlertTimer);
   feedAlert.textContent = message.text;
   feedAlert.hidden = false;
