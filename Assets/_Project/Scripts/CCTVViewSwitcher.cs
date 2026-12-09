@@ -74,6 +74,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     private readonly Session[] hunters = new Session[PlayerRoomCapacity];
     private readonly HunterMessage[] hunterRoster = new HunterMessage[PlayerRoomCapacity];
     private CCTVAudienceVote audienceVote;
+    private double cctvLowResEndsAt;
+    private double cctvFlipEndsAt;
     private bool audienceRoundRunning = true;
     private bool AudienceVotingEnabled => audienceRoundRunning &&
         (itemUseManager == null || itemUseManager.Mode != LiveStock.Economy.ItemUseState.UseMode.Ended);
@@ -126,6 +128,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public WebRoom room;
         public string displayName;
         public int spectatedHunterId;
+        /// <summary>Spectator's own monitor choice; -1 follows a hunter. Never counted as a viewer (no heat, no detection).</summary>
+        public int spectatorFreeIndex = -1;
         public double warmupEndsAt;
     }
 
@@ -159,8 +163,11 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public float heatLimit;
         public MonitorMessage[] monitors;
         public int spectatedHunterId;
+        public bool spectatorFreeView;
         public HunterMessage[] hunters;
         public bool allCamerasDisrupted;
+        public bool cctvLowRes;
+        public bool cctvFlipped;
         public bool audienceVotingEnabled;
         public AudienceVoteMessage audienceVote;
     }
@@ -173,6 +180,10 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public int secondsToNext;
         public int votedChoice;
         public string kind;
+        public string kindLabel;
+        // Pick-one votes only: option n (1-based voteChoice) is optionIds[n - 1]; empty for yes/no votes.
+        public string[] optionIds;
+        public string[] optionLabels;
     }
 
     [Serializable]
@@ -502,7 +513,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         bool wasAudienceRunning = audienceRoundRunning;
         audienceRoundRunning = round == null || round.Phase == LobbySessionState.SessionPhase.Running;
         if (audienceRoundRunning) UpdateAudienceVote(now, round?.World);
-        else if (wasAudienceRunning) audienceVote.Cancel();
+        else if (wasAudienceRunning) { audienceVote.Cancel(); ClearCctvEffects(); }
         foreach (var session in sessions.Values) ApplySessionViews(session);
         ApplyPreview();
         if (Time.unscaledTime >= nextStatusTime)
@@ -517,13 +528,17 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         if (!AudienceVotingEnabled) return;
         if (audienceVote.Resolve(now, out bool passed))
         {
-            if (audienceVote.Kind == CCTVAudienceVote.EventKind.ExtraApple)
-                BroadcastSystemMessage(!passed ? "觀眾投票未通過，蘋果目標不變。"
-                    : world != null && world.TryAddAudienceApple() ? "觀眾投票通過：羊方要多收集一顆蘋果！"
-                    : "觀眾投票通過，但目前無法追加蘋果。");
-            else
-                BroadcastSystemMessage(passed ? "觀眾投票通過：所有 CCTV 畫面暫時遭遮擋。"
-                    : "觀眾投票未通過，本輪不干擾。");
+            var kind = audienceVote.Kind;
+            string name = AudienceEvents.Name(kind);
+            if (!passed)
+            {
+                BroadcastSystemMessage($"觀眾投票未通過，「{name}」不會發生。");
+                return;
+            }
+            string prefix = !audienceVote.IsMultiChoice ? "觀眾投票通過"
+                : audienceVote.WinnerVotes > 0 ? $"觀眾選出（{audienceVote.WinnerVotes} 票）" : "沒有人投票，隨機選出";
+            string problem = ApplyAudienceEvent(kind, world, now);
+            BroadcastSystemMessage(problem == null ? $"{prefix}：{name}！" : $"{prefix}：{name}，但{problem}");
             return;
         }
         // Automatic votes only when the server operator turned them on (off by default).
@@ -532,7 +547,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         foreach (var session in sessions.Values)
         {
             if (session.room != WebRoom.Spectator || session.channel?.ReadyState != RTCDataChannelState.Open) continue;
-            if (AudienceVoteSettings.TryPickAutoKind(world != null && world.CanAddAudienceApple, out var kind))
+            if (AudienceVoteSettings.TryPickAutoKind(world, out var kind))
                 audienceVote.TryOpenKind(now, kind);
             return;
         }
@@ -546,13 +561,88 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
 
     internal CCTVAudienceVote.EventKind AudienceVoteKind => audienceVote?.Kind ?? default;
 
+    internal bool IsAudienceChoiceVote => audienceVote is { IsMultiChoice: true };
+
     /// <summary>Server: opens a vote for the event selected in the server's vote panel.</summary>
     internal bool TryLaunchAudienceVote(NetworkWorld world) => TryLaunchAudienceVote(world, AudienceVoteSettings.SelectedKind);
 
     internal bool TryLaunchAudienceVote(NetworkWorld world, CCTVAudienceVote.EventKind kind)
     {
-        if (!CanLaunchAudienceVote || world == null || !AudienceVoteSettings.CanRun(kind, world.CanAddAudienceApple) ||
+        if (!CanLaunchAudienceVote || world == null || !AudienceVoteSettings.CanRun(kind, world) ||
             !audienceVote.TryOpenKind(Time.unscaledTimeAsDouble, kind, manual: true)) return false;
+        SendStatus();
+        return true;
+    }
+
+    /// <summary>
+    /// Server: makes a passed or picked event happen. Returns null on success, or why it could not fully happen
+    /// (shown after 「但」 in the result broadcast).
+    /// </summary>
+    private string ApplyAudienceEvent(CCTVAudienceVote.EventKind kind, NetworkWorld world, double now)
+    {
+        switch (kind)
+        {
+            case CCTVAudienceVote.EventKind.CameraObstruction:
+                return null; // CCTVAudienceVote.Resolve already started the obstruction.
+            case CCTVAudienceVote.EventKind.CctvLowRes:
+                cctvLowResEndsAt = now + AudienceEvents.CctvLowResSeconds;
+                return null;
+            case CCTVAudienceVote.EventKind.CctvFlip:
+                cctvFlipEndsAt = now + AudienceEvents.CctvFlipSeconds;
+                return null;
+        }
+        if (world == null) return "目前無法執行。";
+        switch (kind)
+        {
+            case CCTVAudienceVote.EventKind.ExtraApple:
+                return world.TryAddAudienceApple() ? null : "目前無法追加蘋果。";
+            case CCTVAudienceVote.EventKind.AppleInflation:
+            {
+                int added = world.TryAddAudienceApples(AudienceEvents.AppleInflationCount);
+                return added == AudienceEvents.AppleInflationCount ? null
+                    : added > 0 ? $"只追加了 {added} 顆蘋果。" : "目前無法追加蘋果。";
+            }
+            case CCTVAudienceVote.EventKind.Shuffle:
+                return world.ShufflePlayers() > 0 ? null : "目前沒有可以傳送的玩家或重生點。";
+            case CCTVAudienceVote.EventKind.NpcFrenzy:
+                world.StartNpcFrenzy();
+                return null;
+            case CCTVAudienceVote.EventKind.PlayerSlow:
+                world.StartPlayerSlow();
+                return null;
+            case CCTVAudienceVote.EventKind.PoopRain:
+                world.StartPoopRain();
+                return null;
+            case CCTVAudienceVote.EventKind.GiantNpc:
+                world.StartGiantNpc();
+                return null;
+            default:
+                return "這個事件還沒有效果。";
+        }
+    }
+
+    private bool CctvLowResActive(double now) => now < cctvLowResEndsAt;
+
+    private bool CctvFlipActive(double now) => now < cctvFlipEndsAt;
+
+    private void ClearCctvEffects()
+    {
+        cctvLowResEndsAt = 0;
+        cctvFlipEndsAt = 0;
+    }
+
+    /// <summary>
+    /// The web page shows a flipped feed by rotating the video 180° and still reports where the click landed on the
+    /// unrotated element, so turn that point back to hit what the hunter actually aimed at.
+    /// </summary>
+    private Vector3 AimViewportPoint(float x, float y)
+        => CctvFlipActive(Time.unscaledTimeAsDouble) ? new Vector3(1f - x, 1f - y, 0f) : new Vector3(x, y, 0f);
+
+    /// <summary>Server: opens a vote where spectators pick which random event happens; the most-voted one runs.</summary>
+    internal bool TryLaunchChoiceVote(NetworkWorld world)
+    {
+        if (!CanLaunchAudienceVote || world == null ||
+            !audienceVote.TryOpenChoice(Time.unscaledTimeAsDouble, AudienceVoteSettings.RunnableChoiceKinds(world))) return false;
         SendStatus();
         return true;
     }
@@ -672,6 +762,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     private void OnDisable()
     {
         audienceVote?.Cancel();
+        ClearCctvEffects();
         if (spotlights == null) return;
         foreach (var light in spotlights)
             if (light != null) light.enabled = false;
@@ -722,6 +813,12 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
 
     private void ApplySessionViews(Session session)
     {
+        if (session.room == WebRoom.Spectator && session.spectatorFreeIndex >= 0)
+        {
+            // An outsider: shows the chosen monitor (blacked out while a hunter has it overheated).
+            ApplySessionView(session.views[0], session.spectatorFreeIndex);
+            return;
+        }
         if (session.room == WebRoom.Spectator)
         {
             Session target = null;
@@ -944,16 +1041,26 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         {
             if (command.type == "audience-vote" && AudienceVotingEnabled &&
                 audienceVote.TryVote(session.chatPlayerNumber, command.voteRoundId,
-                    (CCTVAudienceVote.Choice)command.voteChoice, Time.unscaledTimeAsDouble))
+                    command.voteChoice, Time.unscaledTimeAsDouble))
                 SendStatus();
             if (command.type == "spectator-follow" && command.hunterId > 0)
                 foreach (var hunter in hunters)
                 {
                     if (hunter?.chatPlayerNumber != command.hunterId) continue;
                     session.spectatedHunterId = command.hunterId;
+                    session.spectatorFreeIndex = -1;
                     ApplySessionViews(session);
+                    SendStatus();
                     break;
                 }
+            // Free camera: no cooldown or warmup, and spectators never add heat or reveal anyone.
+            if (command.type == "spectator-view" && command.index >= 0 && command.index < views.Length &&
+                !state.Monitors[command.index].Overheated)
+            {
+                session.spectatorFreeIndex = command.index;
+                ApplySessionViews(session);
+                SendStatus();
+            }
             return;
         }
         else if (!IsConnected(connectionId)) return;
@@ -1001,6 +1108,16 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         SendChatToRoom(JsonUtility.ToJson(new ChatMessage {
             playerNumber = sender.chatPlayerNumber, displayName = sender.displayName, text = text
         }));
+        ForwardDanmaku(sender.displayName, text, false);
+    }
+
+    /// <summary>Mirrors web chat and system broadcasts to the VR players' HUD as danmaku.</summary>
+    private void ForwardDanmaku(string author, string text, bool system)
+    {
+        var runner = Fusion.NetworkRunner.GetRunnerForGameObject(gameObject);
+        if (runner == null || !runner.IsRunning || !runner.IsServer) return;
+        var world = NetworkWorld.For(runner);
+        if (world != null) world.SendDanmaku(author, text, system);
     }
 
     /// <summary>Called by server gameplay after confirming an event. Connected web players and spectators; no replay.</summary>
@@ -1010,6 +1127,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         text = text?.Trim();
         if (!IsValidChatText(text)) return;
         SendChatToRoom(JsonUtility.ToJson(new ChatSystemMessage { text = text }));
+        ForwardDanmaku(null, text, true);
     }
 
     private static bool IsValidChatText(string text, int maxLength = ChatMessageLimit)
@@ -1051,7 +1169,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         {
             var output = session.views[command.slot];
             ApplySessionView(output, command.index);
-            Ray ray = output.camera.ViewportPointToRay(new Vector3(command.x, command.y, 0));
+            Ray ray = output.camera.ViewportPointToRay(AimViewportPoint(command.x, command.y));
             var projectile = Instantiate(projectilePrefab, ray.GetPoint(0.12f), Quaternion.LookRotation(ray.direction));
             projectile.Launch(ray.direction, (status, objectName) =>
             {
@@ -1158,7 +1276,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
                 if (allowed)
                 {
                     ApplySessionView(output, command.index);
-                    ray = output.camera.ViewportPointToRay(new Vector3(command.x, command.y, 0));
+                    ray = output.camera.ViewportPointToRay(AimViewportPoint(command.x, command.y));
                 }
             }
             status = itemUseManager.Use(connectionId, command.itemId, command.requestId,
@@ -1241,12 +1359,26 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         var vote = new AudienceVoteMessage {
             roundId = audienceVote.RoundId, secondsLeft = audienceVote.SecondsLeft(now),
             secondsToNext = audienceVote.SecondsToNext(now),
-            kind = CCTVAudienceVote.KindId(audienceVote.Kind)
+            kind = CCTVAudienceVote.KindId(audienceVote.Kind),
+            kindLabel = CCTVAudienceVote.KindLabel(audienceVote.Kind)
         };
+        if (audienceVote.IsMultiChoice && audienceVote.IsOpen)
+        {
+            var options = audienceVote.Options;
+            vote.optionIds = new string[options.Count];
+            vote.optionLabels = new string[options.Count];
+            for (int i = 0; i < options.Count; i++)
+            {
+                vote.optionIds[i] = CCTVAudienceVote.KindId(options[i]);
+                vote.optionLabels[i] = CCTVAudienceVote.KindLabel(options[i]);
+            }
+        }
         var message = new StatusMessage {
             heatLimit = state.HeatLimit, cooldownDuration = switchCooldown, warmupDuration = switchWarmup,
             audienceVotingEnabled = AudienceVotingEnabled, audienceVote = vote,
             allCamerasDisrupted = audienceVote.IsDisrupted(now),
+            cctvLowRes = CctvLowResActive(now),
+            cctvFlipped = CctvFlipActive(now),
             monitors = new MonitorMessage[views.Length]
         };
         for (int i = 0; i < views.Length; i++)
@@ -1264,7 +1396,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             var session = entry.Value;
             bool spectator = session.room == WebRoom.Spectator;
             message.selectedIndex = spectator ? session.views[0].appliedIndex : session.viewer.SelectedIndex;
-            message.spectatedHunterId = spectator ? session.spectatedHunterId : 0;
+            message.spectatorFreeView = spectator && session.spectatorFreeIndex >= 0;
+            message.spectatedHunterId = spectator && !message.spectatorFreeView ? session.spectatedHunterId : 0;
             message.hunters = spectator ? hunterRoster : null;
             // DEMO TEMPORARY: 保留陣列格式相容前端，但第二槽固定為 -1。
             message.selectedIndices = new[] { message.selectedIndex, -1 };
@@ -1275,7 +1408,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             message.cooldownRemaining = spectator ? 0 : session.viewer.CooldownRemaining;
             message.warmupRemaining = spectator ? 0 :
                 (float)Math.Max(0, session.warmupEndsAt - Time.unscaledTimeAsDouble);
-            vote.votedChoice = spectator ? (int)audienceVote.VotedFor(session.chatPlayerNumber) : 0;
+            vote.votedChoice = spectator ? audienceVote.VotedFor(session.chatPlayerNumber) : 0;
             entry.Value.channel.Send(JsonUtility.ToJson(message));
             if (entry.Value.room != WebRoom.None) SendMissionStatus(entry.Value);
         }
@@ -1343,6 +1476,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         entry.chatPlayerNumber = 0;
         entry.nextChatSendTime = 0;
         entry.spectatedHunterId = 0;
+        entry.spectatorFreeIndex = -1;
         entry.warmupEndsAt = 0;
     }
 

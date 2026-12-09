@@ -307,7 +307,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &44457671
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4531,6 +4531,64 @@ MonoBehaviour:
   _addNewPointsToFront: 0
   _forwardElement: {fileID: 0}
   _canvas: {fileID: 1020155350}
+--- !u!1 &1029981364
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1029981366}
+  - component: {fileID: 1029981365}
+  m_Layer: 0
+  m_Name: Practice Apples
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1029981365
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1029981364}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eae9a4c132f3f5c4eb779004175146f9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LiveStock.VR.PracticeAppleSpawner
+  applePrefab: {fileID: 152850183782698683, guid: f31c3731c41135a46bb85524fe4857a5, type: 3}
+  count: 3
+  fakeChance: 0.5
+  areaHalfExtents: {x: 1.2, y: 1}
+  minSpacing: 0.6
+  minDistanceFromPlayer: 0.8
+  eatSeconds: 3
+  drainSeconds: 3
+  headDownAngle: 30
+  eatDistance: 0.9
+  poopSeconds: 3
+  biteSound: {fileID: 8300000, guid: db66d59e87a83b041993c06925e934c6, type: 3}
+  successSound: {fileID: 8300000, guid: 52f24f785321e04499f328ca97055ecb, type: 3}
+  failureSound: {fileID: 8300000, guid: cdfafb7dc41015f4eb82e24bcee64627, type: 3}
+--- !u!4 &1029981366
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1029981364}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -10, y: 0, z: 12.4}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1038947023
 GameObject:
   m_ObjectHideFlags: 0
@@ -4627,7 +4685,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b11ea80f4cefed349875800c264ac171, type: 3}
   m_Name: 
   m_EditorClassIdentifier: '::'
-  buttonClickClip: {fileID: 8300000, guid: 0d38da128f974654a8754b3e26b045fe, type: 3}
   playerNameInput: {fileID: 1540271263}
   roomNameInput: {fileID: 1107350051}
   regionInput: {fileID: 2141117912}
@@ -4638,6 +4695,7 @@ MonoBehaviour:
   localVRRig: {fileID: 1681867947}
   vrEventSystem: {fileID: 1979351980}
   menuCanvas: {fileID: 1131528221}
+  buttonClickClip: {fileID: 8300000, guid: 0d38da128f974654a8754b3e26b045fe, type: 3}
   sessionCanvas: {fileID: 1020155350}
   sessionStatusText: {fileID: 1555562125}
   desktopCamera: {fileID: 665509238}
@@ -4757,11 +4815,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9e5680c841fa4171a466a22977de12bb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VRSpectatorController
-  followDistance: 2.5
-  followHeight: 1.2
-  positionSmoothTime: 0.35
-  yawFollowRate: 0.8
-  snapTurnDegrees: 45
+  spectatorMaxSpeed: 6
+  teleportBehindDistance: 2
   diedClip: {fileID: 8300000, guid: 9d07a3d946d75ef4b8f22f3b9aac94e5, type: 3}
   winClip: {fileID: 8300000, guid: 4f6c48b7e68d8c842b1e2afcd3a90b70, type: 3}
   loseClip: {fileID: 8300000, guid: 61380e882d0231c4f9241b2ec0734866, type: 3}
@@ -9061,7 +9116,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &2572325495073987549
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9481,3 +9536,4 @@ SceneRoots:
   - {fileID: 1038947024}
   - {fileID: 972423097}
   - {fileID: 1189033920}
+  - {fileID: 1029981366}

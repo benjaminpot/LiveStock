@@ -188,6 +188,18 @@ div#message {
   pointer-events: none;
 }
 
+.cctv-screens[data-cctv-flipped] .cctv-screen video,
+.cctv-screens[data-cctv-flipped] .cctv-lowres-overlay {
+  rotate: 180deg;
+}
+
+.cctv-lowres-overlay {
+  position: absolute;
+  pointer-events: none;
+  image-rendering: pixelated;
+  filter: saturate(.7) contrast(.9);
+}
+
 .cctv-disruption:not([hidden]) {
   position: absolute;
   z-index: 4;

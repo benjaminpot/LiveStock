@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-/// <summary>One timed yes/no event vote per room.</summary>
+/// <summary>One timed event vote per room: yes/no on one event, or a pick of one event from several.</summary>
 internal sealed class CCTVAudienceVote
 {
     internal const float DefaultVotingSeconds = 15;
@@ -21,29 +21,38 @@ internal sealed class CCTVAudienceVote
     }
 
     internal enum Choice { None, Yes, No }
-    internal enum EventKind { CameraObstruction, ExtraApple }
+    /// <summary>
+    /// Audience events. Keep existing values in place and append new ones at the end; names, descriptions and
+    /// durations live in <see cref="AudienceEvents"/>.
+    /// </summary>
+    internal enum EventKind
+    {
+        CameraObstruction, ExtraApple, Shuffle, NpcFrenzy, PlayerSlow, PoopRain, AppleInflation, GiantNpc,
+        CctvLowRes, CctvFlip
+    }
 
     /// <summary>Every event kind, in the order the server panel lists them. Add new events here.</summary>
     internal static readonly EventKind[] AllKinds = (EventKind[])Enum.GetValues(typeof(EventKind));
 
-    internal static string KindLabel(EventKind kind) => kind switch
-    {
-        EventKind.ExtraApple => "羊方多收集一顆蘋果",
-        EventKind.CameraObstruction => "遮擋所有 CCTV 畫面",
-        _ => kind.ToString()
-    };
+    /// <summary>Display text: the event's name plus its effect, both editable in server_config.yml.</summary>
+    internal static string KindLabel(EventKind kind) => AudienceEvents.Label(kind);
 
-    /// <summary>Web id sent in the status message; the web panel picks its question text from it.</summary>
-    internal static string KindId(EventKind kind) => kind switch
-    {
-        EventKind.ExtraApple => "extra-apple",
-        EventKind.CameraObstruction => "camera-obstruction",
-        _ => kind.ToString()
-    };
+    /// <summary>Web id sent in the status message.</summary>
+    internal static string KindId(EventKind kind) => AudienceEvents.Id(kind);
 
     internal EventKind Kind { get; private set; }
 
-    private readonly Dictionary<int, Choice> ballotBySpectator = new();
+    /// <summary>Events of a pick-one vote, or null for a yes/no vote. Kept after resolving for the result message.</summary>
+    internal IReadOnlyList<EventKind> Options => options;
+    internal bool IsMultiChoice => options != null;
+
+    /// <summary>Ballots for the winning event of the last resolved pick-one vote.</summary>
+    internal int WinnerVotes { get; private set; }
+
+    // Yes/no: choice 1 = yes, 2 = no. Pick-one: choice n = options[n - 1].
+    private readonly Dictionary<int, int> ballotBySpectator = new();
+    private EventKind[] options;
+    private int[] tally;
     private int yesVotes;
     private double closesAt;
     private double opensAt;
@@ -55,7 +64,8 @@ internal sealed class CCTVAudienceVote
     internal bool CanOpen(double now) => !IsOpen && now >= opensAt;
     internal int SecondsLeft(double now) => IsOpen ? (int)Math.Ceiling(Math.Max(0, closesAt - now)) : 0;
     internal int SecondsToNext(double now) => IsOpen ? 0 : (int)Math.Ceiling(Math.Max(0, opensAt - now));
-    internal Choice VotedFor(int spectator) => ballotBySpectator.TryGetValue(spectator, out var choice) ? choice : Choice.None;
+    /// <summary>The spectator's ballot: a <see cref="Choice"/> value, or an option number for pick-one votes; 0 if none.</summary>
+    internal int VotedFor(int spectator) => ballotBySpectator.TryGetValue(spectator, out var choice) ? choice : 0;
     internal bool IsDisrupted(double now) => now < disruptionEndsAt;
 
     internal bool TryOpen(double now, bool canAddApple, bool manual = false)
@@ -67,22 +77,46 @@ internal sealed class CCTVAudienceVote
         if (IsOpen || (!manual && now < opensAt)) return false;
         RoundId++;
         Kind = kind;
+        options = null;
+        tally = null;
         closesAt = now + VotingSeconds;
         opensAt = now + RoundIntervalSeconds;
         return true;
     }
 
-    internal bool TryVote(int spectator, int roundId, Choice choice, double now)
+    /// <summary>Server: opens a vote where spectators pick which of these events happens. Needs two or more.</summary>
+    internal bool TryOpenChoice(double now, IReadOnlyList<EventKind> choices)
     {
-        if (spectator <= 0 || !IsOpen || roundId != RoundId || now >= closesAt ||
-            (choice != Choice.Yes && choice != Choice.No) || !ballotBySpectator.TryAdd(spectator, choice)) return false;
-        if (choice == Choice.Yes) yesVotes++;
+        if (IsOpen || choices == null || choices.Count < 2) return false;
+        RoundId++;
+        options = new EventKind[choices.Count];
+        for (int i = 0; i < options.Length; i++) options[i] = choices[i];
+        tally = new int[options.Length];
+        Kind = options[0];
+        closesAt = now + VotingSeconds;
+        opensAt = now + RoundIntervalSeconds;
+        return true;
+    }
+
+    internal bool TryVote(int spectator, int roundId, int choice, double now)
+    {
+        bool valid = IsMultiChoice ? choice >= 1 && choice <= options.Length
+            : choice == (int)Choice.Yes || choice == (int)Choice.No;
+        if (spectator <= 0 || !IsOpen || roundId != RoundId || now >= closesAt || !valid ||
+            !ballotBySpectator.TryAdd(spectator, choice)) return false;
+        Count(choice, 1);
         return true;
     }
 
     internal void RemoveSpectator(int spectator)
     {
-        if (ballotBySpectator.Remove(spectator, out var choice) && choice == Choice.Yes) yesVotes--;
+        if (ballotBySpectator.Remove(spectator, out var choice)) Count(choice, -1);
+    }
+
+    private void Count(int choice, int delta)
+    {
+        if (IsMultiChoice) tally[choice - 1] += delta;
+        else if (choice == (int)Choice.Yes) yesVotes += delta;
     }
 
     internal bool Resolve(double now, out bool passed)
@@ -90,7 +124,19 @@ internal sealed class CCTVAudienceVote
         passed = false;
         if (!IsOpen || now < closesAt) return false;
 
-        passed = yesVotes > ballotBySpectator.Count - yesVotes;
+        if (IsMultiChoice)
+        {
+            // Highest tally wins; ties, and a vote nobody joined, are settled at random among the leaders.
+            int best = 0;
+            foreach (int votes in tally) best = Math.Max(best, votes);
+            var leaders = new List<EventKind>();
+            for (int i = 0; i < tally.Length; i++)
+                if (tally[i] == best) leaders.Add(options[i]);
+            Kind = leaders[UnityEngine.Random.Range(0, leaders.Count)];
+            WinnerVotes = best;
+            passed = true;
+        }
+        else passed = yesVotes > ballotBySpectator.Count - yesVotes;
         ClearBallots();
         if (passed && Kind == EventKind.CameraObstruction) disruptionEndsAt = now + DisruptionSeconds;
         return true;
@@ -107,6 +153,7 @@ internal sealed class CCTVAudienceVote
     {
         ballotBySpectator.Clear();
         yesVotes = 0;
+        if (tally != null) Array.Clear(tally, 0, tally.Length);
         closesAt = 0;
     }
 }

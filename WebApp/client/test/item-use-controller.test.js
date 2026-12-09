@@ -554,7 +554,8 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
   test('malformed mode snapshots cannot activate or change a valid round mode', () => {
     for (const state of [{ type: 'item-state', lastRequestId: 0 }, itemState(0, 'unknown'),
       itemState(0, 'crazy', 0), itemState(0, 'crazy', Infinity),
-      { ...itemState(0, 'crazy'), shotCost: 0 }, { ...itemState(0, 'crazy'), gunItemId: 'bow' }]) {
+      { ...itemState(0, 'crazy'), shotCost: -1 }, { ...itemState(0, 'crazy'), shotCost: 1.5 },
+      { ...itemState(0, 'crazy'), gunItemId: 'bow' }]) {
       channel.receive(state);
     }
     click();

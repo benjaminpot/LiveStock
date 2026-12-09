@@ -64,8 +64,8 @@ namespace LiveStock.VR
         private float pendingJumpVelocity;
         private float temporarySpeedMultiplier = 1f;
 
-        /// <summary>Applies a temporary speed cap multiplier without changing steering or normal Run/Crouch input.</summary>
-        public void SetTemporarySpeedMultiplier(float multiplier) => temporarySpeedMultiplier = Mathf.Max(1f, multiplier);
+        /// <summary>Applies a temporary speed cap multiplier (sprints above 1, audience slowdowns below 1) without changing steering or normal Run/Crouch input.</summary>
+        public void SetTemporarySpeedMultiplier(float multiplier) => temporarySpeedMultiplier = Mathf.Max(0.1f, multiplier);
 
         private float spectatorMaxSpeed;
 
@@ -193,7 +193,8 @@ namespace LiveStock.VR
             float manualTurn = 0f;
             foreach (ThumbstickAim aim in thumbstickAims)
             {
-                float turnInput = aim.Sample(useDestinationSteering);
+                // Spectating blocks every interactor (teleport included); its stick still turns the view.
+                float turnInput = aim.Sample(useDestinationSteering, spectatorMaxSpeed > 0f);
                 if (Mathf.Abs(turnInput) > Mathf.Abs(manualTurn))
                     manualTurn = turnInput;
             }
@@ -364,12 +365,13 @@ namespace LiveStock.VR
             public event Action WhenSelected;
             public event Action WhenUnselected;
 
-            public float Sample(bool allowAim)
+            public float Sample(bool allowAim, bool turnWhenDisabled = false)
             {
                 if (!interactor.isActiveAndEnabled)
                 {
                     Reset();
-                    return 0f;
+                    return turnWhenDisabled && stick != null && interactor.gameObject.activeInHierarchy
+                        ? TurnOnly(stick.Value()) : 0f;
                 }
 
                 // Inactive controller groups may initialize later than the sheep's own Awake.
@@ -381,6 +383,14 @@ namespace LiveStock.VR
                 }
 
                 return UpdateInput(stick.Value(), allowAim);
+            }
+
+            /// <summary>Left/right stick deflection as a turn rate, with the same dead zone as normal play.</summary>
+            private static float TurnOnly(Vector2 input)
+            {
+                float lateral = Mathf.Abs(input.x);
+                if (lateral < CenterThreshold || lateral <= Mathf.Abs(input.y)) return 0f;
+                return Mathf.Sign(input.x) * Mathf.InverseLerp(CenterThreshold, 1f, lateral);
             }
 
             private float UpdateInput(Vector2 input, bool allowAim)

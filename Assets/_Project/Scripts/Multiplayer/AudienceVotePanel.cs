@@ -64,9 +64,38 @@ namespace LiveStock.Multiplayer
             warn.normal.textColor = new Color(1f, .45f, .35f);
             button = new GUIStyle(GUI.skin.button) { fontSize = 14 };
             toggle = new GUIStyle(GUI.skin.toggle) { fontSize = 14 };
+            kindLabels = new string[CCTVAudienceVote.AllKinds.Length];
+        }
+
+        /// <summary>Short names for buttons and checkboxes; re-read each frame because server_config.yml can change.</summary>
+        void RefreshNames()
+        {
             var kinds = CCTVAudienceVote.AllKinds;
-            kindLabels = new string[kinds.Length];
-            for (int i = 0; i < kinds.Length; i++) kindLabels[i] = CCTVAudienceVote.KindLabel(kinds[i]);
+            for (int i = 0; i < kinds.Length; i++) kindLabels[i] = AudienceEvents.Name(kinds[i]);
+        }
+
+        /// <summary>Two-column checkboxes over every event, editing <paramref name="set"/>.</summary>
+        void DrawKindToggles(System.Collections.Generic.HashSet<CCTVAudienceVote.EventKind> set, NetworkWorld world, bool running)
+        {
+            var kinds = CCTVAudienceVote.AllKinds;
+            for (int i = 0; i < kinds.Length; i += 2)
+            {
+                GUILayout.BeginHorizontal();
+                for (int j = i; j < Mathf.Min(i + 2, kinds.Length); j++)
+                {
+                    bool on = set.Contains(kinds[j]);
+                    string text = running && !AudienceVoteSettings.CanRun(kinds[j], world) ? kindLabels[j] + "（不可用）" : kindLabels[j];
+                    bool next = GUILayout.Toggle(on, " " + text, toggle, GUILayout.Width(195));
+                    if (next == on) continue;
+                    if (next) set.Add(kinds[j]);
+                    else set.Remove(kinds[j]);
+                }
+                GUILayout.EndHorizontal();
+            }
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("全選", button)) foreach (var k in kinds) set.Add(k);
+            if (GUILayout.Button("全不選", button)) set.Clear();
+            GUILayout.EndHorizontal();
         }
 
         void DrawWindow(NetworkRunner runner)
@@ -75,9 +104,11 @@ namespace LiveStock.Multiplayer
             var world = state != null ? state.World : null;
             var cctv = world != null ? world.CctvSource : null;
             bool running = state != null && state.Phase == LobbySessionState.SessionPhase.Running;
-            bool canAddApple = world != null && world.CanAddAudienceApple;
+            RefreshNames();
 
             if (!running || cctv == null) GUILayout.Label("遊戲開始後才能發起投票。", label);
+            else if (cctv.IsAudienceVoteOpen && cctv.IsAudienceChoiceVote)
+                GUILayout.Label($"投票中：<b>觀眾選擇隨機事件</b>　剩 {cctv.AudienceVoteSecondsLeft} 秒", label);
             else if (cctv.IsAudienceVoteOpen)
                 GUILayout.Label($"投票中：<b>{CCTVAudienceVote.KindLabel(cctv.AudienceVoteKind)}</b>　剩 {cctv.AudienceVoteSecondsLeft} 秒", label);
             else GUILayout.Label("目前沒有進行中的投票。", label);
@@ -86,10 +117,11 @@ namespace LiveStock.Multiplayer
             GUILayout.Label("發起的事件", header);
             var kinds = CCTVAudienceVote.AllKinds;
             int selected = System.Array.IndexOf(kinds, AudienceVoteSettings.SelectedKind);
-            int picked = GUILayout.SelectionGrid(Mathf.Max(0, selected), kindLabels, 2, button);
+            int picked = GUILayout.SelectionGrid(Mathf.Max(0, selected), kindLabels, 3, button);
             AudienceVoteSettings.SelectedKind = kinds[picked];
-            bool selectedRunnable = AudienceVoteSettings.CanRun(AudienceVoteSettings.SelectedKind, canAddApple);
-            if (running && !selectedRunnable) GUILayout.Label("這張地圖目前無法追加蘋果。", warn);
+            GUILayout.Label(AudienceEvents.Description(AudienceVoteSettings.SelectedKind), label);
+            bool selectedRunnable = AudienceVoteSettings.CanRun(AudienceVoteSettings.SelectedKind, world);
+            if (running && !selectedRunnable) GUILayout.Label(AudienceVoteSettings.WhyNot(AudienceVoteSettings.SelectedKind), warn);
 
             GUI.enabled = running && cctv != null && cctv.CanLaunchAudienceVote && selectedRunnable;
             if (GUILayout.Button("發起投票", button, GUILayout.Height(30)))
@@ -99,18 +131,24 @@ namespace LiveStock.Multiplayer
             GUI.enabled = true;
 
             GUILayout.Space(6);
+            GUILayout.Label("讓觀眾選隨機事件（多選一，最高票的事件發生；平手或沒人投則隨機）", header);
+            GUILayout.Label("勾選要放進投票的事件：", label);
+            DrawKindToggles(AudienceVoteSettings.ChoiceKinds, world, running);
+            var choiceKinds = AudienceVoteSettings.RunnableChoiceKinds(world);
+            if (running && choiceKinds.Count < 2) GUILayout.Label("勾選且目前可用的事件不到兩個，無法發起多選投票。", warn);
+            GUI.enabled = running && cctv != null && cctv.CanLaunchAudienceVote && choiceKinds.Count >= 2;
+            if (GUILayout.Button("發起選事件投票", button, GUILayout.Height(30)))
+                lastResult = cctv.TryLaunchChoiceVote(world)
+                    ? $"已發起選事件投票（{choiceKinds.Count} 個選項）"
+                    : "無法發起投票（可能已有投票進行中）。";
+            GUI.enabled = true;
+
+            GUILayout.Space(6);
             AudienceVoteSettings.AutoEnabled = GUILayout.Toggle(AudienceVoteSettings.AutoEnabled,
                 " 系統自動發起投票（每輪間隔隨機挑選下面勾選的事件）", toggle);
             if (AudienceVoteSettings.AutoEnabled)
             {
-                for (int i = 0; i < kinds.Length; i++)
-                {
-                    bool on = AudienceVoteSettings.AutoKinds.Contains(kinds[i]);
-                    bool next = GUILayout.Toggle(on, "　　" + kindLabels[i], toggle);
-                    if (next == on) continue;
-                    if (next) AudienceVoteSettings.AutoKinds.Add(kinds[i]);
-                    else AudienceVoteSettings.AutoKinds.Remove(kinds[i]);
-                }
+                DrawKindToggles(AudienceVoteSettings.AutoKinds, world, running);
                 if (AudienceVoteSettings.AutoKinds.Count == 0) GUILayout.Label("沒有勾選任何事件，系統不會自動發起。", warn);
             }
 

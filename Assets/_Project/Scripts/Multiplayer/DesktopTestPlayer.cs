@@ -42,6 +42,8 @@ public sealed class DesktopTestPlayer : MonoBehaviour
                 // The Server may override the prefab speed through server_config.yml (player.desktopMoveSpeed).
                 float baseSpeed = owner.State.DesktopMoveSpeed > 0f ? owner.State.DesktopMoveSpeed : moveSpeed;
                 float speed = keys.leftShiftKey.isPressed || keys.rightShiftKey.isPressed ? baseSpeed * 2f : baseSpeed;
+                var world = NetworkWorld.For(owner.Runner);
+                if (world != null) speed *= world.PlayerSpeedMultiplier;
                 transform.position += transform.rotation * Vector3.ClampMagnitude(input, 1f) * speed * Mathf.Min(Time.unscaledDeltaTime, .1f);
             }
         }

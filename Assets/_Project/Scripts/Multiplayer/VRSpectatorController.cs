@@ -49,6 +49,8 @@ public sealed class VRSpectatorController : MonoBehaviour
     private TMP_Text deathClock;
     private GameObject resultPanel;
     private TMP_Text resultTitle;
+    private static readonly Color WinColor = new Color(.2f, .9f, .3f);
+    private static readonly Color LoseColor = new Color(.64f, .015f, .025f);
     private Camera resultCamera;
     private int resultCameraMask;
     private CameraClearFlags resultCameraClearFlags;
@@ -130,7 +132,11 @@ public sealed class VRSpectatorController : MonoBehaviour
         if (deathPanel != null) deathPanel.SetActive(false);
         if (spectatorPanel != null) spectatorPanel.SetActive(false);
         if (resultPanel != null) resultPanel.SetActive(true);
-        if (resultTitle != null) resultTitle.text = won ? "YOU WIN" : "YOU LOSE";
+        if (resultTitle != null)
+        {
+            resultTitle.text = won ? "YOU WIN" : "YOU LOSE";
+            resultTitle.color = won ? WinColor : LoseColor;
+        }
         if (won) HideResultEnvironment();
         MainGameBgm.StopForRoundResult(owner.Runner);
         PlayResultAudio(won);
@@ -237,13 +243,27 @@ public sealed class VRSpectatorController : MonoBehaviour
             spectatorLocomotion.ClearDestination();
             spectatorLocomotion.SetSpectatorMaxSpeed(enabled ? spectatorMaxSpeed : 0f);
         }
-        // BlockLocalInteraction disabled every input; re-enable only movement, interaction stays blocked.
+        // BlockLocalInteraction disabled every input; re-enable only movement and the UI rays (GameMenu),
+        // grabbing and other interaction stay blocked. FruitRayInteractor keeps rays off apples.
+        var menuRays = new HashSet<Transform>();
+        foreach (var input in blockedInputs)
+            if (input is RayInteractor) menuRays.Add(input.transform);
         for (int i = 0; i < blockedInputs.Count; i++)
         {
             var input = blockedInputs[i];
-            if (input == null || input is not (VRLocomotionActions or SheepArmSwingLocomotion or FirstPersonLocomotor)) continue;
+            if (input == null || !(input is VRLocomotionActions or SheepArmSwingLocomotion or FirstPersonLocomotor
+                or RayInteractor or FruitRayInteractor or ISelector || IsRayGroup(input, menuRays))) continue;
             input.enabled = enabled ? inputDefaults[i] : false;
         }
+    }
+
+    /// <summary>Interactor groups drive their child interactors, so a ray only works with its parent groups on.</summary>
+    private static bool IsRayGroup(Behaviour input, HashSet<Transform> rays)
+    {
+        if (input is not IInteractor) return false;
+        foreach (var ray in rays)
+            if (ray != input.transform && ray.IsChildOf(input.transform)) return true;
+        return false;
     }
 
     /// <summary>Teleports the spectator just behind the previous/next living player, facing the same way.</summary>
@@ -332,7 +352,7 @@ public sealed class VRSpectatorController : MonoBehaviour
         if (spectatorStatus == null) return;
         var world = NetworkWorld.For(owner.Runner);
         var round = LobbySessionState.For(owner.Runner);
-        spectatorStatus.text = $"觀戰中（{TargetLabel}）　·　存活 {(world != null ? world.AliveVRPlayerCount : 0)} 人　·　{(round != null ? round.ClockText : "3:00")}\n揮動雙臂 自由移動　／　左手 X 傳送到上一位　／　右手 A 傳送到下一位";
+        spectatorStatus.text = $"觀戰中（{TargetLabel}）　·　存活 {(world != null ? world.AliveVRPlayerCount : 0)} 人　·　{(round != null ? round.ClockText : "3:00")}\n揮動雙臂 自由移動　／　搖桿左右 轉向　／　左手 X 傳送到上一位　／　右手 A 傳送到下一位";
     }
 
     private void EnsureOverlay()
@@ -376,7 +396,7 @@ public sealed class VRSpectatorController : MonoBehaviour
         resultPanel = CreatePanel(root.transform, "Round Result Panel");
         CreateImage(resultPanel.transform, "Result Veil", new Vector2(3000, 3000), Vector2.zero,
             new Color(0f, 0f, 0f, .85f));
-        resultTitle = CreateText(resultPanel.transform, "Result Title", "YOU LOSE", 140, new Color(.64f, .015f, .025f),
+        resultTitle = CreateText(resultPanel.transform, "Result Title", "YOU LOSE", 140, LoseColor,
             new Vector2(1200, 220), new Vector2(0, 170));
         CreateText(resultPanel.transform, "Result Action", "A  返回選單", 68, Color.white,
             new Vector2(1000, 160), new Vector2(0, -150));

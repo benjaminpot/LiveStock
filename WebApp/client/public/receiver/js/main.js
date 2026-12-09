@@ -14,6 +14,7 @@ import { InventoryPanel } from "./inventory-panel.js";
 import { ItemUseController } from "./item-use-controller.js";
 import { ChatPanel } from "./chat-panel.js";
 import { AudienceVotePanel } from "./audience-vote-panel.js";
+import { CCTVEffects } from "./cctv-effects.js";
 import { sfx } from "./sfx.js";
 
 /** @type {RenderStreaming} */
@@ -71,6 +72,7 @@ const lockMouseCheck = document.getElementById('lockMouseCheck');
 const videoPlayer = new VideoPlayer();
 const cctvPanel = new CCTVPanel(document.getElementById('cctvPanel'), document.getElementById('cctvBlackout'));
 const chatPanel = new ChatPanel(document.querySelector('[data-chat-panel]'), command => cctvPanel.send(command));
+const cctvEffects = new CCTVEffects(document.querySelector('.cctv-screens'));
 const audienceVote = new AudienceVotePanel(document.querySelector('[data-audience-vote]'),
   document.querySelector('[data-cctv-disruption]'), command => cctvPanel.send(command));
 for (const button of hunterButtons) {
@@ -142,7 +144,7 @@ cctvPanel.onShopResult = result => shopPanel.showResult(result);
 cctvPanel.onChat = message => {
   chatPanel.receive(message);
   if (!feedAlert || message.type !== 'chat-system' || typeof message.text !== 'string' ||
-      !/^VR 玩家 \d+ 被抓了！$/.test(message.text)) return;
+      !/^.+ 被抓了！$/.test(message.text)) return;
   clearTimeout(feedAlertTimer);
   feedAlert.textContent = message.text;
   feedAlert.hidden = false;
@@ -173,7 +175,9 @@ cctvPanel.onRoomState = ({ status, displayName }) => {
   roomForm.hidden = true;
   for (const control of liveControls) control.hidden = false;
   for (const control of playerControls) control.hidden = !isPlayer;
-  mapPins?.toggleAttribute('inert', !isPlayer || roundLocked);
+  // Spectators use the same map pins to watch any monitor (they never add heat).
+  cctvPanel.spectator = !isPlayer;
+  mapPins?.toggleAttribute('inert', roundLocked);
   if (isPlayer) videoPlayer.setupInput(renderstreaming.createDataChannel('input'));
   spectatorViews.hidden = isPlayer;
   if (!isPlayer) renderSpectatorViews(null);
@@ -192,18 +196,20 @@ cctvPanel.onReset = () => {
   inventoryPanel.reset();
   chatPanel.reset();
   audienceVote.setState(null);
+  cctvEffects.reset();
 };
 cctvPanel.onState = state => {
   cctvVideo.setState(state);
   videoPlayer.resizeVideo();
   if (roomRole) audienceVote.setState(state, roomRole === 'spectator');
+  cctvEffects.setState(roomRole ? state : null);
   if (roomRole === 'player') cctvAim.setState(state);
   if (roomRole === 'spectator') renderSpectatorViews(state);
 };
 
 function setRoundLock(locked) {
   roundLocked = locked;
-  mapPins?.toggleAttribute('inert', locked || roomRole !== 'player');
+  mapPins?.toggleAttribute('inert', locked || !roomRole);
   for (const overlay of roundLocks) overlay.hidden = !locked;
   if (locked) cctvAim.stopFiring();
 }
@@ -221,7 +227,10 @@ function renderSpectatorViews(state) {
     button.setAttribute('aria-pressed', String(selected));
     if (selected) following = label;
   });
-  const status = following ? `目前跟拍：${following}` : state ? '目前沒有獵人，播放主鏡頭。' : '正在等候獵人名單…';
+  const freeMonitor = state?.spectatorFreeView ? state.monitors?.[state.selectedIndex] : null;
+  const status = freeMonitor ? `自由觀看：${freeMonitor.name}（點地圖切換，或選獵人跟拍）`
+    : following ? `目前跟拍：${following}（點地圖監視器可自由觀看）`
+      : state ? '目前沒有獵人，播放主鏡頭。點地圖監視器可自由觀看。' : '正在等候獵人名單…';
   if (hunterStatus.textContent !== status) hunterStatus.textContent = status;
 }
 
@@ -349,6 +358,7 @@ async function closeRoom(status, { keepJoin = false } = {}) {
   if (!connection) return;
   renderstreaming = null;
   roomRole = null;
+  cctvPanel.spectator = false;
   roundResult.hidden = true;
   roomStatus.textContent = status;
   leaveRoom.hidden = !keepJoin;

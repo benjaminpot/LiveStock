@@ -273,7 +273,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         previousCount = count;
         previousRequired = required;
         string message = eliminated
-            ? $"你已遭淘汰　·　存活 { (world != null ? world.AliveVRPlayerCount : 0) } 人\n揮動雙臂自由移動　·　左手 X／右手 A 傳送到其他玩家"
+            ? $"你已遭淘汰　·　存活 { (world != null ? world.AliveVRPlayerCount : 0) } 人\n揮動雙臂自由移動　·　搖桿左右轉向　·　左手 X／右手 A 傳送到其他玩家"
             : world != null && world.MissionComplete ? $"蘋果已收集完成！　{count}/{required}"
             : Time.unscaledTime < feedbackUntil ? feedback
             : !CanInteract ? "等待遊戲開始"
@@ -717,8 +717,12 @@ public sealed class PlayerGameplay : MonoBehaviour
         bool activeSprint = now < sprintEndsAt;
         bool activeEscape = now < escapeSprintEndsAt;
         if (localLocomotion != null)
+        {
+            var world = owner != null && owner.IsConnected ? NetworkWorld.For(owner.Runner) : null;
+            float audienceSlow = world != null ? world.PlayerSpeedMultiplier : 1f;
             localLocomotion.SetTemporarySpeedMultiplier(Mathf.Max(activeSprint ? sprintMultiplier : 1f,
-                activeEscape ? escapeSprintMultiplier : 1f));
+                activeEscape ? escapeSprintMultiplier : 1f) * audienceSlow);
+        }
         UpdateShieldGlow(now);
         if (abilityHud == null || !abilityHud.gameObject.activeSelf) return;
         abilityHud.anchoredPosition = owner.IsVRPreview ? previewAbilityHudOffset : abilityHudOffset;

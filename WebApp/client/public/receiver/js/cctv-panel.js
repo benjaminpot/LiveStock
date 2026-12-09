@@ -60,6 +60,8 @@ export class CCTVPanel {
     this.pendingIndex = -1;
     this.pendingSlot = 0;
     this.switchTimeout = null;
+    // Spectators pick monitors freely (no cooldown, no heat); hunters use cctv-select.
+    this.spectator = false;
     this.lastMonitorStatuses = null;
     this.slot.value = '0';
     this.slot.addEventListener('change', () => this.render());
@@ -312,7 +314,9 @@ export class CCTVPanel {
       return;
     }
     const selectedIndex = this.state.selectedIndices?.[0] ?? this.state.selectedIndex;
-    if (index === selectedIndex || this.state.cooldownRemaining > 0 || monitor.status === 'overheated') {
+    // A spectator following a hunter may pick the monitor already on screen to keep it as a free view.
+    const sameView = index === selectedIndex && (!this.spectator || this.state.spectatorFreeView);
+    if (sameView || (!this.spectator && this.state.cooldownRemaining > 0) || monitor.status === 'overheated') {
       sfx.play('unavailable');
       this.showDeniedSwitch();
       return;
@@ -325,7 +329,8 @@ export class CCTVPanel {
     clearTimeout(this.switchTimeout);
     this.switchTimeout = setTimeout(() => this.finishSwitch(), 10000);
     sfx.play('switch');
-    this.send({ type: 'cctv-select', index, slot: this.pendingSlot });
+    this.send(this.spectator ? { type: 'spectator-view', index }
+      : { type: 'cctv-select', index, slot: this.pendingSlot });
   }
 
   showDeniedSwitch() {
