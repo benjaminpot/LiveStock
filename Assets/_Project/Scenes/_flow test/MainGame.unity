@@ -134948,10 +134948,6 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 3966526083235220478, guid: f90468c0bef6b2e44a397421d1940fdd, type: 3}
-      propertyPath: m_Enabled
-      value: 0
-      objectReference: {fileID: 0}
     - target: {fileID: 4212224519586344642, guid: f90468c0bef6b2e44a397421d1940fdd, type: 3}
       propertyPath: m_Name
       value: Map_Perimeter_Fence
@@ -134960,17 +134956,12 @@ PrefabInstance:
       propertyPath: 'm_Materials.Array.data[2]'
       value: 
       objectReference: {fileID: 3089664032716016089, guid: c26ba283aabf46f48949d31902d51633, type: 2}
-    - target: {fileID: 7480123096148614891, guid: f90468c0bef6b2e44a397421d1940fdd, type: 3}
-      propertyPath: m_Enabled
-      value: 1
-      objectReference: {fileID: 0}
     - target: {fileID: 9106803501146773006, guid: f90468c0bef6b2e44a397421d1940fdd, type: 3}
       propertyPath: 'm_Materials.Array.data[2]'
       value: 
       objectReference: {fileID: 3089664032716016089, guid: c26ba283aabf46f48949d31902d51633, type: 2}
     m_RemovedComponents: []
-    m_RemovedGameObjects:
-    - {fileID: 6483006349362110052, guid: f90468c0bef6b2e44a397421d1940fdd, type: 3}
+    m_RemovedGameObjects: []
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: 6014828631140270684, guid: f90468c0bef6b2e44a397421d1940fdd, type: 3}
       insertIndex: -1
