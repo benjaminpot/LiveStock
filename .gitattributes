@@ -150,3 +150,5 @@ Packages/packages-lock.json linguist-generated
 LightingData.asset     binary
 Docs/*.png !text !filter !merge !diff
 Docs/*.webp !text !filter !merge !diff
+Assets/_Project/MV/Animations/dance1_full.anim filter=lfs diff=lfs merge=lfs -text
+Assets/_Project/MV/Animations/dance2_full.anim filter=lfs diff=lfs merge=lfs -text

@@ -273,7 +273,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         previousCount = count;
         previousRequired = required;
         string message = eliminated
-            ? $"你已遭淘汰　·　存活 { (world != null ? world.AliveVRPlayerCount : 0) } 人\n觀戰：左手 X 上一位／右手 A 下一位　{GetComponent<VRSpectatorController>()?.TargetLabel}"
+            ? $"你已遭淘汰　·　存活 { (world != null ? world.AliveVRPlayerCount : 0) } 人\n揮動雙臂自由移動　·　左手 X／右手 A 傳送到其他玩家"
             : world != null && world.MissionComplete ? $"蘋果已收集完成！　{count}/{required}"
             : Time.unscaledTime < feedbackUntil ? feedback
             : !CanInteract ? "等待遊戲開始"

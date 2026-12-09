@@ -526,22 +526,33 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
                     : "觀眾投票未通過，本輪不干擾。");
             return;
         }
-        if (!audienceVote.CanOpen(now)) return;
+        // Automatic votes only when the server operator turned them on (off by default).
+        if (!AudienceVoteSettings.AutoEnabled || !audienceVote.CanOpen(now)) return;
 
         foreach (var session in sessions.Values)
         {
             if (session.room != WebRoom.Spectator || session.channel?.ReadyState != RTCDataChannelState.Open) continue;
-            audienceVote.TryOpen(now, world != null && world.CanAddAudienceApple);
+            if (AudienceVoteSettings.TryPickAutoKind(world != null && world.CanAddAudienceApple, out var kind))
+                audienceVote.TryOpenKind(now, kind);
             return;
         }
     }
 
     internal bool CanLaunchAudienceVote => isActiveAndEnabled && AudienceVotingEnabled && audienceVote is { IsOpen: false };
 
-    internal bool TryLaunchAudienceVote(NetworkWorld world)
+    internal bool IsAudienceVoteOpen => audienceVote is { IsOpen: true };
+
+    internal int AudienceVoteSecondsLeft => audienceVote?.SecondsLeft(Time.unscaledTimeAsDouble) ?? 0;
+
+    internal CCTVAudienceVote.EventKind AudienceVoteKind => audienceVote?.Kind ?? default;
+
+    /// <summary>Server: opens a vote for the event selected in the server's vote panel.</summary>
+    internal bool TryLaunchAudienceVote(NetworkWorld world) => TryLaunchAudienceVote(world, AudienceVoteSettings.SelectedKind);
+
+    internal bool TryLaunchAudienceVote(NetworkWorld world, CCTVAudienceVote.EventKind kind)
     {
-        if (!CanLaunchAudienceVote ||
-            !audienceVote.TryOpen(Time.unscaledTimeAsDouble, world.CanAddAudienceApple, manual: true)) return false;
+        if (!CanLaunchAudienceVote || world == null || !AudienceVoteSettings.CanRun(kind, world.CanAddAudienceApple) ||
+            !audienceVote.TryOpenKind(Time.unscaledTimeAsDouble, kind, manual: true)) return false;
         SendStatus();
         return true;
     }
@@ -572,14 +583,75 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         }
     }
 
-    internal Light FindSpotlightOnTarget(Vector3 point, Transform target)
+    private static readonly List<Renderer> exposureRenderers = new();
+    private readonly Vector3[] exposurePoints = new Vector3[10];
+
+    /// <summary>
+    /// Server: true when the sheep is visible in any CCTV picture someone is watching right now:
+    /// inside that camera's view (same field of view and far plane as the stream) and not hidden behind
+    /// a wall. Several points over the head and body are tested, so a partly visible sheep counts.
+    /// <paramref name="cameraPosition"/> is the camera that saw it (its spotlight sits there), for the alert sound.
+    /// </summary>
+    internal bool IsTargetSeen(Vector3 bodyCenter, bool hasHead, Vector3 head, Transform target, out Vector3 cameraPosition)
     {
-        if (!isActiveAndEnabled || spotlights == null) return null;
+        cameraPosition = default;
+        if (!isActiveAndEnabled || state == null || views == null || target == null) return false;
+        int count = CollectExposurePoints(bodyCenter, hasHead, head, target);
         var physics = gameObject.scene.GetPhysicsScene();
-        foreach (var light in spotlights)
-            if (light != null && light.isActiveAndEnabled && HitsSpotlight(physics, light, point, target, spotlightOccluders))
-                return light;
-        return null;
+        int occluders = spotlightOccluders & ~WaterCollisionLayer;
+        for (int i = 0; i < views.Length && i < state.Monitors.Length; i++)
+        {
+            var monitor = state.Monitors[i];
+            var camera = views[i]?.streamCamera;
+            if (camera == null || monitor.Viewers <= 0 || monitor.Overheated) continue;
+            for (int p = 0; p < count; p++)
+                if (CameraSees(physics, camera, exposurePoints[p], target, occluders))
+                {
+                    cameraPosition = camera.transform.position;
+                    return true;
+                }
+        }
+        return false;
+    }
+
+    private int CollectExposurePoints(Vector3 bodyCenter, bool hasHead, Vector3 head, Transform target)
+    {
+        int count = 0;
+        exposurePoints[count++] = bodyCenter;
+        if (hasHead) exposurePoints[count++] = head;
+        target.GetComponentsInChildren(false, exposureRenderers);
+        bool hasBounds = false;
+        var bounds = default(Bounds);
+        foreach (var renderer in exposureRenderers)
+        {
+            if (!renderer.enabled || renderer is ParticleSystemRenderer || renderer is TrailRenderer) continue;
+            if (!hasBounds) { bounds = renderer.bounds; hasBounds = true; }
+            else bounds.Encapsulate(renderer.bounds);
+        }
+        exposureRenderers.Clear();
+        // Ignore stray bounds (e.g. a renderer left far away) so the sample points stay on the sheep.
+        if (!hasBounds || bounds.extents.sqrMagnitude > 9f || (bounds.center - bodyCenter).sqrMagnitude > 9f) return count;
+        Vector3 c = bounds.center, e = bounds.extents * 0.7f;
+        exposurePoints[count++] = c;
+        exposurePoints[count++] = c + Vector3.up * e.y;
+        exposurePoints[count++] = c + new Vector3(e.x, 0f, 0f);
+        exposurePoints[count++] = c - new Vector3(e.x, 0f, 0f);
+        exposurePoints[count++] = c + new Vector3(0f, 0f, e.z);
+        exposurePoints[count++] = c - new Vector3(0f, 0f, e.z);
+        return count;
+    }
+
+    internal static bool CameraSees(PhysicsScene physics, Camera camera, Vector3 point, Transform target, int occluders)
+    {
+        Vector3 viewport = camera.WorldToViewportPoint(point);
+        if (viewport.z < camera.nearClipPlane || viewport.z > camera.farClipPlane ||
+            viewport.x < 0f || viewport.x > 1f || viewport.y < 0f || viewport.y > 1f) return false;
+        Vector3 origin = camera.transform.position;
+        Vector3 offset = point - origin;
+        float distance = offset.magnitude;
+        if (distance <= Mathf.Epsilon) return true;
+        return !physics.Raycast(origin, offset / distance, out var hit, distance, occluders, QueryTriggerInteraction.Ignore)
+            || hit.collider.transform.IsChildOf(target);
     }
 
     private const int WaterCollisionLayer = 1 << 4; // Unity's built-in Water layer holds player-only river banks.
@@ -1169,7 +1241,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         var vote = new AudienceVoteMessage {
             roundId = audienceVote.RoundId, secondsLeft = audienceVote.SecondsLeft(now),
             secondsToNext = audienceVote.SecondsToNext(now),
-            kind = audienceVote.Kind == CCTVAudienceVote.EventKind.ExtraApple ? "extra-apple" : "camera-blur"
+            kind = CCTVAudienceVote.KindId(audienceVote.Kind)
         };
         var message = new StatusMessage {
             heatLimit = state.HeatLimit, cooldownDuration = switchCooldown, warmupDuration = switchWarmup,

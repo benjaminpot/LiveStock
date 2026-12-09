@@ -9,7 +9,9 @@ public sealed class CCTVAudienceVoteTests
     private object vote;
 
     [SetUp]
-    public void CreateBallot() => vote = Activator.CreateInstance(VoteType, true);
+    // The constructor takes optional timings (server_config.yml); pass the defaults explicitly.
+    public void CreateBallot() => vote = Activator.CreateInstance(VoteType, Instance, null,
+        new object[] { 15d, 60d, 5d }, null);
 
     private T Call<T>(string method, params object[] args) => (T)VoteType.GetMethod(method, Instance).Invoke(vote, args);
     private bool Open(double now, bool manual = false) => Call<bool>("TryOpen", now, false, manual);
