@@ -63,34 +63,49 @@ footer { padding-left: clamp(16px, 3vw, 44px); }
 }
 .map-pins { position: absolute; inset: 0; }
 .map-pins .cctv-monitor {
+  --pin-size: clamp(24px, 15.5cqi, 40px);
+  --bearing-color: #b8c6c9;
   position: absolute;
   z-index: 1;
   left: var(--pin-x);
   top: var(--pin-y);
-  width: clamp(24px, 15.5cqi, 40px);
+  width: var(--pin-size);
   aspect-ratio: 1;
   border: 1px solid #77959b;
   border-radius: 50%;
+  overflow: visible;
   background: #172b32;
   transform: translate(-50%, -50%);
 }
+.map-pins .cctv-monitor:not(.is-null)::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 8px;
+  content: '';
+  pointer-events: none;
+  background: var(--bearing-color);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  transform: translate(-50%, -50%) rotate(var(--pin-bearing)) translateY(calc(-0.5 * var(--pin-size) - 3px));
+}
 .map-pins .cctv-monitor:has(button:not(:disabled)):hover { z-index: 2; border-color: var(--good); transform: translate(-50%, -50%); }
-.map-pins .cctv-monitor:has(button[aria-pressed="true"]) { border: 2px solid var(--good); background: #174938; box-shadow: none; }
-.map-pins .cctv-monitor.is-overheated { border-style: dashed; border-color: #ffd186; background: #42321e; }
+.map-pins .cctv-monitor:has(button[aria-pressed="true"]) { --bearing-color: var(--good); border: 2px solid var(--good); background: #174938; box-shadow: none; }
+.map-pins .cctv-monitor.is-overheated { --bearing-color: #ffd186; border-style: dashed; border-color: #ffd186; background: #42321e; }
 .map-pins .cctv-monitor.is-null { opacity: .5; }
 .map-pins .cctv-monitor :is(.cctv-thumb, .camera-copy, progress) { display: none; }
 .map-pins .cctv-monitor button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 .map-pins .cctv-monitor button::after { content: attr(data-camera-number); position: absolute; inset: 0; display: grid; place-items: center; color: var(--text); font-size: 14px; font-weight: 800; }
-/* MainGame.unity views[0..7].streamCamera world positions, plotted on the terrain/river/bridge
-   export above. Both use a 76 m square centered on (0, 0): right = -X, down = +Z. */
-.map-pins > :nth-child(1) { --pin-x: 13.546%; --pin-y: 72.407%; }
-.map-pins > :nth-child(2) { --pin-x: 15.196%; --pin-y: 49.226%; }
-.map-pins > :nth-child(3) { --pin-x: 26.739%; --pin-y: 18.192%; }
-.map-pins > :nth-child(4) { --pin-x: 71.489%; --pin-y: 16.976%; }
-.map-pins > :nth-child(5) { --pin-x: 35.117%; --pin-y: 54.961%; }
-.map-pins > :nth-child(6) { --pin-x: 88.665%; --pin-y: 64.589%; }
-.map-pins > :nth-child(7) { --pin-x: 85.162%; --pin-y: 80.379%; }
-.map-pins > :nth-child(8) { --pin-x: 49.919%; --pin-y: 85.946%; }
+/* MainGame.unity views[0..7].streamCamera world positions and base forward vectors.
+   The terrain export uses a 76 m square: right = -X, down = +Z; bearings turn clockwise from up. */
+.map-pins > :nth-child(1) { --pin-x: 13.546%; --pin-y: 72.407%; --pin-bearing: 53.13deg; }
+.map-pins > :nth-child(2) { --pin-x: 15.196%; --pin-y: 49.226%; --pin-bearing: 126.87deg; }
+.map-pins > :nth-child(3) { --pin-x: 26.739%; --pin-y: 18.192%; --pin-bearing: 122.01deg; }
+.map-pins > :nth-child(4) { --pin-x: 71.489%; --pin-y: 16.976%; --pin-bearing: 273.37deg; }
+.map-pins > :nth-child(5) { --pin-x: 35.117%; --pin-y: 54.961%; --pin-bearing: 71.57deg; }
+.map-pins > :nth-child(6) { --pin-x: 88.665%; --pin-y: 64.589%; --pin-bearing: 261.87deg; }
+.map-pins > :nth-child(7) { --pin-x: 85.162%; --pin-y: 80.379%; --pin-bearing: 305.54deg; }
+.map-pins > :nth-child(8) { --pin-x: 49.919%; --pin-y: 85.946%; --pin-bearing: 354.81deg; }
 .map-cooldown.cooldown-card { width: 100%; margin-top: 8px; padding: 5px 8px; }
 .map-cooldown > span { display: none; }
 .map-cooldown progress { margin: 3px 0; }
