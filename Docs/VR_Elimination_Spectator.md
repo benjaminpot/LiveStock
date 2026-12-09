@@ -16,3 +16,15 @@ VR Preview 可用鍵盤 `A` 進入／切下一位、`X` 切上一位，方便在
 2. 網頁開兩個分頁，一個加入獵人、一個加入觀眾。獵人買一顆球、從物品欄選取，再對其中一隻 VR 羊射擊。
 3. 兩個網頁聊天室都應只出現一則「【系統】VR 玩家 N 被抓了！」。被打中的玩家按 **A** 可觀戰，另一位仍能玩。
 4. 淘汰最後一位時，應收到另一則、編號不同的公告，然後進結算。射空、斷線或倒數歸零不應顯示「被抓了」。
+
+## MainGame NPC 結算演出（2026-12-10）
+
+`Assets/_Project/Scenes/_flow test/MainGame.unity` 的 `MapNetworkSetup` 設定 NPC 結算動畫；其他地圖未配置時維持既有行為。`NetworkNpcAuthorityGate` 的 RoundResult partial 實作隨 NPC 元件執行，不需另掛腳本。
+
+- VR 玩家勝利：使用 `Generated/dance2_frames5400_7000.anim` 與專用 `NpcRoundVictory.controller`，原地循環舞蹈，保留頭／前腳 IK。
+- 獵殺方勝利：使用 `Generated/Ragdoll/Sheep_Ragdoll_001.anim` 播放一次後保留倒地姿勢，停用 Animator 與 IK。忽略錄檔的絕對根位置，將錄製根旋轉套到 Base_joint；預設 Y 補償 0.3 公尺，對應測試錄製時根節點高於地面的距離。
+- 所有 NPC（含當時暫時隱藏待重生者）顯示演出；暫停 AI、NavMesh、一般動作選擇、受擊與重生呈現，停用碰撞。這是結算視覺，不改 NPC Health、存活玩家數或勝負條件。
+- 伺服器在既有 EndHuntersWin／EndVRPlayersWin 記錄 RoundEndTick；各 peer 依既有 Phase、Winner 與結束 tick 對齊播放時間。回 Lobby／新地圖重設時間與演出；不傳每幀骨架，也不暫停多人遊戲。
+- Inspector：MapNetworkSetup 的 NPC Victory Controller／Clip、NPC Defeat Clip、NPC Result Playback Speed（1）、Loop NPC Victory（開）、NPC Defeat Offset（0, 0.3, 0）。
+
+實作與靜態綁定檢查已完成，未主動編譯、執行 Play Mode 或多人驗證。手動驗收：分別達成 VR 勝利與獵殺方勝利，於 Server/CCTV 確認全部 NPC 原地舞蹈或倒地後保持；結算時原本隱藏的 NPC 應出現並參與演出。回 Lobby 重開 MainGame，確認正常巡邏、受擊閃光／隱藏與重生恢復，並以不同 peer 比對結果。既有 VR 勝利 UI 會遮蔽環境；本次不更改結算 UI 的顯示方式，CCTV／Server 場景仍可觀察 NPC。

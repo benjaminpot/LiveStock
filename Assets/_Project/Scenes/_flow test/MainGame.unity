@@ -22325,6 +22325,30 @@ PrefabInstance:
       value: 35
       objectReference: {fileID: 0}
     - target: {fileID: 4106106046916727606, guid: 0a8ff721afbae8e448d94e6f0de86de1, type: 3}
+      propertyPath: npcVictoryController
+      value: 
+      objectReference: {fileID: 9100000, guid: f2720e4e5f246461e88209dcf444fe9c, type: 2}
+    - target: {fileID: 4106106046916727606, guid: 0a8ff721afbae8e448d94e6f0de86de1, type: 3}
+      propertyPath: npcVictoryClip
+      value: 
+      objectReference: {fileID: 7400000, guid: ebd59e70dd735445fb9290cbd4b1213a, type: 2}
+    - target: {fileID: 4106106046916727606, guid: 0a8ff721afbae8e448d94e6f0de86de1, type: 3}
+      propertyPath: npcDefeatClip
+      value: 
+      objectReference: {fileID: 7400000, guid: b2c82df134cce47d29bb204ea05fd08d, type: 2}
+    - target: {fileID: 4106106046916727606, guid: 0a8ff721afbae8e448d94e6f0de86de1, type: 3}
+      propertyPath: npcResultPlaybackSpeed
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4106106046916727606, guid: 0a8ff721afbae8e448d94e6f0de86de1, type: 3}
+      propertyPath: loopNpcVictory
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4106106046916727606, guid: 0a8ff721afbae8e448d94e6f0de86de1, type: 3}
+      propertyPath: npcDefeatOffset.y
+      value: 0.3
+      objectReference: {fileID: 0}
+    - target: {fileID: 4106106046916727606, guid: 0a8ff721afbae8e448d94e6f0de86de1, type: 3}
       propertyPath: sceneObjects.Array.size
       value: 2
       objectReference: {fileID: 0}

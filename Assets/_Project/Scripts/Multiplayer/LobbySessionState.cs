@@ -25,6 +25,7 @@ public sealed class LobbySessionState : NetworkBehaviour
     [Networked] public float DesktopMoveSpeed { get; private set; }
     [Networked] public TickTimer RoundTimer { get; private set; }
     [Networked] public RoundWinner Winner { get; private set; }
+    [Networked] public int RoundEndTick { get; private set; }
     [Networked] public int PlayerCount { get; set; }
     [Networked] public int LoadedPlayers { get; set; }
 
@@ -49,6 +50,7 @@ public sealed class LobbySessionState : NetworkBehaviour
     {
         if (!CanStart) return false;
         Winner = RoundWinner.None;
+        RoundEndTick = 0;
         RoundTimer = TickTimer.CreateFromSeconds(Runner, RoundLength);
         Phase = SessionPhase.Running;
         return true;
@@ -64,6 +66,7 @@ public sealed class LobbySessionState : NetworkBehaviour
     public void EndHuntersWin()
     {
         if (!Object.HasStateAuthority || Phase != SessionPhase.Running) return;
+        RoundEndTick = Runner.Tick.Raw;
         Winner = RoundWinner.Hunters;
         RoundTimer = default;
         Phase = SessionPhase.Ended;
@@ -72,6 +75,7 @@ public sealed class LobbySessionState : NetworkBehaviour
     public void EndVRPlayersWin()
     {
         if (!Object.HasStateAuthority || Phase != SessionPhase.Running) return;
+        RoundEndTick = Runner.Tick.Raw;
         Winner = RoundWinner.VRPlayers;
         RoundTimer = default;
         Phase = SessionPhase.Ended;
@@ -85,6 +89,7 @@ public sealed class LobbySessionState : NetworkBehaviour
     {
         if (!CanReturnToLobby) return false;
         Winner = RoundWinner.None;
+        RoundEndTick = 0;
         RoundTimer = default;
         LoadedPlayers = 0;
         loadedStages.Clear(); // Players re-acknowledge stage 1 once their Lobby copy has loaded.

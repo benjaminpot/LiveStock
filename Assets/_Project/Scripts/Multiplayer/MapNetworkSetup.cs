@@ -13,6 +13,23 @@ public sealed class MapNetworkSetup : MonoBehaviour
     [SerializeField, Tooltip("World position of the optional apple from a spectator vote.")]
     Vector3 audienceApplePosition;
 
+    [Header("NPC round result presentation (this map only)")]
+    [SerializeField, Tooltip("Controller containing a Base Layer/Victory state for the NPC dance.")]
+    RuntimeAnimatorController npcVictoryController;
+    [SerializeField] AnimationClip npcVictoryClip;
+    [SerializeField] AnimationClip npcDefeatClip;
+    [SerializeField, Min(0.01f)] float npcResultPlaybackSpeed = 1f;
+    [SerializeField] bool loopNpcVictory = true;
+    [SerializeField, Tooltip("Recorded root height above the test floor; compensates the baked ragdoll's local bone positions.")]
+    Vector3 npcDefeatOffset = new Vector3(0f, 0.3f, 0f);
+
+    internal RuntimeAnimatorController NpcVictoryController => npcVictoryController;
+    internal AnimationClip NpcVictoryClip => npcVictoryClip;
+    internal AnimationClip NpcDefeatClip => npcDefeatClip;
+    internal float NpcResultPlaybackSpeed => Mathf.Max(0.01f, npcResultPlaybackSpeed);
+    internal bool LoopNpcVictory => loopNpcVictory;
+    internal Vector3 NpcDefeatOffset => npcDefeatOffset;
+
     internal bool HasAudienceAppleSpawn => audienceApplePrefab != null;
 
     internal bool SpawnAudienceApple(NetworkWorld world) =>

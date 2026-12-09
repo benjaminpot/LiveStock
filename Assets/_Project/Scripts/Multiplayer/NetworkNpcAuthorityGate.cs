@@ -31,7 +31,7 @@ namespace LiveStock.Multiplayer
     [DisallowMultipleComponent]
     [RequireComponent(typeof(NetworkObject))]
     [RequireComponent(typeof(NavMeshAgent))]
-    public sealed class NetworkNpcAuthorityGate : NetworkBehaviour
+    public sealed partial class NetworkNpcAuthorityGate : NetworkBehaviour
     {
         [Header("受權限控制的元件")]
         [SerializeField] private AnimalNPC animalNpc; // 只允許權威端執行需求判斷與選擇目的地。
@@ -115,7 +115,7 @@ namespace LiveStock.Multiplayer
 
         public override void FixedUpdateNetwork()
         {
-            if (!Object.HasStateAuthority)
+            if (!Object.HasStateAuthority || HasConfiguredRoundResult())
                 return;
 
             if (Health <= 0)
@@ -143,7 +143,7 @@ namespace LiveStock.Multiplayer
 
         public override void Render()
         {
-            if (Object == null || !Object.IsValid || Health > 0)
+            if (Object == null || !Object.IsValid || HasConfiguredRoundResult() || Health > 0)
                 return;
 
             bool showFlash = !HideTimer.Expired(Runner);
@@ -156,7 +156,7 @@ namespace LiveStock.Multiplayer
         /// </summary>
         public bool TryApplyDamage(int amount)
         {
-            if (amount <= 0 || Object == null || !Object.IsValid || !Object.HasStateAuthority || Health <= 0)
+            if (amount <= 0 || Object == null || !Object.IsValid || !Object.HasStateAuthority || Health <= 0 || HasConfiguredRoundResult())
                 return false;
 
             return ApplyDamageAsStateAuthority(amount);
@@ -164,7 +164,7 @@ namespace LiveStock.Multiplayer
 
         private bool ApplyDamageAsStateAuthority(int amount)
         {
-            if (amount <= 0 || Object == null || !Object.IsValid || !Object.HasStateAuthority || Health <= 0)
+            if (amount <= 0 || Object == null || !Object.IsValid || !Object.HasStateAuthority || Health <= 0 || HasConfiguredRoundResult())
                 return false;
 
             int newHealth = Mathf.Max(0, Health - amount);
@@ -191,6 +191,7 @@ namespace LiveStock.Multiplayer
         [Rpc(RpcSources.StateAuthority, RpcTargets.All, TickAligned = true)]
         private void RpcPlayHitFeedback(byte soundIndex)
         {
+            if (HasConfiguredRoundResult()) return;
             CacheReferences();
             CachePresentation();
             if (hitAudioSource != null && hitSounds != null && hitSounds.Length > 0)
@@ -296,6 +297,7 @@ namespace LiveStock.Multiplayer
 
         private void ApplyMotionState()
         {
+            if (HasConfiguredRoundResult()) return;
             if (Object == null || !Object.IsValid || Object.HasStateAuthority || Health <= 0 ||
                 sheepMotion != null || playback == null || targetPose != null || appliedMotion == MotionIndex)
                 return;
@@ -309,6 +311,7 @@ namespace LiveStock.Multiplayer
 
         private void ApplyLifeState()
         {
+            if (HasConfiguredRoundResult()) return;
             CacheReferences();
             CachePresentation();
             bool alive = Health > 0;
@@ -400,6 +403,7 @@ namespace LiveStock.Multiplayer
         /// <summary>Client：收到新的動畫編號時，補上從 Server 起播到現在經過的時間後播放。</summary>
         private void ApplySheepMotionState()
         {
+            if (HasConfiguredRoundResult()) return;
             if (sheepMotion == null || Object == null || !Object.IsValid || Object.HasStateAuthority || Health <= 0)
                 return;
 
