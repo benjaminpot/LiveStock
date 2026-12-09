@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Playables;
 using UnityEngine.Rendering;
+using UnityEngine.Timeline;
 using UnityEngine.UI;
 
 namespace LiveStock.MV
@@ -56,7 +57,9 @@ namespace LiveStock.MV
         public int danceIndex;
         public bool showBackupDancers = true;
         public bool showEffects = true;
-        [Tooltip("歌曲 BPM，迪斯可燈光依此閃爍。")] public float bpm = 120f;
+        [Tooltip("節拍表（速度會變的歌用這個）。有設定時燈光依節拍表閃爍，沒有才用下面的固定 BPM。")]
+        public MVBeatMap beatMap;
+        [Tooltip("固定 BPM，只在沒有節拍表時使用。")] public float bpm = 120f;
         public Vector2Int resolution = new Vector2Int(1920, 1080);
 
         public PlayableDirector CurrentDirector =>
@@ -64,6 +67,59 @@ namespace LiveStock.MV
 
         /// <summary>目前舞蹈的播放時間（秒），沒有播放時回傳 Time.time。</summary>
         public double MusicTime => CurrentDirector != null && CurrentDirector.isActiveAndEnabled ? CurrentDirector.time : Time.time;
+
+        private PlayableAsset cachedTimeline;
+        private double cachedMusicStart, cachedMusicClipIn;
+
+        /// <summary>
+        /// 目前第幾拍（含小數）。有節拍表時，會先找出音樂片段在 Timeline 上的起點，
+        /// 所以把音樂片段往後拖，燈光也會跟著對齊。
+        /// </summary>
+        public double CurrentBeat
+        {
+            get
+            {
+                double t = MusicTime;
+                if (beatMap == null || !beatMap.IsValid) return t * Mathf.Max(1f, bpm) / 60.0;
+                FindMusicClip();
+                return beatMap.BeatAt(t - cachedMusicStart + cachedMusicClipIn);
+            }
+        }
+
+        /// <summary>目前的 BPM（節拍表的瞬時速度，或固定 BPM）。</summary>
+        public float CurrentBpm
+        {
+            get
+            {
+                if (beatMap == null || !beatMap.IsValid) return bpm;
+                FindMusicClip();
+                return beatMap.BpmAt(MusicTime - cachedMusicStart + cachedMusicClipIn);
+            }
+        }
+
+        private void FindMusicClip()
+        {
+            var asset = CurrentDirector != null ? CurrentDirector.playableAsset : null;
+#if !UNITY_EDITOR
+            if (asset == cachedTimeline) return;
+#endif
+            cachedTimeline = asset;
+            cachedMusicStart = cachedMusicClipIn = 0;
+            if (!(asset is TimelineAsset timeline)) return;
+            foreach (var track in timeline.GetOutputTracks())
+            {
+                if (!(track is AudioTrack) || track.muted) continue;
+                foreach (var clip in track.GetClips())
+                {
+                    if (clip.asset is AudioPlayableAsset audio && (beatMap.music == null || audio.clip == beatMap.music))
+                    {
+                        cachedMusicStart = clip.start;
+                        cachedMusicClipIn = clip.clipIn;
+                        return;
+                    }
+                }
+            }
+        }
 
         private void Start()
         {

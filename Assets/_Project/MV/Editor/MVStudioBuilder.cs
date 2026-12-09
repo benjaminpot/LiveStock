@@ -31,6 +31,8 @@ namespace LiveStock.MV.Editor
         private const string CloseUpLayerName = "MV_CloseUpFX";
         public const string ScenePath = Root + "/Scenes/MV_Studio.unity";
         private static readonly string[] Dances = { "dance1", "dance2" };
+        /// <summary>錄製舞蹈時音樂的播放速度（0.75 = 放慢成 0.75 倍）。Timeline 會以 1/此值 的速度播放舞蹈，對上原速音樂。</summary>
+        public const double RecordingMusicSpeed = 0.75;
 
         private static float S; // 羊的高度（公尺），所有擺位以此為單位
         private static AnimationClip idleClip;
@@ -933,7 +935,7 @@ namespace LiveStock.MV.Editor
             var timeline = ScriptableObject.CreateInstance<TimelineAsset>();
             AssetDatabase.CreateAsset(timeline, path);
             timeline.editorSettings.frameRate = 30;
-            double length = danceClip.length;
+            double length = danceClip.length * RecordingMusicSpeed; // 加速後的長度
 
             var go = new GameObject("MV_Director_" + dance);
             var director = go.AddComponent<PlayableDirector>();
@@ -989,6 +991,7 @@ namespace LiveStock.MV.Editor
             var danceTrack = timeline.CreateTrack<AnimationTrack>(baseTrack, name + " Dance");
             var clip = danceTrack.CreateClip(dance);
             clip.start = delay;
+            clip.timeScale = 1.0 / RecordingMusicSpeed;
             clip.duration = length - delay;
             director.SetGenericBinding(baseTrack, animator);
         }

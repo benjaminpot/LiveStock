@@ -586,10 +586,10 @@ RectTransform:
   - {fileID: 1656215827}
   m_Father: {fileID: 171151507}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 328, y: -899}
+  m_SizeDelta: {x: 624, y: 351}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &23026349
 MonoBehaviour:
@@ -2429,10 +2429,10 @@ RectTransform:
   - {fileID: 139592445}
   m_Father: {fileID: 171151507}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 328, y: -540}
+  m_SizeDelta: {x: 624, y: 351}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &159050963
 MonoBehaviour:
@@ -3893,7 +3893,7 @@ ParticleSystem:
     rateOverTime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 14
+      scalar: 154.2
       minScalar: 10
       maxCurve:
         serializedVersion: 2
@@ -3946,7 +3946,7 @@ ParticleSystem:
     rateOverDistance:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 0
+      scalar: 3.7
       minScalar: 0
       maxCurve:
         serializedVersion: 2
@@ -7790,6 +7790,7 @@ GameObject:
   m_Component:
   - component: {fileID: 205735756}
   - component: {fileID: 205735757}
+  - component: {fileID: 205735758}
   m_Layer: 0
   m_Name: Rim_Cyan
   m_TagString: Untagged
@@ -7877,6 +7878,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &205735758
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 205735755}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1001 &219305409
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -9030,7 +9060,7 @@ ParticleSystem:
         m_RotationOrder: 4
     startSizeY:
       serializedVersion: 2
-      minMaxState: 0
+      minMaxState: 3
       scalar: 1
       minScalar: 1
       maxCurve:
@@ -9083,7 +9113,7 @@ ParticleSystem:
         m_RotationOrder: 4
     startSizeZ:
       serializedVersion: 2
-      minMaxState: 0
+      minMaxState: 3
       scalar: 1
       minScalar: 1
       maxCurve:
@@ -9561,7 +9591,7 @@ ParticleSystem:
     rateOverTime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 35
+      scalar: 42.65
       minScalar: 10
       maxCurve:
         serializedVersion: 2
@@ -9614,7 +9644,7 @@ ParticleSystem:
     rateOverDistance:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 0
+      scalar: 19.8
       minScalar: 0
       maxCurve:
         serializedVersion: 2
@@ -14749,7 +14779,7 @@ ParticleSystem:
         m_RotationOrder: 4
     startRotationY:
       serializedVersion: 2
-      minMaxState: 3
+      minMaxState: 0
       scalar: 6.2831855
       minScalar: 0
       maxCurve:
@@ -14862,7 +14892,7 @@ ParticleSystem:
     gravityModifier:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 1
+      scalar: 0.44
       minScalar: 0
       maxCurve:
         serializedVersion: 2
@@ -19558,10 +19588,10 @@ RectTransform:
   - {fileID: 2136858256}
   m_Father: {fileID: 171151507}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 328, y: -181}
+  m_SizeDelta: {x: 624, y: 351}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &328656979
 MonoBehaviour:
@@ -20858,7 +20888,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
   SizeModule:
     enabled: 0
@@ -24905,8 +24935,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 354265550}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.74961907, z: -0.6618695, w: 0}
-  m_LocalPosition: {x: 0, y: 5.2360206, z: 0.6981361}
+  m_LocalRotation: {x: -0.00000025123342, y: 0.7463448, z: -0.6655596, w: -0.00000028172798}
+  m_LocalPosition: {x: 0, y: 5.66, z: 0.6981361}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -24958,16 +24988,16 @@ MonoBehaviour:
     m_Value: 0
   OutputChannel: 32
   StandbyUpdate: 2
-  m_StreamingVersion: 0
+  m_StreamingVersion: 20241001
   m_LegacyPriority: 0
   Target:
     TrackingTarget: {fileID: 0}
     LookAtTarget: {fileID: 760031299}
     CustomLookAtTarget: 1
   Lens:
-    FieldOfView: 45
+    FieldOfView: 44.8
     OrthographicSize: 10
-    NearClipPlane: 0.008726701
+    NearClipPlane: 0.01
     FarClipPlane: 261.80103
     Dutch: 0
     ModeOverride: 0
@@ -25957,7 +25987,7 @@ ParticleSystem:
         m_RotationOrder: 4
     startSizeY:
       serializedVersion: 2
-      minMaxState: 0
+      minMaxState: 3
       scalar: 1
       minScalar: 1
       maxCurve:
@@ -26010,7 +26040,7 @@ ParticleSystem:
         m_RotationOrder: 4
     startSizeZ:
       serializedVersion: 2
-      minMaxState: 0
+      minMaxState: 3
       scalar: 1
       minScalar: 1
       maxCurve:
@@ -26488,7 +26518,7 @@ ParticleSystem:
     rateOverTime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 0
+      scalar: 12.63
       minScalar: 10
       maxCurve:
         serializedVersion: 2
@@ -26541,7 +26571,7 @@ ParticleSystem:
     rateOverDistance:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 0
+      scalar: 0.81
       minScalar: 0
       maxCurve:
         serializedVersion: 2
@@ -26649,7 +26679,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
   SizeModule:
     enabled: 0
@@ -32048,8 +32078,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 513756783}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.9962122, z: -0.08695598, w: 0}
-  m_LocalPosition: {x: 0, y: 1.0472041, z: 3.9270155}
+  m_LocalRotation: {x: -0.0000000010763338, y: 0.9986473, z: -0.051996186, w: -0.000000020672243}
+  m_LocalPosition: {x: 0, y: 1.0472041, z: 3.87}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -32162,11 +32192,11 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.008726701
+  near clip plane: 0.01
   far clip plane: 261.80103
   field of view: 40
   orthographic: 0
-  orthographic size: 5
+  orthographic size: 10
   m_Depth: 0
   m_CullingMask:
     serializedVersion: 2
@@ -33976,6 +34006,7 @@ GameObject:
   m_Component:
   - component: {fileID: 634860299}
   - component: {fileID: 634860300}
+  - component: {fileID: 634860301}
   m_Layer: 0
   m_Name: Sun_Low
   m_TagString: Untagged
@@ -34063,6 +34094,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &634860301
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 634860298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &636017771
 GameObject:
   m_ObjectHideFlags: 0
@@ -35545,7 +35605,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
   SizeModule:
     enabled: 0
@@ -39445,7 +39505,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 661455027}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.99787486, z: -0.06515996, w: 0}
+  m_LocalRotation: {x: -0.00045055457, y: -0.99861395, z: 0.05191267, w: -0.008666999}
   m_LocalPosition: {x: 0, y: 1.0472041, z: 5.2360206}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -39465,7 +39525,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineRotationComposer
   Composition:
-    ScreenPosition: {x: 0, y: 0}
+    ScreenPosition: {x: 0, y: 0.04}
     DeadZone:
       Enabled: 0
       Size: {x: 0.2, y: 0.2}
@@ -39498,7 +39558,7 @@ MonoBehaviour:
     m_Value: 0
   OutputChannel: 8
   StandbyUpdate: 2
-  m_StreamingVersion: 0
+  m_StreamingVersion: 20241001
   m_LegacyPriority: 0
   Target:
     TrackingTarget: {fileID: 0}
@@ -39507,7 +39567,7 @@ MonoBehaviour:
   Lens:
     FieldOfView: 34
     OrthographicSize: 10
-    NearClipPlane: 0.008726701
+    NearClipPlane: 0.01
     FarClipPlane: 261.80103
     Dutch: 0
     ModeOverride: 0
@@ -40326,6 +40386,7 @@ GameObject:
   m_Component:
   - component: {fileID: 713342333}
   - component: {fileID: 713342334}
+  - component: {fileID: 713342335}
   m_Layer: 0
   m_Name: Front_Fill
   m_TagString: Untagged
@@ -40413,6 +40474,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &713342335
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 713342332}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1001 &718453957
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -41149,8 +41239,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 748513052}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.74961907, z: -0.6618695, w: 0}
-  m_LocalPosition: {x: 0, y: 5.2360206, z: 0.6981361}
+  m_LocalRotation: {x: -0.0000002512331, y: 0.7463448, z: -0.66555953, w: -0.00000028172767}
+  m_LocalPosition: {x: 0, y: 5.66, z: 0.6981361}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -41263,11 +41353,11 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.008726701
+  near clip plane: 0.01
   far clip plane: 261.80103
-  field of view: 45
+  field of view: 44.8
   orthographic: 0
-  orthographic size: 5
+  orthographic size: 10
   m_Depth: 0
   m_CullingMask:
     serializedVersion: 2
@@ -50106,8 +50196,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 938497260}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.99787486, z: -0.06515996, w: 0}
-  m_LocalPosition: {x: 0, y: 1.0472041, z: 5.2360206}
+  m_LocalRotation: {x: 0.034343388, y: 0.74890214, z: -0.038931467, w: 0.660644}
+  m_LocalPosition: {x: -5.183005, y: 1.0472041, z: 0.74321413}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -50220,11 +50310,11 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.008726701
+  near clip plane: 0.01
   far clip plane: 261.80103
   field of view: 34
   orthographic: 0
-  orthographic size: 5
+  orthographic size: 10
   m_Depth: 0
   m_CullingMask:
     serializedVersion: 2
@@ -50273,10 +50363,10 @@ RectTransform:
   - {fileID: 1724903016}
   m_Father: {fileID: 171151507}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 960, y: -181}
+  m_SizeDelta: {x: 624, y: 351}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &940415501
 MonoBehaviour:
@@ -52021,8 +52111,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1054367390}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.9962122, z: -0.08695598, w: 0}
-  m_LocalPosition: {x: 0, y: 1.0472041, z: 3.9270155}
+  m_LocalRotation: {x: -0.0000000010763341, y: 0.99864733, z: -0.051996194, w: -0.000000020672248}
+  m_LocalPosition: {x: 0, y: 1.0472041, z: 3.87}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -52041,7 +52131,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineRotationComposer
   Composition:
-    ScreenPosition: {x: 0, y: 0}
+    ScreenPosition: {x: 0, y: 0.1}
     DeadZone:
       Enabled: 0
       Size: {x: 0.2, y: 0.2}
@@ -52074,7 +52164,7 @@ MonoBehaviour:
     m_Value: 0
   OutputChannel: 2
   StandbyUpdate: 2
-  m_StreamingVersion: 0
+  m_StreamingVersion: 20241001
   m_LegacyPriority: 0
   Target:
     TrackingTarget: {fileID: 0}
@@ -52083,7 +52173,7 @@ MonoBehaviour:
   Lens:
     FieldOfView: 40
     OrthographicSize: 10
-    NearClipPlane: 0.008726701
+    NearClipPlane: 0.01
     FarClipPlane: 261.80103
     Dutch: 0
     ModeOverride: 0
@@ -52223,7 +52313,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1059100340}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.9999536, z: -0.009634388, w: 0}
+  m_LocalRotation: {x: 0, y: 0.9999338, z: 0.011511834, w: 0}
   m_LocalPosition: {x: 0, y: 0.47996858, z: 5.6723557}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -52243,7 +52333,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineRotationComposer
   Composition:
-    ScreenPosition: {x: 0, y: 0}
+    ScreenPosition: {x: 0, y: 0.12}
     DeadZone:
       Enabled: 0
       Size: {x: 0.2, y: 0.2}
@@ -52276,7 +52366,7 @@ MonoBehaviour:
     m_Value: 0
   OutputChannel: 64
   StandbyUpdate: 2
-  m_StreamingVersion: 0
+  m_StreamingVersion: 20241001
   m_LegacyPriority: 0
   Target:
     TrackingTarget: {fileID: 0}
@@ -52285,7 +52375,7 @@ MonoBehaviour:
   Lens:
     FieldOfView: 20
     OrthographicSize: 10
-    NearClipPlane: 0.008726701
+    NearClipPlane: 0.01
     FarClipPlane: 261.80103
     Dutch: 0
     ModeOverride: 0
@@ -53287,7 +53377,7 @@ Transform:
   m_GameObject: {fileID: 1117766140}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0.5204205, y: 1.2491274, z: 0.26166278}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -53506,6 +53596,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1135267753}
   - component: {fileID: 1135267754}
+  - component: {fileID: 1135267755}
   m_Layer: 0
   m_Name: Rim_Pink
   m_TagString: Untagged
@@ -53593,6 +53684,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &1135267755
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1135267752}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1001 &1136750842
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -59307,7 +59427,7 @@ MonoBehaviour:
     m_Value: 0
   OutputChannel: 256
   StandbyUpdate: 2
-  m_StreamingVersion: 0
+  m_StreamingVersion: 20241001
   m_LegacyPriority: 0
   Target:
     TrackingTarget: {fileID: 0}
@@ -59890,8 +60010,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1207464450}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.008572358, y: 0.99082273, z: -0.0763986, w: -0.11117595}
-  m_LocalPosition: {x: 0.4363351, y: -0.07456547, z: 2.8463607}
+  m_LocalRotation: {x: 0.005189955, y: 0.9946228, z: 0.06282006, w: -0.08217194}
+  m_LocalPosition: {x: 0.4363351, y: 0, z: 2.8463607}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -59927,7 +60047,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineRotationComposer
   Composition:
-    ScreenPosition: {x: 0, y: 0}
+    ScreenPosition: {x: 0, y: -0.72}
     DeadZone:
       Enabled: 0
       Size: {x: 0.2, y: 0.2}
@@ -59960,7 +60080,7 @@ MonoBehaviour:
     m_Value: 0
   OutputChannel: 16
   StandbyUpdate: 2
-  m_StreamingVersion: 0
+  m_StreamingVersion: 20241001
   m_LegacyPriority: 0
   Target:
     TrackingTarget: {fileID: 0}
@@ -59969,7 +60089,7 @@ MonoBehaviour:
   Lens:
     FieldOfView: 26
     OrthographicSize: 10
-    NearClipPlane: 0.008726701
+    NearClipPlane: 0.01
     FarClipPlane: 261.80103
     Dutch: 0
     ModeOverride: 0
@@ -60874,6 +60994,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1237959038}
   - component: {fileID: 1237959039}
+  - component: {fileID: 1237959040}
   m_Layer: 0
   m_Name: Key_Directional
   m_TagString: Untagged
@@ -60961,6 +61082,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &1237959040
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1237959037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &1239165213
 GameObject:
   m_ObjectHideFlags: 0
@@ -62948,7 +63098,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1319632245}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.014080794, y: 0.98326635, z: -0.08676977, w: -0.15956216}
+  m_LocalRotation: {x: 0.01043374, y: 0.9752622, z: 0.21570684, w: -0.047173444}
   m_LocalPosition: {x: 0.6981361, y: 0.39270154, z: 2.0944083}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -63018,7 +63168,7 @@ MonoBehaviour:
     m_Value: 0
   OutputChannel: 128
   StandbyUpdate: 2
-  m_StreamingVersion: 0
+  m_StreamingVersion: 20241001
   m_LegacyPriority: 0
   Target:
     TrackingTarget: {fileID: 0}
@@ -63027,7 +63177,7 @@ MonoBehaviour:
   Lens:
     FieldOfView: 24
     OrthographicSize: 10
-    NearClipPlane: 0.008726701
+    NearClipPlane: 0.01
     FarClipPlane: 261.80103
     Dutch: 0
     ModeOverride: 0
@@ -64155,7 +64305,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
   SizeModule:
     enabled: 0
@@ -68333,7 +68483,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1340427842}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.011063341, y: 0.9737855, z: 0.048538603, w: -0.22195365}
+  m_LocalRotation: {x: 0.025213908, y: 0.9686986, z: 0.110621914, w: -0.22079422}
   m_LocalPosition: {x: 1.0472041, y: 0.13090052, z: 2.268942}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -68370,7 +68520,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineRotationComposer
   Composition:
-    ScreenPosition: {x: 0, y: 0}
+    ScreenPosition: {x: 0, y: 0.13}
     DeadZone:
       Enabled: 0
       Size: {x: 0.2, y: 0.2}
@@ -68403,16 +68553,16 @@ MonoBehaviour:
     m_Value: 0
   OutputChannel: 4
   StandbyUpdate: 2
-  m_StreamingVersion: 0
+  m_StreamingVersion: 20241001
   m_LegacyPriority: 0
   Target:
     TrackingTarget: {fileID: 0}
     LookAtTarget: {fileID: 760031299}
     CustomLookAtTarget: 1
   Lens:
-    FieldOfView: 50
+    FieldOfView: 52.6
     OrthographicSize: 10
-    NearClipPlane: 0.008726701
+    NearClipPlane: 0.01
     FarClipPlane: 261.80103
     Dutch: 0
     ModeOverride: 0
@@ -68497,10 +68647,10 @@ RectTransform:
   - {fileID: 738059858}
   m_Father: {fileID: 171151507}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 960, y: -540}
+  m_SizeDelta: {x: 624, y: 351}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1342991241
 MonoBehaviour:
@@ -69025,11 +69175,12 @@ MonoBehaviour:
     monitor: {fileID: 1426181472}
   backupDancers: {fileID: 727897704}
   effects: {fileID: 429107502}
-  setIndex: 0
-  danceIndex: 0
+  setIndex: 2
+  danceIndex: 1
   showBackupDancers: 1
   showEffects: 1
-  bpm: 120
+  beatMap: {fileID: 11400000, guid: ac188c5407d597b4ea068504239f4376, type: 2}
+  bpm: 82
   resolution: {x: 1920, y: 1080}
 --- !u!4 &1374300508
 Transform:
@@ -69901,10 +70052,10 @@ RectTransform:
   - {fileID: 507931477}
   m_Father: {fileID: 171151507}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 960, y: -899}
+  m_SizeDelta: {x: 624, y: 351}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1426181472
 MonoBehaviour:
@@ -70284,8 +70435,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1445760522}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.008572358, y: 0.99082273, z: -0.0763986, w: -0.11117595}
-  m_LocalPosition: {x: 0.4363351, y: -0.07456547, z: 2.8463607}
+  m_LocalRotation: {x: -0.0103792995, y: 0.98019, z: 0.19043615, w: 0.053423088}
+  m_LocalPosition: {x: 0.4363351, y: 0, z: 2.8463607}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -70398,11 +70549,11 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.008726701
+  near clip plane: 0.01
   far clip plane: 261.80103
   field of view: 26
   orthographic: 0
-  orthographic size: 5
+  orthographic size: 10
   m_Depth: 0
   m_CullingMask:
     serializedVersion: 2
@@ -71221,7 +71372,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1501394907}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.011063341, y: 0.9737855, z: 0.048538603, w: -0.22195365}
+  m_LocalRotation: {x: 0.025213905, y: 0.9686986, z: 0.11062189, w: -0.2207942}
   m_LocalPosition: {x: 1.0472041, y: 0.13090052, z: 2.268942}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -71335,11 +71486,11 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.008726701
+  near clip plane: 0.01
   far clip plane: 261.80103
-  field of view: 50
+  field of view: 52.6
   orthographic: 0
-  orthographic size: 5
+  orthographic size: 10
   m_Depth: 0
   m_CullingMask:
     serializedVersion: 2
@@ -71439,6 +71590,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1521279948}
   - component: {fileID: 1521279949}
+  - component: {fileID: 1521279950}
   m_Layer: 0
   m_Name: Front_Fill_Warm
   m_TagString: Untagged
@@ -71526,6 +71678,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &1521279950
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1521279947}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1001 &1525110811
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -71764,7 +71945,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!320 &1538066592
 PlayableDirector:
   m_ObjectHideFlags: 0
@@ -71799,7 +71980,9 @@ PlayableDirector:
     - 1b0270900ef6824409c7b5cb29bb954f: {fileID: 1657218259}
     - 74bb5084114f26a419f5faaf4d5753cd: {fileID: 304304826}
     - fbd391ac30a0893449d6265c0507ae74: {fileID: 1324100516}
+    - 09ff88bedf3afb84896ef5e519a428a8: {fileID: 304304826}
     - 46df9810bb573fd4bbad2c2fb44381aa: {fileID: 1657218259}
+    - 0f4d943e38d6eeb4499369cbd6eb2515: {fileID: 304304826}
     - b4db50e3212026c4d88d1f6fc6fae7a0: {fileID: 816283023}
     - 8d241d8f061a9da458974eb2a4b04fb0: {fileID: 1154914397}
     - 770f908e43b891b49a26921e3b2a0f2d: {fileID: 252343088}
@@ -71810,6 +71993,7 @@ PlayableDirector:
     - e6b05e30c65bbd24689e3eef1ba91d34: {fileID: 345858909}
     - a931408a55231734b8cd3384f5e62e2c: {fileID: 656094682}
     - 5143d8a2b1d534d448db7c90d605b9d1: {fileID: 1933633696}
+    - 8b8646518a6de764d967ae7f7bb8442e: {fileID: 304304826}
 --- !u!4 &1538066593
 Transform:
   m_ObjectHideFlags: 0
@@ -73781,7 +73965,7 @@ ParticleSystem:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1657218259}
   serializedVersion: 8
-  lengthInSec: 5
+  lengthInSec: 8.01
   simulationSpeed: 1
   stopAction: 0
   cullingMode: 0
@@ -73856,7 +74040,7 @@ ParticleSystem:
     startLifetime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 5
+      scalar: 6.42
       minScalar: 5
       maxCurve:
         serializedVersion: 2
@@ -74079,7 +74263,7 @@ ParticleSystem:
         m_RotationOrder: 4
     startSizeY:
       serializedVersion: 2
-      minMaxState: 0
+      minMaxState: 3
       scalar: 1
       minScalar: 1
       maxCurve:
@@ -74132,7 +74316,7 @@ ParticleSystem:
         m_RotationOrder: 4
     startSizeZ:
       serializedVersion: 2
-      minMaxState: 0
+      minMaxState: 3
       scalar: 1
       minScalar: 1
       maxCurve:
@@ -74344,7 +74528,7 @@ ParticleSystem:
         m_RotationOrder: 4
     randomizeRotationDirection: 0
     gravitySource: 0
-    maxNumParticles: 600
+    maxNumParticles: 1258
     customEmitterVelocity: {x: 0, y: 0, z: 0}
     size3D: 0
     rotation3D: 1
@@ -74609,30 +74793,30 @@ ParticleSystem:
     serializedVersion: 4
     rateOverTime:
       serializedVersion: 2
-      minMaxState: 0
-      scalar: 18
+      minMaxState: 1
+      scalar: 59.29
       minScalar: 10
       maxCurve:
         serializedVersion: 2
         m_Curve:
         - serializedVersion: 3
-          time: 0
-          value: 1
-          inSlope: 0
-          outSlope: 0
+          time: 0.13106795
+          value: 0.22045344
+          inSlope: 0.12252336
+          outSlope: 0.12252336
           tangentMode: 0
           weightedMode: 0
-          inWeight: 0.33333334
-          outWeight: 0.33333334
+          inWeight: 0
+          outWeight: 0.1829101
         - serializedVersion: 3
-          time: 1
+          time: 0.8410034
           value: 1
           inSlope: 0
           outSlope: 0
           tangentMode: 0
           weightedMode: 0
-          inWeight: 0.33333334
-          outWeight: 0.33333334
+          inWeight: 0
+          outWeight: 0
         m_PreInfinity: 2
         m_PostInfinity: 2
         m_RotationOrder: 4
@@ -74663,7 +74847,7 @@ ParticleSystem:
     rateOverDistance:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 0
+      scalar: 32.5
       minScalar: 0
       maxCurve:
         serializedVersion: 2
@@ -81052,6 +81236,14 @@ PrefabInstance:
       propertyPath: m_Name
       value: MV_Sheep
       objectReference: {fileID: 0}
+    - target: {fileID: 8923871377830224987, guid: f56bd7a0a2690d842a3bd16684949cfd, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.45
+      objectReference: {fileID: 0}
+    - target: {fileID: 8923871377830224987, guid: f56bd7a0a2690d842a3bd16684949cfd, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.29
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
@@ -81592,7 +81784,7 @@ Camera:
   far clip plane: 261.80103
   field of view: 48
   orthographic: 0
-  orthographic size: 5
+  orthographic size: 10
   m_Depth: 0
   m_CullingMask:
     serializedVersion: 2
@@ -84332,7 +84524,7 @@ ParticleSystem:
     rateOverTime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 1.2
+      scalar: 6.62
       minScalar: 10
       maxCurve:
         serializedVersion: 2
@@ -84385,7 +84577,7 @@ ParticleSystem:
     rateOverDistance:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 0
+      scalar: 0.39
       minScalar: 0
       maxCurve:
         serializedVersion: 2
@@ -89539,10 +89731,10 @@ RectTransform:
   - {fileID: 753835296}
   m_Father: {fileID: 171151507}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 1592, y: -540}
+  m_SizeDelta: {x: 624, y: 351}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2002702051
 MonoBehaviour:
@@ -89606,8 +89798,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2006134303}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.9999536, z: -0.009634388, w: 0}
-  m_LocalPosition: {x: 0, y: 0.47996858, z: 5.6723557}
+  m_LocalRotation: {x: -1.9133571e-11, y: 0.999817, z: 0.01912889, w: 0.0000000010000616}
+  m_LocalPosition: {x: 0, y: 0.47996858, z: 4.5894628}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -89720,11 +89912,11 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.008726701
+  near clip plane: 0.01
   far clip plane: 261.80103
-  field of view: 20
+  field of view: 29.079727
   orthographic: 0
-  orthographic size: 5
+  orthographic size: 10
   m_Depth: 0
   m_CullingMask:
     serializedVersion: 2
@@ -91944,7 +92136,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2111020494}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.014080794, y: 0.98326635, z: -0.08676977, w: -0.15956216}
+  m_LocalRotation: {x: 0.010433741, y: 0.9752622, z: 0.21570681, w: -0.04717344}
   m_LocalPosition: {x: 0.6981361, y: 0.39270154, z: 2.0944083}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -92058,11 +92250,11 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.008726701
+  near clip plane: 0.01
   far clip plane: 261.80103
   field of view: 24
   orthographic: 0
-  orthographic size: 5
+  orthographic size: 10
   m_Depth: 0
   m_CullingMask:
     serializedVersion: 2
@@ -92173,10 +92365,10 @@ RectTransform:
   - {fileID: 1299270850}
   m_Father: {fileID: 171151507}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 1592, y: -181}
+  m_SizeDelta: {x: 624, y: 351}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2115131069
 MonoBehaviour:

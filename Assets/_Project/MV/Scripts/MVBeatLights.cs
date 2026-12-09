@@ -34,9 +34,8 @@ namespace LiveStock.MV
 
         private void LateUpdate()
         {
-            float t = studio != null ? (float)studio.MusicTime : Time.time;
-            float bpm = studio != null ? Mathf.Max(1f, studio.bpm) : 120f;
-            float beat = t * bpm / 60f;
+            // 用節拍表（或固定 BPM）換算目前第幾拍，歌曲加速時燈光也會跟著變快。
+            float beat = studio != null ? (float)studio.CurrentBeat : Time.time * 2f;
             int whole = Mathf.FloorToInt(beat);
             float pulse = Mathf.Lerp(0.25f, 1f, Mathf.Exp(-(beat - whole) * 4f));
 
