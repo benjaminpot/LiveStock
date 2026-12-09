@@ -1,8 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-var express = require("express");
-var handler = require("./class/httphandler");
-var router = express.Router();
+const express = require("express");
+const handler = require("./class/httphandler");
+const router = express.Router();
 router.use(handler.checkSessionId);
 router.get('/connection', handler.getConnection);
 router.get('/offer', handler.getOffer);

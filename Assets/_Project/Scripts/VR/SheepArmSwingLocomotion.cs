@@ -67,6 +67,31 @@ namespace LiveStock.VR
         /// <summary>Applies a temporary speed cap multiplier without changing steering or normal Run/Crouch input.</summary>
         public void SetTemporarySpeedMultiplier(float multiplier) => temporarySpeedMultiplier = Mathf.Max(1f, multiplier);
 
+        private bool hasPrefabTuning;
+        private float prefabMaxSpeed, prefabAcceleration, prefabDeceleration, prefabTurnSpeed, prefabThumbstickTurnSpeed;
+
+        /// <summary>
+        /// Applies the Server's server_config.yml player tuning. A value of zero or less keeps this prefab's
+        /// Inspector value, so a server without a config leaves the client unchanged.
+        /// </summary>
+        public void SetServerTuning(float serverMaxSpeed, float serverAcceleration, float serverDeceleration, float serverTurnSpeed)
+        {
+            if (!hasPrefabTuning)
+            {
+                hasPrefabTuning = true;
+                prefabMaxSpeed = maxSpeed;
+                prefabAcceleration = acceleration;
+                prefabDeceleration = deceleration;
+                prefabTurnSpeed = turnSpeed;
+                prefabThumbstickTurnSpeed = thumbstickTurnSpeed;
+            }
+            maxSpeed = serverMaxSpeed > 0f ? serverMaxSpeed : prefabMaxSpeed;
+            acceleration = serverAcceleration > 0f ? serverAcceleration : prefabAcceleration;
+            deceleration = serverDeceleration > 0f ? serverDeceleration : prefabDeceleration;
+            turnSpeed = serverTurnSpeed > 0f ? serverTurnSpeed : prefabTurnSpeed;
+            thumbstickTurnSpeed = serverTurnSpeed > 0f ? serverTurnSpeed : prefabThumbstickTurnSpeed;
+        }
+
         /// <summary>Whether forward-stick aiming and destination steering are enabled.</summary>
         public bool DestinationSteeringEnabled => useDestinationSteering;
 
@@ -88,9 +113,26 @@ namespace LiveStock.VR
             pendingJumpVelocity = 0f;
         }
 
+        /// <summary>
+        /// Instantly moves the player's feet to a server-chosen point (admin rescue). Uses the locomotor's
+        /// absolute teleport so the character controller, player origin and falling velocity reset together.
+        /// </summary>
+        public void TeleportTo(Vector3 feet, Quaternion rotation)
+        {
+            ClearDestination();
+            if (locomotor == null || !locomotor.isActiveAndEnabled)
+            {
+                transform.SetPositionAndRotation(feet, rotation);
+                return;
+            }
+            locomotor.Velocity = Vector3.zero;
+            locomotor.HandleLocomotionEvent(new LocomotionEvent(GetInstanceID(), new Pose(feet, rotation),
+                LocomotionEvent.TranslationType.Absolute, LocomotionEvent.RotationType.Absolute));
+        }
+
         private void Awake()
         {
-            characterController = locomotor.GetComponent<Oculus.Interaction.Locomotion.CharacterController>();
+            characterController =locomotor.GetComponent<Oculus.Interaction.Locomotion.CharacterController>();
             thumbstickAims = Array.ConvertAll(destinationInteractors, interactor => new ThumbstickAim(interactor));
         }
 

@@ -18,6 +18,9 @@ EditorBuildSettings:
     path: Assets/_Project/Scenes/_flow test/MainGame.unity
     guid: 042e801a001155e4ba368a62eb507221
   - enabled: 0
+    path: Assets/_Project/Scenes/_flow test/AppleFeature_Test.unity
+    guid: ac0ed8c235f670547b8b2d7a1da82ed9
+  - enabled: 0
     path: Assets/_Project/Scenes/_flow test/MainGame_old.unity
     guid: 57876576fd74d5047857e5731c264978
   - enabled: 0
@@ -38,7 +41,7 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/_Project/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
-  - enabled: 1
+  - enabled: 0
     path: Assets/_Project/Scenes/Haohao_test_scene/Haohao_MainGame.unity
     guid: 9532d2e8a85ab674aad6c88b3251d0d9
   m_configObjects:

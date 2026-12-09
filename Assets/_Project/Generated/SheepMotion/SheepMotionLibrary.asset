@@ -1,0 +1,80 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 932068b348d65f9458fdbbff5f7e8a4f, type: 3}
+  m_Name: SheepMotionLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::LiveStock.NpcMotion.SheepMotionLibrary
+  groups:
+  - name: left_turn
+    weight: 1
+    durationRange: {x: 8, y: 15}
+    headClips:
+    - {fileID: 7400000, guid: 39abc9170b74b6b44ada43cdb2d0a31c, type: 2}
+    - {fileID: 7400000, guid: fb6505b7f5d959c4a9e9120e412e5023, type: 2}
+    - {fileID: 7400000, guid: d0f84fdc6b964b0459a30544fe0fa1c1, type: 2}
+    - {fileID: 7400000, guid: c4173a5051535b745b7ffb63b1dd2fad, type: 2}
+    handClips:
+    - {fileID: 7400000, guid: f30bd1c5f59ad30468b1fa5ed3d167a7, type: 2}
+    - {fileID: 7400000, guid: d4c8bd8abd792f644b820f226880ec79, type: 2}
+    - {fileID: 7400000, guid: 488ccf524a096df48989e53daf8eb433, type: 2}
+    - {fileID: 7400000, guid: 136851c5df6ad5f4a94151a7181dbe37, type: 2}
+  - name: eat
+    weight: 1
+    durationRange: {x: 8, y: 15}
+    headClips:
+    - {fileID: 7400000, guid: 2295b26003a04b34a88f37b874eae833, type: 2}
+    - {fileID: 7400000, guid: 66e727da2693bca47893c2ac7218603c, type: 2}
+    - {fileID: 7400000, guid: cb07b777c457d4b4c9946cb8d5c7cd89, type: 2}
+    - {fileID: 7400000, guid: 050af60d06cb4e147985414dcbf457a8, type: 2}
+    - {fileID: 7400000, guid: 49b5d66ed7c7e7a4fa56abc6172bc50c, type: 2}
+    handClips:
+    - {fileID: 7400000, guid: 78c8e9cd66e552745a8d1dd83e0f1228, type: 2}
+    - {fileID: 7400000, guid: 9ce225d7f15b752429b0a55afe3abfcc, type: 2}
+    - {fileID: 7400000, guid: b8d4b7e5e0583dd4e8fd5cbf136cbcb0, type: 2}
+    - {fileID: 7400000, guid: 7a80e03f21ebcc54492ed0cd1c951f29, type: 2}
+    - {fileID: 7400000, guid: 5ddb54e63347a7544addd22f9e01a9cd, type: 2}
+  - name: right_turn
+    weight: 1
+    durationRange: {x: 8, y: 15}
+    headClips:
+    - {fileID: 7400000, guid: 37bb6c69ef8eaf4428d0d81037eb804b, type: 2}
+    - {fileID: 7400000, guid: 3e3b40f006a0ef142ab574f941b6c96f, type: 2}
+    - {fileID: 7400000, guid: d9dddb6d780a6b8449aa23b6f0feb8d5, type: 2}
+    - {fileID: 7400000, guid: bf4a9cecc48bcdc42a01a255dbcceabb, type: 2}
+    handClips:
+    - {fileID: 7400000, guid: 4eb683dad77855c4a846d8471ceafe80, type: 2}
+    - {fileID: 7400000, guid: 4facee10861493e4a9c0a82a3bd0ff93, type: 2}
+    - {fileID: 7400000, guid: 4c41763108f0cca4aaa6836e17d0a766, type: 2}
+    - {fileID: 7400000, guid: ca7a126c469e0be4291c3f9cc19b598d, type: 2}
+  - name: run
+    weight: 1
+    durationRange: {x: 8, y: 15}
+    headClips:
+    - {fileID: 7400000, guid: 24fc7bde9237ce94f90cec30f1337d81, type: 2}
+    - {fileID: 7400000, guid: d5f39b2ccdd63ea45b8ff8967563938e, type: 2}
+    handClips:
+    - {fileID: 7400000, guid: 6b30a29d19ae6ee48845bb4d69f48228, type: 2}
+    - {fileID: 7400000, guid: 079a3998b7c01fc45ac857f63b61ec42, type: 2}
+  - name: walk
+    weight: 1
+    durationRange: {x: 8, y: 15}
+    headClips:
+    - {fileID: 7400000, guid: 86da32a8c5b5ae64dba8cdcd2ce3e759, type: 2}
+    - {fileID: 7400000, guid: 5907f219f0016544a91b81a1d17c7a1a, type: 2}
+    - {fileID: 7400000, guid: e3a86936a2a3eda4f83a4d8b70eee32e, type: 2}
+    - {fileID: 7400000, guid: 62d5b8786365e084c99474008a054892, type: 2}
+    - {fileID: 7400000, guid: f221dd90b58c3c547b2b7f7eb00a4e19, type: 2}
+    handClips:
+    - {fileID: 7400000, guid: ed048d2806a380048b3b999a9496a033, type: 2}
+    - {fileID: 7400000, guid: 5cc0af23b02bfb14381e7aed0f5e608d, type: 2}
+    - {fileID: 7400000, guid: 3977a43ac4c9f9f4a977d89f9beca518, type: 2}
+    - {fileID: 7400000, guid: b591c27fb55821c40b6125cc024f85c6, type: 2}
+    - {fileID: 7400000, guid: 02bb92fb62226a140b00834b42f3c335, type: 2}

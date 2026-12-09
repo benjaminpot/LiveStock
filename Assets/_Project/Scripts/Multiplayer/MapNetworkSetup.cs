@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
 
@@ -17,6 +18,11 @@ public sealed class MapNetworkSetup : MonoBehaviour
     internal bool SpawnAudienceApple(NetworkWorld world) =>
         world.SpawnObject(audienceApplePrefab, audienceApplePosition, Quaternion.identity) != null;
 
+    [SerializeField, Min(0), Tooltip("Apples in Scene Objects (fixed offsets) the Server secretly marks as fake each round. " +
+        "At least RequiredFruitCount apples always stay real. Randomly scattered apples are configured on the " +
+        "child RandomNPCSpawner (Total Apples / Real Apples) instead.")]
+    int fakeAppleCount;
+
     /// <summary>Starts this map's NPCs and configured objects after the Server enters Running.</summary>
     public void StartGameplay(NetworkWorld world)
     {
@@ -25,8 +31,29 @@ public sealed class MapNetworkSetup : MonoBehaviour
         LiveStock.Multiplayer.RandomNPCSpawner.SpawnFor(world.Runner);
         // var spawn = GetComponent<FlowSceneMarker>().VRSpawnPoint;
         // if (spawn == null) return;
+        var spawnedApples = new List<FruitPickup>();
         foreach (var item in sceneObjects)
             if (item.Prefab != null)
-                world.SpawnObject(item.Prefab, item.Offset, Quaternion.identity);
+            {
+                var obj = world.SpawnObject(item.Prefab, item.Offset, Quaternion.identity);
+                if (obj != null && obj.TryGetComponent<FruitPickup>(out var apple)) spawnedApples.Add(apple);
+            }
+        AssignFakeApples(spawnedApples, world.RequiredFruitCount);
+    }
+
+    /// <summary>Randomly picks fake apples on the Server; the choice is never replicated.</summary>
+    void AssignFakeApples(List<FruitPickup> spawnedApples, int requiredReal)
+    {
+        int wanted = LiveStock.Config.ServerConfig.Int(LiveStock.Config.ServerConfigKeys.ApplesFixedFakeCount, fakeAppleCount, 0, 64);
+        int fakes = Mathf.Clamp(wanted, 0, Mathf.Max(0, spawnedApples.Count - requiredReal));
+        if (fakes < wanted)
+            Debug.LogWarning($"[MapNetworkSetup] Only {fakes} of {wanted} fake apples assigned so " +
+                $"{requiredReal} real apples remain.", this);
+        for (int i = spawnedApples.Count - 1; i > 0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            (spawnedApples[i], spawnedApples[j]) = (spawnedApples[j], spawnedApples[i]);
+        }
+        for (int i = 0; i < spawnedApples.Count; i++) spawnedApples[i].SetFakeAsServer(i < fakes);
     }
 }

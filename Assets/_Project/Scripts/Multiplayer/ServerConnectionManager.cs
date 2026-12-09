@@ -2,8 +2,10 @@ using System;
 using System.Threading.Tasks;
 using Fusion;
 using Fusion.Photon.Realtime;
+using LiveStock.Config;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 /// <summary>Starts a dedicated server and exposes separate map-loading and gameplay-start operations.</summary>
@@ -21,6 +23,7 @@ public sealed class ServerConnectionManager : MonoBehaviour
     [SerializeField] bool startOnPlay = true;
 
     NetworkSessionController session;
+    TMP_Text primaryActionLabel;
     public NetworkRunner Runner => session != null ? session.Runner : null;
     public bool IsBusy { get; private set; }
     public string Status { get; private set; } = "Server not started.";
@@ -32,6 +35,69 @@ public sealed class ServerConnectionManager : MonoBehaviour
     {
         DontDestroyOnLoad(transform.root.gameObject);
         Application.runInBackground = true;
+        if (startGameButton != null) primaryActionLabel = startGameButton.GetComponentInChildren<TMP_Text>();
+        CreateAdminButton();
+        ApplyCommandLineOverrides();
+    }
+
+    /// <summary>
+    /// Adds a "Player Admin" button under the round controls by cloning Load MainGame's style.
+    /// The server UI is never streamed (CCTV sends camera textures), so this stays operator-only.
+    /// </summary>
+    void CreateAdminButton()
+    {
+        var template = loadMapButton != null ? loadMapButton : startGameButton;
+        var below = startGameButton != null ? startGameButton : loadMapButton;
+        if (template == null || below == null) return;
+        var button = Instantiate(template, below.transform.parent);
+        button.name = "PlayerAdminButton";
+        button.onClick = new UnityEngine.UI.Button.ButtonClickedEvent(); // drop the cloned Load MainGame listener
+        button.onClick.AddListener(LiveStock.Multiplayer.ServerAdminPanel.Toggle);
+        button.interactable = true;
+        var label = button.GetComponentInChildren<TMP_Text>();
+        if (label != null) label.text = "Player Admin (F9)";
+        button.transform.SetSiblingIndex(below.transform.GetSiblingIndex() + 1);
+        if (button.transform.parent.GetComponent<UnityEngine.UI.LayoutGroup>() != null) return;
+
+        // ServerPanel has no layout group: place it one row below and grow the panel (top-left pivot) to fit.
+        var rect = (RectTransform)button.transform;
+        var belowRect = (RectTransform)below.transform;
+        float step = loadMapButton != null && startGameButton != null
+            ? Mathf.Abs(((RectTransform)startGameButton.transform).anchoredPosition.y
+                - ((RectTransform)loadMapButton.transform).anchoredPosition.y)
+            : belowRect.rect.height + 8f;
+        rect.anchorMin = belowRect.anchorMin;
+        rect.anchorMax = belowRect.anchorMax;
+        rect.pivot = belowRect.pivot;
+        rect.sizeDelta = belowRect.sizeDelta;
+        rect.anchoredPosition = belowRect.anchoredPosition + Vector2.down * step;
+        if (button.transform.parent is not RectTransform panel) return;
+        panel.sizeDelta += new Vector2(0f, step);
+        // Growing a top-pivoted panel drags children anchored at height fraction a down by (1-a)*step; undo that.
+        foreach (Transform child in panel)
+            if (child is RectTransform c && Mathf.Approximately(c.anchorMin.y, c.anchorMax.y))
+                c.anchoredPosition += Vector2.up * (1f - c.anchorMin.y) * step;
+    }
+
+    /// <summary>server_config.yml overrides the scene values; "-room NAME" and "-region CODE" on the command line win over both.</summary>
+    void ApplyCommandLineOverrides()
+    {
+        roomName = ServerConfig.String(ServerConfigKeys.ServerRoom, roomName).Trim();
+        region = ServerConfig.String(ServerConfigKeys.ServerRegion, region).Trim().ToLowerInvariant();
+        playerLimit = ServerConfig.Int(ServerConfigKeys.ServerPlayerLimit, playerLimit, 1, 16);
+        string room = ReadArg("-room"), reg = ReadArg("-region");
+        if (!string.IsNullOrWhiteSpace(room)) roomName = room.Trim();
+        if (!string.IsNullOrWhiteSpace(reg)) region = reg.Trim().ToLowerInvariant();
+        if (room != null || reg != null)
+            Debug.Log($"[ServerConnectionManager] Command line: room={roomName}, region={region}", this);
+    }
+
+    static string ReadArg(string name)
+    {
+        var args = Environment.GetCommandLineArgs();
+        for (int i = 0; i < args.Length - 1; i++)
+            if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase)) return args[i + 1];
+        return null;
     }
     async void Start() { if (startOnPlay) await StartServerAsync(); }
 
@@ -64,6 +130,8 @@ public sealed class ServerConnectionManager : MonoBehaviour
             // Fusion's persistence flag applies on all replicas, not just the server instance.
             await Runner.SpawnAsync(sessionStatePrefab, flags: NetworkSpawnFlags.DontDestroyOnLoad);
             if (Runner.Config.PeerMode == NetworkProjectConfig.PeerModes.Multiple) Runner.SetVisible(false);
+            // Hunters get their link now and wait on the viewer page until MainGame's CCTV host joins.
+            LiveStock.Streaming.ViewerLinks.AnnounceForSession(Runner.SessionInfo.Name);
             Status = "Lobby open. Waiting for players.";
             return true;
         }
@@ -92,12 +160,42 @@ public sealed class ServerConnectionManager : MonoBehaviour
         Runner.LoadScene(SceneRef.FromIndex(index), LoadSceneMode.Single);
     }
 
+    /// <summary>After a round ends, reopens the room and brings every connected player back to the Lobby.</summary>
+    [ContextMenu("Return to Lobby")]
+    public void ReturnToLobby()
+    {
+        var state = State;
+        if (IsBusy || Runner == null || !Runner.IsServer || state == null || !state.CanReturnToLobby) return;
+        int index = SceneUtility.GetBuildIndexByScenePath(NetworkSceneSettings.Current.LobbyScene);
+        if (index < 0) { Status = "Enable the Lobby scene in the build scene list."; return; }
+        // Edits to server_config.yml apply from the next round (room, region and tick rate need a restart).
+        ServerConfig.Reload();
+        if (!state.ResetToLobby()) return;
+        // Players who already left with "Return to Menu" can join again for the next round.
+        Runner.SessionInfo.IsOpen = true;
+        Status = "Returning to Lobby...";
+        Runner.LoadScene(SceneRef.FromIndex(index), LoadSceneMode.Single);
+    }
+
     /// <summary>Starts gameplay only after all connected players finish map loading.</summary>
     public void StartGame()
     {
         var state = State;
         if (IsBusy || state == null) return;
         state.TryStartRound();
+    }
+
+    public void HandlePrimaryAction()
+    {
+        var state = State;
+        if (IsBusy || state == null || Runner == null || !Runner.IsServer) return;
+        if (state.Phase == LobbySessionState.SessionPhase.Running)
+        {
+            var world = state.World;
+            if (world != null && world.CctvSource != null) world.CctvSource.TryLaunchAudienceVote(world);
+        }
+        else if (state.Phase == LobbySessionState.SessionPhase.Ended) ReturnToLobby();
+        else StartGame();
     }
 
     public async void StopServer() => await StopServerAsync();
@@ -116,14 +214,37 @@ public sealed class ServerConnectionManager : MonoBehaviour
             Status = state.Phase == LobbySessionState.SessionPhase.Lobby ? "Lobby - ready to load map."
                 : state.Phase == LobbySessionState.SessionPhase.LoadingMainGame ? "Loading MainGame..."
                 : state.Phase == LobbySessionState.SessionPhase.AwaitingStart ? "Map ready. Waiting for Start Game."
-                : state.Phase == LobbySessionState.SessionPhase.Ended ? "Round ended. Hunters win."
+                : state.Phase == LobbySessionState.SessionPhase.Ended
+                    ? (state.Winner == LobbySessionState.RoundWinner.VRPlayers ? "Round ended. VR players win." : "Round ended. Hunters win.")
+                        + "\nPress Back to Lobby for a new round."
                 : $"Game running. {state.ClockText}";
-        if (roomText != null) roomText.text = $"Room: {roomName} | Region: {region}";
+        string hunterUrl = LiveStock.Streaming.ViewerLinks.LastHunterUrl;
+        var keyboard = Keyboard.current;
+        if (hunterUrl != null && keyboard != null && keyboard.f8Key.wasPressedThisFrame)
+        {
+            GUIUtility.systemCopyBuffer = hunterUrl;
+            Debug.Log("[ServerConnectionManager] Hunter link copied to clipboard.", this);
+        }
+        if (roomText != null) roomText.text = $"Room: {roomName} | Region: {region}"
+            + (hunterUrl != null ? $"\nHunter link (F8 to copy): {hunterUrl}" : "");
         if (statusText != null) statusText.text = Status;
         if (playerCountText != null) playerCountText.text = state == null ? "Connected players: 0"
             : $"Connected players: {state.PlayerCount} | Loaded: {state.LoadedPlayers}/{state.PlayerCount}"
                 + (state.World != null ? $" | Avatars: {state.World.AvatarCount} | VR alive: {state.World.AliveVRPlayerCount}" : "");
         if (loadMapButton != null) loadMapButton.interactable = !IsBusy && state != null && state.CanLoadMap;
-        if (startGameButton != null) startGameButton.interactable = !IsBusy && state != null && state.CanStart;
+        bool running = state != null && state.Phase == LobbySessionState.SessionPhase.Running;
+        bool ended = state != null && state.Phase == LobbySessionState.SessionPhase.Ended;
+        if (startGameButton != null)
+        {
+            var cctv = running ? state.World?.CctvSource : null;
+            startGameButton.interactable = !IsBusy && (running ? cctv != null && cctv.CanLaunchAudienceVote
+                : ended ? state.CanReturnToLobby
+                : state != null && state.CanStart);
+        }
+        if (primaryActionLabel != null)
+        {
+            string label = running ? "Launch Vote" : ended ? "Back to Lobby" : "Start Game";
+            if (primaryActionLabel.text != label) primaryActionLabel.text = label;
+        }
     }
 }

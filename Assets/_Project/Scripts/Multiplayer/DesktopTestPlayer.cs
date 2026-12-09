@@ -39,7 +39,9 @@ public sealed class DesktopTestPlayer : MonoBehaviour
             {
                 Vector3 input = new Vector3((keys.dKey.isPressed?1:0)-(keys.aKey.isPressed?1:0),
                     (keys.eKey.isPressed?1:0)-(keys.qKey.isPressed?1:0), (keys.wKey.isPressed?1:0)-(keys.sKey.isPressed?1:0));
-                float speed = keys.leftShiftKey.isPressed || keys.rightShiftKey.isPressed ? moveSpeed * 2f : moveSpeed;
+                // The Server may override the prefab speed through server_config.yml (player.desktopMoveSpeed).
+                float baseSpeed = owner.State.DesktopMoveSpeed > 0f ? owner.State.DesktopMoveSpeed : moveSpeed;
+                float speed = keys.leftShiftKey.isPressed || keys.rightShiftKey.isPressed ? baseSpeed * 2f : baseSpeed;
                 transform.position += transform.rotation * Vector3.ClampMagnitude(input, 1f) * speed * Mathf.Min(Time.unscaledDeltaTime, .1f);
             }
         }

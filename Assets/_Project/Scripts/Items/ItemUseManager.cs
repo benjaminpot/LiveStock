@@ -23,8 +23,11 @@ namespace LiveStock.Items
         [SerializeField] private ItemProjectile crazyGunProjectile;
         [SerializeField, Min(0.01f)] private float crazyFireInterval = 0.2f;
 
+        [SerializeField, Min(0)] private int crazyShotCost = ItemUseState.DefaultCrazyShotCost;
+
         public const string CrazyGunItemId = ItemUseState.CrazyGunItemId;
-        public const int CrazyShotCost = ItemUseState.CrazyShotCost;
+        /// <summary>Money per crazy-gun shot for this round (Inspector value, or items.crazyShotCost).</summary>
+        public int CrazyShotCost => state?.CrazyShotCost ?? crazyShotCost;
         public ItemUseState.UseMode Mode => state?.Mode ?? ItemUseState.UseMode.Ended;
         public float CrazyFireInterval => crazyFireInterval;
         [SerializeField] private ProjectileBinding[] projectiles = {
@@ -33,6 +36,21 @@ namespace LiveStock.Items
             new ProjectileBinding("sniper"),
             new ProjectileBinding("bomb")
         };
+
+        internal static ProjectileModel VisualModel(string itemId) => itemId switch
+        {
+            "capture-ball" => ProjectileModel.CaptureBall, "bow" => ProjectileModel.Bow,
+            "sniper" => ProjectileModel.Sniper, "bomb" => ProjectileModel.Bomb,
+            CrazyGunItemId => ProjectileModel.CrazyGun, _ => ProjectileModel.None
+        };
+
+        internal ItemProjectile VisualPrefab(ProjectileModel model)
+        {
+            if (model == ProjectileModel.CrazyGun) return crazyGunProjectile;
+            foreach (var binding in projectiles)
+                if (VisualModel(binding.itemId) == model) return binding.prefab;
+            return null;
+        }
 
         public readonly struct ItemImpact
         {
@@ -150,6 +168,10 @@ namespace LiveStock.Items
 
         private bool TryInitialize(out string error)
         {
+            // server_config.yml overrides; the scene reloads every round, so the fallback is the Inspector value.
+            useCooldown = LiveStock.Config.ServerConfig.Float(LiveStock.Config.ServerConfigKeys.ItemsUseCooldown, useCooldown, 0f, 60f);
+            crazyFireInterval = LiveStock.Config.ServerConfig.Float(LiveStock.Config.ServerConfigKeys.ItemsCrazyFireInterval, crazyFireInterval, 0.01f, 60f);
+            crazyShotCost = LiveStock.Config.ServerConfig.Int(LiveStock.Config.ServerConfigKeys.ItemsCrazyShotCost, crazyShotCost, 0, 100_000_000);
             if (shopManager == null || !shopManager.isActiveAndEnabled || shopManager.ProductCount == 0)
             {
                 error = "Assign an initialized, enabled scene ShopManager before starting.";
@@ -209,7 +231,7 @@ namespace LiveStock.Items
             }
 
             state = new ItemUseState(itemIds, shopManager.TryConsumeItem, useCooldown,
-                shopManager.Wallet.TrySpendMoney, crazyFireInterval);
+                shopManager.Wallet.TrySpendMoney, crazyFireInterval, crazyShotCost);
             registrationItemId = itemIds[0];
             foreach (var binding in projectiles)
             {

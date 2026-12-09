@@ -1,0 +1,100 @@
+# =====================================================================
+# LiveStock Server 參數
+# ---------------------------------------------------------------------
+# 位置：Editor 放在專案根目錄；打包後放在 Server .exe 同一個資料夾。
+#       也可以用  -config 路徑  指定其他檔案（例如不同實驗用不同檔）。
+#
+# 寫法：
+#   - 值寫 default（或刪掉那一行）＝ 使用 Unity Inspector 上的設定。
+#   - 「目前」後面是現在 Inspector / prefab 上的值，方便對照。
+#   - 只能用空白縮排，不要用 Tab；# 後面是註解。
+#
+# 生效時機：
+#   - 大部分參數：每一回合開始時讀取。改完檔案後，在 Server 按
+#     「Back to Lobby」就會重新讀檔，下一回合生效，不用重開 Server。
+#   - server.* 與 network.*：只在 Server 啟動時讀取，改了要重開。
+#
+# 命令列覆寫（優先於本檔），例如：
+#   Server.exe -flow-server -npc.count 20 -player.maxSpeed 3
+#
+# Server log 會印出「[ServerConfig] … 覆寫 N 項」，列出實際生效的值。
+# 打錯 key 名稱會在 log 出現警告並忽略該行。
+# =====================================================================
+
+server:                         # ※ 改了要重開 Server
+  room: default                 # 目前 LIVESTOCK-DEV；房間名稱（命令列 -room 優先）
+  region: default               # 目前 asia；Photon 區域（命令列 -region 優先）
+  playerLimit: default          # 目前 4；房間人數上限，1–16
+
+network:                        # ※ 改了要重開 Server；影響「所有」網路物件，不只 NPC
+  tickRate: default             # 目前用 NetworkProjectConfig 的設定（Fusion 預設）。
+                                #   可用值：8 10 16 20 24 30 32 40 48 50 60 64 100 120 128
+                                #   越低越省頻寬/CPU，但動作越不平滑、判定越粗
+  serverSendInterval: default   # 目前 1；Server 每幾個 tick 送一次狀態（1 = 每 tick，2 = 減半）
+
+round:
+  durationSeconds: 300      # 目前 180；回合秒數，10–3600
+  requiredFruitCount: 4   # 目前 3；過關需要的真蘋果數，1–64
+  crazyModeSeconds: default     # 目前 60；瘋狂模式（蘋果收集完、門打開）倒數秒數，5–3600。
+                                #   進入瘋狂模式時回合計時直接重設為這個秒數，歸零＝獵人勝
+
+player:                         # 由 Server 同步給每個 Client
+  maxSpeed: 4             # 目前 2；VR 羊最高移動速度（公尺/秒），0–20
+  acceleration: default         # 目前 2.8；加速度（公尺/秒²）
+  deceleration: default         # 目前 3.8；減速度（公尺/秒²），也影響到點煞車
+  turnSpeed: default            # 目前 55；轉向速度（度/秒），同時套用到搖桿轉向
+  desktopMoveSpeed: default     # 目前 3；PC 測試玩家移動速度（Shift 為兩倍）
+
+apples:
+  total: 50                # 目前 30（MainGame）；隨機散布的蘋果總數，0–64，0 = 不生成
+  real: default                 # 目前 10（MainGame）；其中真蘋果數，其餘吃了變大便。
+                                #   會自動補到至少 round.requiredFruitCount 顆
+  minSpacing: default           # 目前 6.42（MainGame）；蘋果彼此最小距離（公尺），放不下會自動放寬
+  seed: default                 # 目前 0；蘋果位置亂數種子，0 = 每回合不同，其他值 = 固定位置
+  nearbyRadius: 5         # 目前 2；HUD「附近真蘋果」的偵測半徑（公尺）
+  fixedFakeCount: default       # 目前 0；場景固定位置蘋果（MapNetworkSetup Scene Objects）中的假蘋果數
+
+buff:                           # 吃蘋果獲得的能力
+  sprintDuration: default       # 目前 3；第 2 顆蘋果解鎖的衝刺持續秒數
+  sprintMultiplier: default     # 目前 1.8；衝刺速度倍率，1–10
+  invincibilityDuration: default    # 目前 3；護盾擋下致命一擊後的無敵秒數
+  escapeSprintDuration: default     # 目前 2；護盾破掉後自動逃跑衝刺秒數
+  escapeSprintMultiplier: default   # 目前 2；逃跑衝刺速度倍率，1–10
+
+npc:
+  count: 50                # 目前 35（MainGame，Group 的 Min/Max）；NPC 總數，0–200。
+                                #   有設定時取代場景上各 Group 的 Min/Max，平均隨機分配到各 Group
+  maxNetworked: default         # 目前 60；NPC 數量上限（count 會被限制在這個值以內）
+  seed: default                 # 目前 1049；NPC 位置亂數種子，0 = 每回合不同
+  minSpacing: default           # 目前 1.5；NPC 彼此最小距離（公尺）
+  spawnPerFrame: default        # 目前 4；每幀生成幾隻，越大開場越快但越容易卡頓
+  maxHealth: default            # 目前 1；NPC 血量（幾發打死）
+  respawnDelay: default         # 目前 3；NPC 被打倒後幾秒重生
+  thinkInterval: default        # 目前 1；NPC AI 每幾秒重新判斷需求。調大可降低 Server CPU，
+                                #   NPC 反應變慢（這是 NPC 專屬的負載旋鈕，network.tickRate 是全域的）
+  hungerPerSecond: default      # 目前 0.28；飢餓值每秒增加量（越大越常去吃草）
+  thirstPerSecond: default      # 目前 0.42；口渴值每秒增加量（越大越常去喝水）
+  skinWeights: default          # 目前用各 SheepSkin asset 的 NpcWeight（white 55, cream 25, dark 12, goat_white 4, goat_dark 4）。
+                                #   覆寫範例："white:60, cream:30, dark:10"；沒寫到的外觀權重為 0（NPC 不會出現）。
+                                #   玩家能選的外觀最好都保留權重，否則選了它的玩家會很顯眼
+
+economy:                        # 獵人（網頁觀眾）的錢
+  initialBalance: default       # 目前 0；開局金額
+  incomePerSecond: default      # 目前 10000；每秒收入
+
+items:
+  crazyShotCost: default        # 目前 100；連發槍每發扣款（會同步到網頁）
+  useCooldown: default          # 目前 0.2；一般道具使用冷卻秒數（網頁端按鍵節奏仍是 0.2 秒）
+  crazyFireInterval: default    # 目前 0.2；連發槍每發間隔秒數（會同步到網頁）
+
+audience:                       # 觀眾投票
+  votingSeconds: default        # 目前 15；每次投票開放秒數
+  roundIntervalSeconds: default # 目前 60；兩次投票之間的間隔秒數
+  disruptionSeconds: default    # 目前 5；投票通過「畫面模糊」時持續秒數
+
+cctv:                           # 監視器過熱
+  heatLimit: default            # 目前 100；過熱上限
+  heatPerViewer: default        # 目前 5；每位觀眾每秒增加的熱度
+  coolingRate: default          # 目前 10；沒人看時每秒降溫
+  recoveryDuration: default     # 目前 10；過熱後恢復秒數
+  switchCooldown: default       # 目前 3；切換監視器冷卻秒數

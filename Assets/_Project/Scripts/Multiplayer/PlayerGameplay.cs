@@ -18,10 +18,17 @@ public sealed class PlayerGameplay : MonoBehaviour
     private UnityEngine.UI.Image[] appleIcons;
     [SerializeField, Tooltip("The existing Locomotor's body capsule, not a hand collider.")]
     private CapsuleCollider body;
+    [SerializeField, Tooltip("Optional dedicated HUD text for the nearby real-apple count. " +
+        "When empty, the count is appended to the state text.")]
+    private TMP_Text nearbyAppleText;
     [SerializeField] private WarningEyeController warningPrefab;
     [SerializeField, Tooltip("Black silhouette sprite shown on the shield ability's colored backing.")]
     private Sprite shieldIcon;
     private WarningEyeController cctvWarning;
+    private CrazyModeUI crazyModeUi;
+    private bool playerUiBound;
+    private bool warningFromRig;
+    private AppleLoadingAnimation fruitWaitAnimation;
     private ConnectionManager owner;
     private DesktopTestPlayer desktop;
     private string feedback;
@@ -33,9 +40,7 @@ public sealed class PlayerGameplay : MonoBehaviour
     private NetworkWorld previousWorld;
     private bool eliminated;
     private Canvas vrGameplayCanvas;
-    private bool vrGameplayCanvasWasEnabled;
     private bool roundResultHidden;
-    private bool roundResultCanvasWasEnabled;
     [Header("Apple Ability HUD")]
     [SerializeField, Min(16f)] private float abilityIconSize = 64f;
     [SerializeField, Min(0f)] private float abilityIconSpacing = 16f;
@@ -102,7 +107,9 @@ public sealed class PlayerGameplay : MonoBehaviour
     void Awake()
     {
         owner = GetComponent<ConnectionManager>();
-        if (warningPrefab != null && !owner.IsDesktop)
+        // VR rigs carry WarningUI / CrazyModeCanvas inside Player_UI (bound lazily in BindPlayerUi);
+        // the prefab is only a fallback for the camera-based VR preview.
+        if (warningPrefab != null && !owner.IsDesktop && owner.IsVRPreview)
         {
             var eye = owner.IsVRPreview ? owner.PreviewCamera.transform : GetComponent<VRClientPoseSource>().HeadAnchor;
             cctvWarning = Instantiate(warningPrefab, eye, false);
@@ -135,25 +142,28 @@ public sealed class PlayerGameplay : MonoBehaviour
         hoverFrame = Time.frameCount;
     }
 
-    /// <summary>Checks the original apple range before asking the server to collect the selected fruit.</summary>
-    /// <returns>True when a request was sent; collection is confirmed later by the server.</returns>
-    public bool TryCollect(FruitPickup fruit)
-    {
-        if (!CanInteract) { ShowFeedback("等待遊戲開始"); return false; }
-        if (fruit == null || fruit.Object == null || !fruit.Object.IsValid || fruit.Runner != owner.Runner || fruit.IsCollected)
-            return false;
-        if (!fruit.IsNearby(ReadBody())) { ShowFeedback("請靠近蘋果"); return false; }
-        ShowFeedback("等待伺服器確認…");
-        NetworkWorld.For(owner.Runner).RequestCollect(fruit);
-        return true;
-    }
-
     /// <summary>Shows a short-lived action result in the user's Player_UI/state field.</summary>
     public void ShowFeedback(string message)
     {
         feedback = message;
         feedbackUntil = Time.unscaledTime + 2f;
         owner.SetGameplayFeedback(message);
+    }
+
+    /// <summary>Server admin rescue: moves this client's own rig (or desktop player) to the given feet pose.</summary>
+    public void ApplyServerTeleport(Vector3 position, Quaternion rotation)
+    {
+        if (owner == null) return;
+        if (owner.IsDesktop)
+        {
+            if (desktop == null) desktop = GetComponentInChildren<DesktopTestPlayer>(true);
+            if (desktop != null) desktop.transform.SetPositionAndRotation(position, rotation);
+            return;
+        }
+        if (owner.LocalVRRig == null) return;
+        if (localLocomotion == null) localLocomotion = owner.LocalVRRig.GetComponent<SheepArmSwingLocomotion>();
+        if (localLocomotion != null) localLocomotion.TeleportTo(position, rotation);
+        else owner.LocalVRRig.transform.SetPositionAndRotation(position, rotation);
     }
 
     public void MarkEliminated()
@@ -163,34 +173,38 @@ public sealed class PlayerGameplay : MonoBehaviour
         feedbackUntil = 0;
         hovered = null;
         hoverFrame = -1;
-        if (vrGameplayCanvas != null)
-        {
-            vrGameplayCanvasWasEnabled = vrGameplayCanvas.enabled;
-            vrGameplayCanvas.enabled = false;
-        }
+        ApplyGameplayCanvasVisibility();
     }
 
     public void ResetEliminated()
     {
-        bool wasEliminated = eliminated;
         eliminated = false;
         feedbackUntil = 0;
-        if (wasEliminated && vrGameplayCanvas != null) vrGameplayCanvas.enabled = vrGameplayCanvasWasEnabled;
+        ApplyGameplayCanvasVisibility();
     }
 
     public void HideForRoundResult()
     {
-        if (roundResultHidden || vrGameplayCanvas == null) return;
         roundResultHidden = true;
-        roundResultCanvasWasEnabled = vrGameplayCanvas.enabled;
-        vrGameplayCanvas.enabled = false;
+        ApplyGameplayCanvasVisibility();
     }
 
     public void RestoreRoundResult()
     {
-        if (!roundResultHidden) return;
         roundResultHidden = false;
-        if (vrGameplayCanvas != null) vrGameplayCanvas.enabled = roundResultCanvasWasEnabled;
+        ApplyGameplayCanvasVisibility();
+    }
+
+    /// <summary>
+    /// Player_UI is hidden while eliminated or showing the round result, and visible otherwise.
+    /// Derived from both flags (instead of each caller saving/restoring the previous enabled state)
+    /// so a new round restores the UI regardless of the order the reset calls arrive in.
+    /// </summary>
+    void ApplyGameplayCanvasVisibility()
+    {
+        if (vrGameplayCanvas == null) return;
+        bool visible = !eliminated && !roundResultHidden;
+        if (vrGameplayCanvas.enabled != visible) vrGameplayCanvas.enabled = visible;
     }
 
     void Update()
@@ -205,23 +219,19 @@ public sealed class PlayerGameplay : MonoBehaviour
         var ray = desktop.ViewCamera.ViewportPointToRay(new Vector3(.5f, .5f));
         if (!owner.Runner.GetPhysicsScene().Raycast(ray.origin, ray.direction, out var hit, 5f, ~0, QueryTriggerInteraction.Ignore)) return;
         var fruit = hit.collider.GetComponentInParent<FruitPickup>();
-        if (fruit == null) return;
-        OfferTarget(fruit);
-        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) TryCollect(fruit);
+        if (fruit != null) OfferTarget(fruit);
     }
 
     /// <summary>Updates the original icons and status text from this room's replicated apple progress.</summary>
     void LateUpdate()
     {
-        if (cctvWarning != null)
-        {
-            var avatar = CanInteract ? VRNetworkAvatar.LocalFor(owner.Runner) : null;
-            cctvWarning.SetDetected(avatar != null && avatar.IsSpottedByCCTV);
-        }
         var world = owner.IsConnected ? NetworkWorld.For(owner.Runner) : null;
         var marker = owner.IsConnected ? FlowSceneMarker.For(owner.Runner) : null;
+        var round = owner.State;
         bool inBuffGame = !owner.IsDesktop && marker != null && marker.Stage == 2
-            && owner.State != null && owner.State.Phase == LobbySessionState.SessionPhase.Running;
+            && round != null && round.Phase == LobbySessionState.SessionPhase.Running;
+        UpdateMainGameUi(inBuffGame, world, round);
+        UpdateFruitWaitAnimation(round == null || round.Phase != LobbySessionState.SessionPhase.Running);
         if (inBuffGame) EnsureAbilityHud();
         else
         {
@@ -239,11 +249,9 @@ public sealed class PlayerGameplay : MonoBehaviour
             hovered = null;
             hoverFrame = -1;
         }
-        int required = world != null ? world.RequiredFruitCount : (appleIcons != null ? appleIcons.Length : 3);
+        int required = world != null ? world.RequiredFruitCount : DefaultAppleIconCount;
         int count = world != null ? world.CollectedFruitCount : 0;
-        if (appleIcons != null)
-            for (int i = 0; i < appleIcons.Length; i++) if (appleIcons[i] != null)
-                appleIcons[i].gameObject.SetActive(i < required - count);
+        UpdateAppleIcons(required, count);
         // Every client responds to replicated progress, including collection by another player.
         if (world != null && previousRequired > 0 && required > previousRequired)
             ShowFeedback($"觀眾追加一顆蘋果！　{count}/{required}");
@@ -257,13 +265,180 @@ public sealed class PlayerGameplay : MonoBehaviour
             : Time.unscaledTime < feedbackUntil ? feedback
             : !CanInteract ? "等待遊戲開始"
             : hoverFrame >= Time.frameCount - 1 && hovered != null && !hovered.IsCollected
-                ? hovered.IsNearby(ReadBody()) ? $"按扳機收集蘋果　{count}/{required}" : $"請靠近蘋果　{count}/{required}"
-                : $"瞄準蘋果　{count}/{required}";
-        if (!eliminated && owner != null && !owner.IsDesktop && world != null
-            && owner.State != null && owner.State.Phase == LobbySessionState.SessionPhase.Running)
-            message += $"　·　存活 {world.AliveVRPlayerCount} 人　·　{owner.State.ClockText}";
-        if (stateText != null) stateText.text = message;
-        owner.SetGameplayFeedback(message);
+                ? hovered.IsNearby(ReadBody())
+                    ? $"{(owner.IsDesktop ? "按住 F" : "低頭")}吃蘋果（{hovered.EatSeconds:0} 秒）　{count}/{required}"
+                    : $"請靠近蘋果　{count}/{required}"
+                : $"尋找蘋果　{count}/{required}";
+        bool running = !eliminated && world != null && owner.State != null
+            && owner.State.Phase == LobbySessionState.SessionPhase.Running;
+        // During crazy mode the CrazyModeCanvas countdown shows the round clock, so it is not repeated here.
+        bool crazyClockShown = crazyModeUi != null && crazyModeUi.IsCountdownVisible;
+        string info = "";
+        if (running && !owner.IsDesktop)
+            info = crazyClockShown ? $"存活 {world.AliveVRPlayerCount} 人"
+                : $"存活 {world.AliveVRPlayerCount} 人　·　剩餘 {owner.State.ClockText}";
+        string nearby = running
+            ? $"附近 {world.NearbyAppleRadius:0.#}m 內真蘋果：{world.NearbyRealAppleCountFor(owner.Runner.LocalPlayer)} 顆" : "";
+        if (nearby.Length > 0) info = info.Length > 0 ? info + "\n" + nearby : nearby;
+        string full = info.Length > 0 ? message + "\n" + info : message;
+        if (nearbyAppleText != null)
+        {
+            // Separate lines: status above, round info / nearby apples below, apple icons at the bottom.
+            nearbyAppleText.text = info;
+            if (stateText != null) stateText.text = message;
+        }
+        else if (stateText != null) stateText.text = full;
+        owner.SetGameplayFeedback(full);
+    }
+
+    const int DefaultAppleIconCount = 3;
+    [Header("Apple Counter HUD")]
+    [SerializeField, Min(1f), Tooltip("Apple icon size in FruitCounter units.")]
+    private float appleIconSize = 90f;
+    [SerializeField, Min(0f), Tooltip("Gap between apple icons in FruitCounter units.")]
+    private float appleIconGap = 12f;
+    [SerializeField, Min(100f), Tooltip("Maximum row width for the apple icons; icons shrink to fit when the goal is large.")]
+    private float appleRowMaxWidth = 600f;
+    private int laidOutAppleIcons = -1;
+
+    /// <summary>
+    /// Shows one icon per remaining apple. The prefab has three icons; extra ones are cloned so a round
+    /// configured with more apples (or an audience bonus apple) shows the real goal.
+    /// </summary>
+    void UpdateAppleIcons(int required, int collected)
+    {
+        if (appleIcons == null || appleIcons.Length == 0 || appleIcons[0] == null) return;
+        bool waiting = fruitWaitAnimation != null && fruitWaitAnimation.enabled;
+        int wanted = waiting ? DefaultAppleIconCount : Mathf.Max(required, DefaultAppleIconCount);
+        if (appleIcons.Length < wanted)
+        {
+            var template = appleIcons[appleIcons.Length - 1];
+            var list = new System.Collections.Generic.List<Image>(appleIcons);
+            while (list.Count < wanted)
+            {
+                var clone = Instantiate(template, template.transform.parent, false);
+                clone.name = "Apple" + (list.Count + 1);
+                clone.color = Color.white;
+                list.Add(clone);
+            }
+            appleIcons = list.ToArray();
+        }
+        int shown = waiting ? Mathf.Min(DefaultAppleIconCount, appleIcons.Length) : Mathf.Max(0, required - collected);
+        int slots = waiting ? DefaultAppleIconCount : Mathf.Max(1, required);
+        if (slots != laidOutAppleIcons) LayoutAppleIcons(slots);
+        for (int i = 0; i < appleIcons.Length; i++)
+            if (appleIcons[i] != null && appleIcons[i].gameObject.activeSelf != (i < shown))
+                appleIcons[i].gameObject.SetActive(i < shown);
+    }
+
+    /// <summary>Right-aligned row anchored to FruitCounter's bottom-right; Apple1 is the right-most icon.</summary>
+    void LayoutAppleIcons(int slots)
+    {
+        laidOutAppleIcons = slots;
+        float step = Mathf.Min(appleIconSize + appleIconGap, appleRowMaxWidth / Mathf.Max(1, slots));
+        float size = Mathf.Min(appleIconSize, step * appleIconSize / (appleIconSize + appleIconGap));
+        for (int i = 0; i < appleIcons.Length; i++)
+        {
+            if (appleIcons[i] == null) continue;
+            var rect = appleIcons[i].rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(1f, 0f);
+            rect.pivot = new Vector2(1f, 0f);
+            rect.sizeDelta = Vector2.one * size;
+            rect.anchoredPosition = new Vector2(-i * step, 0f);
+        }
+    }
+
+    void BindPlayerUi()
+    {
+        if (playerUiBound || owner.IsDesktop || owner.LocalVRRig == null) return;
+        playerUiBound = true;
+        var eye = owner.LocalVRRig.GetComponentInChildren<WarningEyeController>(true);
+        if (eye != null) { cctvWarning = eye; warningFromRig = true; }
+        crazyModeUi = owner.LocalVRRig.GetComponentInChildren<CrazyModeUI>(true);
+        // Build the hidden crazy-mode texts now: the CJK font atlas is dynamic, and generating its glyphs the
+        // first time the warning panel appears caused a visible hitch on the headset when crazy mode began.
+        if (crazyModeUi != null)
+            foreach (var text in crazyModeUi.GetComponentsInChildren<TMP_Text>(true))
+                text.ForceMeshUpdate(ignoreActiveState: true, forceTextReparsing: true);
+
+        // The scene's old stateText / appleIcons references were lost when Player_UI moved into the sheep
+        // prefab, so bind FruitCounter's "state" text and Apple1-3 icons from the rig when unassigned.
+        var counter = owner.LocalVRRig.GetComponentInChildren<AppleLoadingAnimation>(true);
+        if (counter != null)
+        {
+            fruitWaitAnimation = counter;
+            if (stateText == null)
+            {
+                foreach (var text in counter.GetComponentsInChildren<TMP_Text>(true))
+                    if (text.gameObject.name == "state") { stateText = text; break; }
+                if (stateText != null)
+                {
+                    vrGameplayCanvas = stateText.GetComponentInParent<Canvas>();
+                    if (VRGameplayFont.Asset != null) stateText.font = VRGameplayFont.Asset;
+                    ApplyGameplayCanvasVisibility();
+                }
+            }
+            if (nearbyAppleText == null)
+            {
+                foreach (var text in counter.GetComponentsInChildren<TMP_Text>(true))
+                    if (text.gameObject.name == "info") { nearbyAppleText = text; break; }
+                if (nearbyAppleText != null && VRGameplayFont.Asset != null) nearbyAppleText.font = VRGameplayFont.Asset;
+            }
+            if (appleIcons == null || appleIcons.Length == 0 || appleIcons[0] == null)
+            {
+                var icons = new System.Collections.Generic.List<Image>();
+                for (int i = 1; i <= 3; i++)
+                {
+                    var child = counter.transform.Find("Apple" + i);
+                    var img = child != null ? child.GetComponent<Image>() : null;
+                    if (img != null) icons.Add(img);
+                }
+                if (icons.Count > 0) appleIcons = icons.ToArray();
+            }
+        }
+        if (localLocomotion == null) localLocomotion = owner.LocalVRRig.GetComponent<SheepArmSwingLocomotion>();
+        if (localHeadAnchor == null) localHeadAnchor = GetComponent<VRClientPoseSource>()?.HeadAnchor;
+    }
+
+    /// <summary>The apple "loading" pulse is only for the waiting state; in-game the icons show collection progress.</summary>
+    void UpdateFruitWaitAnimation(bool waiting)
+    {
+        if (fruitWaitAnimation == null || fruitWaitAnimation.enabled == waiting) return;
+        fruitWaitAnimation.enabled = waiting;
+        if (!waiting && appleIcons != null)
+            foreach (var icon in appleIcons) if (icon != null) icon.color = Color.white;
+    }
+
+    /// <summary>WarningUI and CrazyModeCanvas stay hidden outside MainGame; the crazy canvas appears with crazy mode.</summary>
+    void UpdateMainGameUi(bool inMainGame, NetworkWorld world, LobbySessionState round)
+    {
+        BindPlayerUi();
+        if (cctvWarning != null)
+        {
+            var warningRoot = cctvWarning.gameObject;
+            // The rig's own WarningUI follows MainGame; the VR-preview fallback stays always active.
+            if (warningFromRig && warningRoot.activeSelf != inMainGame) warningRoot.SetActive(inMainGame);
+            if (warningRoot.activeInHierarchy)
+            {
+                var avatar = CanInteract ? VRNetworkAvatar.LocalFor(owner.Runner) : null;
+                cctvWarning.SetDetected(avatar != null && avatar.IsSpottedByCCTV);
+            }
+        }
+        if (crazyModeUi != null)
+        {
+            var crazyRoot = crazyModeUi.gameObject;
+            bool crazy = inMainGame && world != null && world.GatesOpening;
+            if (crazy)
+            {
+                if (!crazyRoot.activeSelf) crazyRoot.SetActive(true);
+                crazyModeUi.ShowCrazyMode(round);
+            }
+            else if (crazyRoot.activeSelf)
+            {
+                crazyModeUi.ResetUI();
+                crazyRoot.SetActive(false);
+            }
+        }
     }
 
     /// <summary>Applies the owner-only ability snapshot sent after server-confirmed changes.</summary>
@@ -517,10 +692,21 @@ public sealed class PlayerGameplay : MonoBehaviour
         return text;
     }
 
+    /// <summary>Copies the Server's replicated player tuning (server_config.yml) onto the local VR locomotion.</summary>
+    void ApplyServerPlayerTuning()
+    {
+        if (localLocomotion == null || owner == null || !owner.IsConnected) return;
+        var state = owner.State;
+        if (state == null || state.Object == null || !state.Object.IsValid) return;
+        localLocomotion.SetServerTuning(state.PlayerMaxSpeed, state.PlayerAcceleration,
+            state.PlayerDeceleration, state.PlayerTurnSpeed);
+    }
+
     void UpdateAbilityHud()
     {
         if (localLocomotion == null && owner != null && owner.LocalVRRig != null)
             localLocomotion = owner.LocalVRRig.GetComponent<SheepArmSwingLocomotion>();
+        ApplyServerPlayerTuning();
         float now = Time.unscaledTime;
         bool activeSprint = now < sprintEndsAt;
         bool activeEscape = now < escapeSprintEndsAt;

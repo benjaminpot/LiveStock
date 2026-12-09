@@ -56,6 +56,7 @@ public sealed class VRNetworkAvatar : NetworkBehaviour
         // Runner visibility may re-enable Renderers when switching views; keep the owner's duplicate hidden.
         foreach (var visual in GetComponentsInChildren<Renderer>(true))
             visual.forceRenderingOff = Object.InputAuthority == Runner.LocalPlayer;
+        PlayerNameTag.AttachTo(this);
     }
 
     public override void Despawned(NetworkRunner runner, bool hasState)

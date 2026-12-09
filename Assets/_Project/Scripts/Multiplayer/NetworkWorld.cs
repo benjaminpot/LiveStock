@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Fusion;
 using UnityEngine;
+using LiveStock.Config;
+using LiveStock.Items;
 
 /// <summary>Server-owned player registry, avatar lifetime and pose routing for one room.</summary>
 [DisallowMultipleComponent]
@@ -12,6 +14,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     NetworkObject desktopAvatarPrefab;
     [SerializeField, Tooltip("VR sheep registered in Fusion's prefab table. Created even without tracking.")]
     NetworkObject vrAvatarPrefab;
+    [SerializeField] ItemUseManager projectileVisualCatalog;
     [System.Serializable]
     public sealed class SceneSpawn
     {
@@ -19,12 +22,18 @@ public sealed class NetworkWorld : NetworkBehaviour
         [Tooltip("Offset relative to the MainGame player spawn point.")]
         public Vector3 Offset;
     }
-    private const int StartingFruitGoal = 3;
+    private const int DefaultStartingFruitGoal = 3;
+    // Effective per-round rules: Inspector values overridden by server_config.yml (see ApplyServerConfig).
+    int startingFruitGoal = DefaultStartingFruitGoal;
+    float activeSprintDuration, activeSprintMultiplier, activeInvincibilityDuration,
+        activeEscapeSprintDuration, activeEscapeSprintMultiplier;
     readonly List<NetworkObject> spawnedSceneObjects = new();
 
     sealed class PlayerEntry
     {
         public bool IsVR;
+        public string DisplayName;
+        public int SkinIndex; // Validated sheep skin from the connection token (VR players).
         public bool Eliminated;
         public int Stage;
         public bool Spawning;
@@ -42,12 +51,32 @@ public sealed class NetworkWorld : NetworkBehaviour
         public TickTimer SprintTimer;
         public TickTimer InvincibilityTimer;
         public TickTimer EscapeSprintTimer;
+    
+        public bool HasHead;
+        public Vector3 HeadPosition, HeadForward;
+
+        // Server admin rescue bookkeeping (never replicated).
+        public bool HasStillAnchor;
+        public Vector3 StillAnchor;
+        public float StillSince;
+        public bool AdminTeleportPending;
+        public Vector3 AdminTeleportTarget;
+        public TickTimer AdminTeleportTimer;
     }
+
+    [Header("Apples")]
+    [SerializeField, Min(0.1f), Tooltip("Horizontal radius, in metres, for each player's nearby real-apple count.")]
+    float nearbyAppleRadius = 2f;
+    readonly List<FruitPickup> apples = new();
+    readonly Dictionary<FruitPickup, PlayerRef> eaters = new();
+    readonly List<PlayerRef> staleNearby = new();
 
     readonly Dictionary<PlayerRef, PlayerEntry> players = new();
     readonly List<PlayerRef> departed = new();
     LobbySessionState state;
     CCTVViewSwitcher cctv;
+    FlowSceneMarker visualSceneMarker;
+    CrazyModeLightingController sceneLightingController;
     int sceneGeneration;
     bool npcsStarted;
     NetworkEscapeGate[] escapeGates;
@@ -56,7 +85,82 @@ public sealed class NetworkWorld : NetworkBehaviour
     [Networked] public int CollectedFruitCount { get; private set; }
     [Networked] public int RequiredFruitCount { get; private set; }
     [Networked] public int AliveVRPlayerCount { get; private set; }
+    /// <summary>Real, uneaten apples within <see cref="NearbyAppleRadius"/> of each player, computed by the Server.</summary>
+    [Networked, Capacity(32)] NetworkDictionary<PlayerRef, byte> NearbyRealApples => default;
+    /// <summary>
+    /// Server-chosen spawn slot per player for the current scene: a random point from
+    /// <see cref="FlowSceneMarker.RandomSpawnPoints"/>, or the lowest free place in the line when the scene has none.
+    /// Slots (not PlayerIds) keep the line compact after players leave and rejoin with new, larger PlayerIds.
+    /// </summary>
+    [Networked, Capacity(16)] NetworkDictionary<PlayerRef, byte> SpawnSlots => default;
+    readonly List<int> freeSpawnSlots = new();
+    /// <summary>Server-validated display name per connected player; outlives avatar respawns between stages.</summary>
+    [Networked, Capacity(16)] NetworkDictionary<PlayerRef, NetworkString<_32>> PlayerNames => default;
+
+    /// <summary>Returns a player's replicated name, or "" before the Server registers it.</summary>
+    public string DisplayNameFor(PlayerRef player)
+        => Object != null && Object.IsValid && PlayerNames.TryGet(player, out var name) ? name.ToString() : string.Empty;
+    // The standard two hunters can have at most 60 shots flying (6 s at 0.2 s per shot).
+    [Networked, Capacity(64)] NetworkDictionary<int, ProjectileFlightState> ProjectileFlights => default;
+    readonly Dictionary<int, (ItemProjectile projectile, ProjectileModel model)> projectileSources = new();
+    int nextProjectileId;
+    bool warnedProjectileCapacity;
+    ProjectileFlightViews projectileViews;
+    /// <summary>Set by the crazy-mode flow through <see cref="OpenEscapeGatesAsServer"/>; drives the gate guide arrow.</summary>
+    [Networked] public NetworkBool EscapeGatesOpen { get; private set; }
     public bool MissionComplete => RequiredFruitCount > 0 && CollectedFruitCount >= RequiredFruitCount;
+    /// <summary>Server-chosen nearby-apple radius, replicated so the client HUD shows the radius actually used.</summary>
+    [Networked] float NearbyRadius { get; set; }
+    public float NearbyAppleRadius => Object != null && Object.IsValid && NearbyRadius > 0f ? NearbyRadius : nearbyAppleRadius;
+
+    /// <summary>Returns the replicated nearby real-apple count for one player (0 when unknown).</summary>
+    public int NearbyRealAppleCountFor(PlayerRef player)
+        => Object != null && Object.IsValid && NearbyRealApples.TryGet(player, out var count) ? count : 0;
+
+    /// <summary>Returns the replicated random spawn slot for one player, or -1 before the Server assigns it.</summary>
+    public int SpawnSlotFor(PlayerRef player)
+        => Object != null && Object.IsValid && SpawnSlots.TryGet(player, out var slot) ? slot : -1;
+
+    /// <summary>Server: gives every active player a distinct slot (random point, or lowest free line place).</summary>
+    void EnsureSpawnSlots(FlowSceneMarker marker)
+    {
+        if (!Object.HasStateAuthority || marker == null || Runner.IsSceneManagerBusy) return;
+        int count = marker.RandomSpawnCount;
+        foreach (var player in Runner.ActivePlayers)
+        {
+            if (SpawnSlots.ContainsKey(player) || SpawnSlots.Count >= SpawnSlots.Capacity) continue;
+            freeSpawnSlots.Clear();
+            // Prefer unused scene points; only past the point count do slots wrap with an offset.
+            int range = Mathf.Max(count, SpawnSlots.Count + 1);
+            for (int slot = 0; slot < range; slot++)
+            {
+                bool used = false;
+                foreach (var pair in SpawnSlots) if (pair.Value == slot) { used = true; break; }
+                if (!used) freeSpawnSlots.Add(slot);
+            }
+            SpawnSlots.Set(player, (byte)freeSpawnSlots[count > 0 ? Random.Range(0, freeSpawnSlots.Count) : 0]);
+        }
+    }
+
+    /// <summary>Server start pose for a player's avatar in the marker's scene.</summary>
+    void GetSpawnPose(PlayerRef player, PlayerEntry entry, FlowSceneMarker marker, out Vector3 position, out Quaternion rotation)
+    {
+        if (!entry.IsVR)
+        {
+            position = marker.VRSpawnPoint.position;
+            rotation = marker.VRSpawnPoint.rotation;
+            return;
+        }
+        EnsureSpawnSlots(marker);
+        marker.GetVRSpawnPose(player.PlayerId, SpawnSlotFor(player), out position, out rotation);
+    }
+
+    /// <summary>Server-only entry for the crazy-mode flow: opens the escape gates for every VR guide arrow.</summary>
+    [ContextMenu("測試/開啟逃生門指示")]
+    public void OpenEscapeGatesAsServer()
+    {
+        if (Object != null && Object.IsValid && Object.HasStateAuthority) EscapeGatesOpen = true;
+    }
 
     [Header("Apple Buff Rules")]
     [SerializeField, Min(0f), Tooltip("Active sprint duration after a player's second apple.")]
@@ -72,7 +176,19 @@ public sealed class NetworkWorld : NetworkBehaviour
 
     public override void Spawned()
     {
-        if (Object.HasStateAuthority) { RequiredFruitCount = StartingFruitGoal; AliveVRPlayerCount = 0; }
+        if (Object.HasStateAuthority) { ApplyServerConfig(); RequiredFruitCount = startingFruitGoal; AliveVRPlayerCount = 0; }
+    }
+
+    /// <summary>Server: reads this round's rules. Called on spawn and before every scene load.</summary>
+    void ApplyServerConfig()
+    {
+        startingFruitGoal = ServerConfig.Int(ServerConfigKeys.RoundRequiredFruitCount, DefaultStartingFruitGoal, 1, 64);
+        NearbyRadius = ServerConfig.Float(ServerConfigKeys.ApplesNearbyRadius, nearbyAppleRadius, 0.1f, 100f);
+        activeSprintDuration = ServerConfig.Float(ServerConfigKeys.BuffSprintDuration, sprintDuration, 0f, 60f);
+        activeSprintMultiplier = ServerConfig.Float(ServerConfigKeys.BuffSprintMultiplier, sprintSpeedMultiplier, 1f, 10f);
+        activeInvincibilityDuration = ServerConfig.Float(ServerConfigKeys.BuffInvincibilityDuration, invincibilityDuration, 0f, 60f);
+        activeEscapeSprintDuration = ServerConfig.Float(ServerConfigKeys.BuffEscapeSprintDuration, escapeSprintDuration, 0f, 60f);
+        activeEscapeSprintMultiplier = ServerConfig.Float(ServerConfigKeys.BuffEscapeSprintMultiplier, escapeSprintSpeedMultiplier, 1f, 10f);
     }
     [Header("Runtime diagnostics")]
     [SerializeField, Tooltip("Number of accepted input samples on this Server. Client replicas keep their own zero counter.")]
@@ -90,6 +206,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     void Awake() => state = GetComponent<LobbySessionState>();
 
     internal void SetCctvSource(CCTVViewSwitcher source) => cctv = source;
+    internal CCTVViewSwitcher CctvSource => cctv;
 
     /// <summary>Looks up the server-owned avatar belonging to an authenticated player.</summary>
     public bool TryGetPlayer(PlayerRef player, out NetworkObject avatar)
@@ -106,6 +223,7 @@ public sealed class NetworkWorld : NetworkBehaviour
         {
             entry = new PlayerEntry { IsVR = isVR };
             players.Add(player, entry);
+            AssignDisplayName(player, entry);
         }
         if (entry.IsVR != isVR) return false;
         bool changedStage = entry.Stage != stage;
@@ -115,12 +233,47 @@ public sealed class NetworkWorld : NetworkBehaviour
         var spawn = marker != null ? marker.VRSpawnPoint : null;
         if (changedStage && entry.Avatar != null && spawn != null)
         {
-            Vector3 position = entry.IsVR ? marker.VRSpawnPosition(player.PlayerId) : spawn.position;
-            entry.Avatar.GetComponent<NetworkTransform>().Teleport(position, spawn.rotation);
+            GetSpawnPose(player, entry, marker, out var position, out var rotation);
+            entry.Avatar.GetComponent<NetworkTransform>().Teleport(position, rotation);
             entry.Avatar.GetComponent<NetworkTargetPose>()?.ResetPose();
         }
         EnsureAvatar(player, entry);
         return true;
+    }
+
+    /// <summary>Server: validates the name the client sent in its connection token and makes it unique in the room.</summary>
+    void AssignDisplayName(PlayerRef player, PlayerEntry entry)
+    {
+        string requested = PlayerDisplayName.FromToken(Runner.GetPlayerConnectionToken(player), out int skin);
+        var skins = LiveStock.Skins.SheepSkinCatalog.Load();
+        // Only skins offered in the menu are accepted; anything else (old client, tampered token) gets the default.
+        entry.SkinIndex = skins == null ? 0 : skins.IsPlayerSelectable(skin) ? skin : skins.SafeDefault;
+        if (string.IsNullOrEmpty(requested)) requested = $"Sheep-{player.PlayerId}";
+        requested = FitNetworkName(requested, 26); // Leaves room for a " (16)" suffix within NetworkString<_32>.
+        string unique = requested;
+        for (int n = 2; players.Values.Any(p => p != entry && string.Equals(p.DisplayName, unique,
+            System.StringComparison.OrdinalIgnoreCase)); n++)
+            unique = $"{requested} ({n})";
+        entry.DisplayName = unique;
+        if (PlayerNames.Count < PlayerNames.Capacity || PlayerNames.ContainsKey(player)) PlayerNames.Set(player, unique);
+        else Debug.LogWarning($"[NetworkWorld] No room to replicate the name of player {player.PlayerId}.", this);
+    }
+
+    /// <summary>Drops whole characters until the name fits in <paramref name="maxCodePoints"/> UTF-32 code points.</summary>
+    static string FitNetworkName(string name, int maxCodePoints)
+    {
+        var elements = System.Globalization.StringInfo.ParseCombiningCharacters(name);
+        int length = elements.Length;
+        while (length > 0 && CodePoints(name.Substring(0, length < elements.Length ? elements[length] : name.Length)) > maxCodePoints)
+            length--;
+        return length < elements.Length ? name.Substring(0, elements[length]) : name;
+    }
+
+    static int CodePoints(string text)
+    {
+        int count = 0;
+        for (int i = 0; i < text.Length; i++) { count++; if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length) i++; }
+        return count;
     }
 
     /// <summary>Invalidates pending spawns while keeping each connected player's role across scenes.</summary>
@@ -133,9 +286,17 @@ public sealed class NetworkWorld : NetworkBehaviour
         spawnedSceneObjects.Clear();
         npcsStarted = false;
         CollectedFruitCount = 0;
-        RequiredFruitCount = StartingFruitGoal;
+        ApplyServerConfig();
+        RequiredFruitCount = startingFruitGoal;
+        EscapeGatesOpen = false;
+        NearbyRealApples.Clear();
+        SpawnSlots.Clear(); // Every scene load draws fresh random spawn points.
+        cctv = null; // The CCTV switcher lives in MainGame; a reloaded map registers its new instance.
+        projectileSources.Clear();
+        ProjectileFlights.Clear();
         GatesOpening = false;
         GateOpenTimer = default;
+
         foreach (var entry in players.Values)
         {
             entry.Stage = 0; entry.Eliminated = false; InvalidateInput(entry);
@@ -150,7 +311,10 @@ public sealed class NetworkWorld : NetworkBehaviour
     /// <summary>Removes a departed player's avatar and its registration on the server.</summary>
     public void RemovePlayer(PlayerRef player)
     {
-        if (!Object.HasStateAuthority || !players.Remove(player, out var entry)) return;
+        if (!Object.HasStateAuthority) return;
+        SpawnSlots.Remove(player);
+        PlayerNames.Remove(player);
+        if (!players.Remove(player, out var entry)) return;
         if (entry.Avatar != null && entry.Avatar.IsValid) Runner.Despawn(entry.Avatar);
         RefreshAliveVRPlayerCount();
         if (state.Phase == LobbySessionState.SessionPhase.Running && !HasActiveVRPlayers) state.EndHuntersWin();
@@ -159,7 +323,11 @@ public sealed class NetworkWorld : NetworkBehaviour
     public override void FixedUpdateNetwork()
     {
         if (!Object.HasStateAuthority) return;
+        var flights = ProjectileFlights;
+        foreach (var pair in projectileSources)
+            flights.Set(pair.Key, pair.Value.projectile.FlightPose(pair.Value.model));
         EnsureEscapeGates();
+        EnsureSpawnSlots(FlowSceneMarker.For(Runner));
         if (!npcsStarted && state.Phase == LobbySessionState.SessionPhase.Running && !Runner.IsSceneManagerBusy)
         {
             npcsStarted = true;
@@ -193,29 +361,101 @@ public sealed class NetworkWorld : NetworkBehaviour
         {
             GatesOpening = true;
             GateOpenTimer = TickTimer.CreateFromSeconds(Runner, 2f);
+            state.StartCrazyModeCountdown();
             cctv?.EnterCrazyMode();
         }
         if (escapeGates != null)
             foreach (var gate in escapeGates) if (gate != null) gate.ShowOpen(GatesOpening, GateOpenTimer, Runner);
         if (state.Phase == LobbySessionState.SessionPhase.Running && state.RoundTimer.Expired(Runner)) state.EndHuntersWin();
+
+        TickApples();
     }
 
     public override void Render()
     {
-        EnsureEscapeGates();
+        if (!Object.HasStateAuthority) RenderProjectileViews();
+        var marker = FlowSceneMarker.For(Runner);
+        if (marker != visualSceneMarker)
+        {
+            visualSceneMarker = marker;
+            sceneLightingController = marker != null ? marker.GetComponent<CrazyModeLightingController>() : null;
+        }
+        sceneLightingController?.ApplyReplicatedState(GatesOpening, state != null
+            ? state.Phase : LobbySessionState.SessionPhase.Lobby);
+
+        EnsureEscapeGates(marker);
         if (escapeGates == null) return;
         foreach (var gate in escapeGates) if (gate != null) gate.ShowOpen(GatesOpening, GateOpenTimer, Runner);
     }
 
     void EnsureEscapeGates()
+        => EnsureEscapeGates(FlowSceneMarker.For(Runner));
+
+    void EnsureEscapeGates(FlowSceneMarker marker)
     {
         if (escapeGates != null || Runner.IsSceneManagerBusy) return;
-        var marker = FlowSceneMarker.For(Runner);
         if (marker == null || marker.Stage != 2) return;
         escapeGates = FindObjectsByType<Animator>(FindObjectsSortMode.None)
             .Where(a => a.gameObject.scene == marker.gameObject.scene
                 && a.gameObject.name.StartsWith("EscapeGate_EXIT"))
             .Select(a => a.GetComponent<NetworkEscapeGate>() ?? a.gameObject.AddComponent<NetworkEscapeGate>()).ToArray();
+    }
+
+    /// <summary>Advances head-down eating and refreshes nearby real-apple counts on the Server.</summary>
+    void TickApples()
+    {
+        bool running = state.Phase == LobbySessionState.SessionPhase.Running && !Runner.IsSceneManagerBusy;
+        apples.Clear();
+        eaters.Clear();
+        if (running)
+            foreach (var obj in spawnedSceneObjects)
+                if (obj != null && obj.IsValid && obj.TryGetComponent<FruitPickup>(out var apple)) apples.Add(apple);
+
+        float radiusSq = NearbyAppleRadius * NearbyAppleRadius;
+        foreach (var pair in players)
+        {
+            var entry = pair.Value;
+            bool active = running && entry.Stage == 2 && !entry.Eliminated && entry.Avatar != null && entry.Body.IsValid;
+            int nearby = 0;
+            FruitPickup target = null;
+            float best = float.MaxValue;
+            if (active)
+                foreach (var apple in apples)
+                {
+                    if (apple.IsCollected) continue;
+                    // Measure from the player's eyes, which is what "2 m" means to someone in VR; the body
+                    // capsule centre sits behind the head and lags room-scale movement, shrinking the felt radius.
+                    Vector3 offset = apple.transform.position - (entry.HasHead ? entry.HeadPosition : entry.Body.Center);
+                    offset.y = 0f;
+                    if (!apple.IsFakeOnServer && offset.sqrMagnitude <= radiusSq) nearby++;
+                    if (!entry.HasHead || !apple.IsNearby(entry.Body) || !apple.IsHeadDown(entry.HeadForward)) continue;
+                    float distance = (apple.transform.position - entry.HeadPosition).sqrMagnitude;
+                    if (distance < best) { best = distance; target = apple; }
+                }
+            // The first eater found keeps the credit when two players share one apple.
+            if (target != null && !eaters.ContainsKey(target)) eaters.Add(target, pair.Key);
+            byte count = (byte)Mathf.Min(nearby, byte.MaxValue);
+            if (!active) NearbyRealApples.Remove(pair.Key);
+            else if (!NearbyRealApples.TryGet(pair.Key, out var previous) || previous != count) NearbyRealApples.Set(pair.Key, count);
+        }
+        staleNearby.Clear();
+        foreach (var pair in NearbyRealApples) if (!players.ContainsKey(pair.Key)) staleNearby.Add(pair.Key);
+        foreach (var player in staleNearby) NearbyRealApples.Remove(player);
+
+        foreach (var apple in apples)
+        {
+            bool eating = eaters.TryGetValue(apple, out var eater);
+            if (apple.TickEatingAsServer(eating, Runner.DeltaTime)) FinishEating(apple, eater);
+        }
+    }
+
+    void FinishEating(FruitPickup apple, PlayerRef eater)
+    {
+        CollectedFruitCount = spawnedSceneObjects.Count(o => o != null && o.IsValid
+            && o.TryGetComponent<FruitPickup>(out var a) && a.IsCollected && !a.IsPoop);
+        string feedback = apple.IsPoop ? "噁！這是假蘋果"
+            : MissionComplete ? "蘋果已收集完成！" : $"已收集蘋果 {CollectedFruitCount}/{RequiredFruitCount}";
+        RPC_CollectFeedback(eater, feedback);
     }
 
     void EnsureAvatar(PlayerRef player, PlayerEntry entry)
@@ -234,8 +474,14 @@ public sealed class NetworkWorld : NetworkBehaviour
         entry.Spawning = true;
         try
         {
-            Vector3 position = entry.IsVR ? marker.VRSpawnPosition(player.PlayerId) : marker.VRSpawnPoint.position;
-            var avatar = await runner.SpawnAsync(prefab, position, marker.VRSpawnPoint.rotation, player,
+            GetSpawnPose(player, entry, marker, out var position, out var rotation);
+            int skin = entry.SkinIndex;
+            var avatar = await runner.SpawnAsync(prefab, position, rotation, player,
+                onBeforeSpawned: (_, obj) =>
+                {
+                    if (obj.TryGetComponent<LiveStock.Skins.SheepSkinSync>(out var sheepSkin))
+                        sheepSkin.SetSkinAsServer(skin);
+                },
                 flags: NetworkSpawnFlags.DontDestroyOnLoad);
             // A completed spawn may belong to a departed player, an earlier stage or a stopped Runner.
             bool current = this != null && Object != null && Object.IsValid && runner != null && runner.IsRunning
@@ -282,6 +528,30 @@ public sealed class NetworkWorld : NetworkBehaviour
             entry.HasPreviousBodyCenter = true;
         }
         else entry.HasPreviousBodyCenter = false;
+
+
+        // Eating reads the headset view; desktop test clients send a lowered view while holding the eat key.
+        var rootRotation = input.Pose.RootRotation.normalized;
+        entry.HeadPosition = input.Pose.RootPosition + rootRotation * input.Pose.ViewHead;
+        entry.HeadForward = rootRotation * input.Pose.ViewHeadRotation.normalized * Vector3.forward;
+        entry.HasHead = true;
+
+        // After an admin teleport, poses sampled before the client moved its rig are still in flight;
+        // ignore them so the avatar does not snap back, until the client reports the new position.
+        if (entry.AdminTeleportPending)
+        {
+            bool arrived = (input.Pose.RootPosition - entry.AdminTeleportTarget).sqrMagnitude < 4f;
+            if (arrived || entry.AdminTeleportTimer.ExpiredOrNotRunning(Runner)) entry.AdminTeleportPending = false;
+            if (!arrived && entry.AdminTeleportPending) { entry.HasPreviousBodyCenter = false; return; }
+        }
+        Vector3 root = input.Pose.RootPosition;
+        if (!entry.HasStillAnchor || (root - entry.StillAnchor).sqrMagnitude > AdminStillRadius * AdminStillRadius)
+        {
+            entry.StillAnchor = root;
+            entry.StillSince = Runner.SimulationTime;
+            entry.HasStillAnchor = true;
+        }
+
         if (entry.IsVR) entry.Avatar.GetComponent<VRNetworkAvatar>().SetPose(input.Pose);
         else entry.Avatar.transform.SetPositionAndRotation(input.Pose.RootPosition, input.Pose.RootRotation.normalized);
         acceptedInputCount++;
@@ -293,6 +563,8 @@ public sealed class NetworkWorld : NetworkBehaviour
         entry.Body = default;
         entry.HasPreviousBodyCenter = false;
         entry.InputExpiry = default;
+        entry.HasHead = false;
+        entry.HasStillAnchor = false;
         if (entry.IsVR && entry.Avatar != null && entry.Avatar.IsValid)
             entry.Avatar.GetComponent<VRNetworkAvatar>().SetTrackingValid(false);
     }
@@ -313,24 +585,187 @@ public sealed class NetworkWorld : NetworkBehaviour
             entry.ShieldAvailable = false;
             entry.ShieldInvincible = true;
             entry.EscapeSprintActive = true;
-            entry.InvincibilityTimer = TickTimer.CreateFromSeconds(Runner, invincibilityDuration);
-            entry.EscapeSprintTimer = TickTimer.CreateFromSeconds(Runner, escapeSprintDuration);
+            entry.InvincibilityTimer = TickTimer.CreateFromSeconds(Runner, activeInvincibilityDuration);
+            entry.EscapeSprintTimer = TickTimer.CreateFromSeconds(Runner, activeEscapeSprintDuration);
             SendAbilityState(player, entry, shieldBroken: true);
             return false;
         }
 
+        EliminateEntry(player, entry, announce: true);
+        return true;
+    }
+
+    /// <summary>Server: removes a VR player's avatar and ends the round when nobody is left.</summary>
+    void EliminateEntry(PlayerRef player, PlayerEntry entry, bool announce)
+    {
+        var avatarObject = entry.Avatar;
         entry.Eliminated = true;
         entry.Body = default;
         entry.InputExpiry = default;
         entry.Avatar = null;
+        entry.AdminTeleportPending = false;
+        entry.HasStillAnchor = false;
         bool lastPlayer = !HasActiveVRPlayers;
         if (lastPlayer) state.EndHuntersWin();
         RPC_PlayerEliminated(player, lastPlayer);
-        Runner.Despawn(avatar.Object);
+        if (avatarObject != null && avatarObject.IsValid) Runner.Despawn(avatarObject);
         RefreshAliveVRPlayerCount();
-        if (cctv != null)
+        if (announce && cctv != null)
             cctv.BroadcastSystemMessage($"VR 玩家 {player.PlayerId} 被抓了！");
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Server admin rescue (used by ServerAdminPanel). Nothing here is visible to CCTV or other players.
+    // ---------------------------------------------------------------------------------------------
+
+    const float AdminStillRadius = 0.15f;
+    const float AdminTeleportGraceSeconds = 2f;
+    const float AdminBelowMapMargin = 3f;
+
+    /// <summary>Read-only view of one registered player for the server admin panel.</summary>
+    public struct AdminPlayerSnapshot
+    {
+        public PlayerRef Player;
+        public string DisplayName;
+        public bool IsVR, Eliminated, HasAvatar, InputActive, BelowMap, TeleportPending;
+        public int Stage, PersonalApples;
+        public bool Shield, Sprint;
+        public Vector3 Position;
+        public float NearestSpawnDistance, StillSeconds, RttMs;
+    }
+
+    /// <summary>Server: fills <paramref name="into"/> with every registered player, ordered by PlayerId.</summary>
+    public void GetAdminSnapshots(List<AdminPlayerSnapshot> into)
+    {
+        into.Clear();
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority) return;
+        var marker = Runner.IsSceneManagerBusy ? null : FlowSceneMarker.For(Runner);
+        float belowY = AdminBelowMapY(marker);
+        foreach (var pair in players)
+        {
+            var entry = pair.Value;
+            bool hasAvatar = entry.Avatar != null && entry.Avatar.IsValid;
+            Vector3 position = hasAvatar ? entry.Avatar.transform.position : Vector3.zero;
+            float spawnDistance = -1f;
+            if (hasAvatar && marker != null && TryFindNearestSpawn(pair.Key, entry, marker, position, out var spawn, out _))
+                spawnDistance = Vector3.Distance(position, spawn);
+            double rtt = 0;
+            try { rtt = Runner.GetPlayerRtt(pair.Key); } catch { }
+            into.Add(new AdminPlayerSnapshot
+            {
+                Player = pair.Key,
+                DisplayName = entry.DisplayName,
+                IsVR = entry.IsVR,
+                Eliminated = entry.Eliminated,
+                HasAvatar = hasAvatar,
+                InputActive = !entry.InputExpiry.ExpiredOrNotRunning(Runner),
+                BelowMap = hasAvatar && position.y < belowY,
+                TeleportPending = entry.AdminTeleportPending,
+                Stage = entry.Stage,
+                PersonalApples = entry.PersonalAppleCount,
+                Shield = entry.ShieldAvailable,
+                Sprint = entry.SprintAvailable,
+                Position = position,
+                NearestSpawnDistance = spawnDistance,
+                StillSeconds = entry.HasStillAnchor ? Runner.SimulationTime - entry.StillSince : 0f,
+                RttMs = (float)(rtt * 1000.0),
+            });
+        }
+        into.Sort((a, b) => a.Player.PlayerId.CompareTo(b.Player.PlayerId));
+    }
+
+    /// <summary>Height under which a player is considered to have fallen through the map.</summary>
+    float AdminBelowMapY(FlowSceneMarker marker)
+    {
+        if (marker == null || marker.VRSpawnPoint == null) return float.NegativeInfinity;
+        float lowest = marker.VRSpawnPoint.position.y;
+        if (marker.RandomSpawnPoints != null)
+            foreach (var point in marker.RandomSpawnPoints)
+                if (point != null) lowest = Mathf.Min(lowest, point.position.y);
+        return lowest - AdminBelowMapMargin;
+    }
+
+    /// <summary>Nearest spawn point by horizontal distance (a fallen player's height would skew a 3D distance).</summary>
+    bool TryFindNearestSpawn(PlayerRef player, PlayerEntry entry, FlowSceneMarker marker, Vector3 from,
+        out Vector3 position, out Quaternion rotation)
+    {
+        position = default;
+        rotation = Quaternion.identity;
+        if (marker == null || marker.VRSpawnPoint == null) return false;
+        if (!entry.IsVR || marker.RandomSpawnCount == 0)
+        {
+            GetSpawnPose(player, entry, marker, out position, out rotation);
+            return true;
+        }
+        float best = float.MaxValue;
+        foreach (var point in marker.RandomSpawnPoints)
+        {
+            if (point == null) continue;
+            Vector3 offset = point.position - from;
+            offset.y = 0f;
+            if (offset.sqrMagnitude >= best) continue;
+            best = offset.sqrMagnitude;
+            position = point.position;
+            rotation = point.rotation;
+        }
+        return best < float.MaxValue;
+    }
+
+    /// <summary>Server: moves a stuck or fallen player to the nearest spawn point.</summary>
+    public bool AdminTeleportToNearestSpawn(PlayerRef player, out string result)
+    {
+        result = "失敗";
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority) return false;
+        if (Runner.IsSceneManagerBusy || state.Phase == LobbySessionState.SessionPhase.LoadingMainGame)
+        { result = "場景載入中"; return false; }
+        if (!players.TryGetValue(player, out var entry) || !Runner.ActivePlayers.Contains(player))
+        { result = "玩家不存在"; return false; }
+        if (entry.Eliminated || entry.Avatar == null || !entry.Avatar.IsValid)
+        { result = "玩家沒有角色（已淘汰或尚未生成）"; return false; }
+        var marker = FlowSceneMarker.For(Runner);
+        if (marker == null || marker.Stage != entry.Stage)
+        { result = "找不到目前場景的重生點"; return false; }
+        Vector3 from = entry.Avatar.transform.position;
+        if (!TryFindNearestSpawn(player, entry, marker, from, out var position, out var rotation))
+        { result = "場景沒有重生點"; return false; }
+
+        if (entry.Avatar.TryGetComponent<NetworkTransform>(out var networkTransform))
+            networkTransform.Teleport(position, rotation);
+        else entry.Avatar.transform.SetPositionAndRotation(position, rotation);
+        entry.Avatar.GetComponent<NetworkTargetPose>()?.ResetPose();
+        entry.HasPreviousBodyCenter = false;
+        entry.HasStillAnchor = false;
+        entry.AdminTeleportPending = true;
+        entry.AdminTeleportTarget = position;
+        entry.AdminTeleportTimer = TickTimer.CreateFromSeconds(Runner, AdminTeleportGraceSeconds);
+        RPC_AdminTeleport(player, position, rotation);
+        result = $"已傳送到 ({position.x:0.0}, {position.y:0.0}, {position.z:0.0})";
+        Debug.Log($"[ServerAdmin] Teleported player {player.PlayerId} from {from} to {position}.", this);
         return true;
+    }
+
+    /// <summary>Server: eliminates a VR player regardless of shield. No CCTV announcement.</summary>
+    public bool AdminEliminate(PlayerRef player, out string result)
+    {
+        result = "失敗";
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority) return false;
+        if (state.Phase != LobbySessionState.SessionPhase.Running || Runner.IsSceneManagerBusy)
+        { result = "只能在遊戲進行中使用"; return false; }
+        if (!players.TryGetValue(player, out var entry) || !Runner.ActivePlayers.Contains(player))
+        { result = "玩家不存在"; return false; }
+        if (!entry.IsVR || entry.Stage != 2 || entry.Eliminated)
+        { result = "只能淘汰主遊戲中存活的 VR 玩家"; return false; }
+        EliminateEntry(player, entry, announce: false);
+        result = "已判定死亡";
+        Debug.Log($"[ServerAdmin] Eliminated player {player.PlayerId}.", this);
+        return true;
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    void RPC_AdminTeleport(PlayerRef player, Vector3 position, Quaternion rotation)
+    {
+        if (Runner.LocalPlayer != player) return;
+        ConnectionManager.For(Runner)?.GetComponent<PlayerGameplay>()?.ApplyServerTeleport(position, rotation);
     }
 
     internal void PlayBombBlast(Vector3 center, float radius)
@@ -343,6 +778,58 @@ public sealed class NetworkWorld : NetworkBehaviour
     {
         var marker = FlowSceneMarker.For(Runner);
         if (marker != null) LiveStock.Items.BombBlast.Play(marker.gameObject.scene, center, radius);
+    }
+
+    internal int TrackProjectile(ItemProjectile projectile, ProjectileModel model)
+    {
+        if (model == ProjectileModel.None || !Object.HasStateAuthority) return 0;
+        var flights = ProjectileFlights;
+        if (flights.Count == flights.Capacity)
+        {
+            if (!warnedProjectileCapacity)
+            {
+                warnedProjectileCapacity = true;
+                Debug.LogWarning("Projectile visual capacity exceeded. Check hunter cooldowns and projectile lifetimes.", this);
+            }
+            return 0;
+        }
+        int id = ++nextProjectileId;
+        projectileSources.Add(id, (projectile, model));
+        flights.Add(id, projectile.FlightPose(model));
+        return id;
+    }
+
+    internal void UntrackProjectile(int id)
+    {
+        if (projectileSources.Remove(id) && Object != null && Object.IsValid) ProjectileFlights.Remove(id);
+    }
+
+    private void RenderProjectileViews()
+    {
+        if (projectileViews == null && ProjectileFlights.Count == 0) return;
+        var marker = FlowSceneMarker.For(Runner);
+        if (Runner.IsSceneManagerBusy || state.Phase != LobbySessionState.SessionPhase.Running || marker == null)
+        {
+            ClearProjectileViews();
+            return;
+        }
+        var scene = marker.gameObject.scene;
+        if (projectileViews != null && !projectileViews.IsInScene(scene)) ClearProjectileViews();
+        if (!TryGetSnapshotsBuffers(out var from, out var to, out float alpha)) return;
+        var reader = GetDictionaryReader<int, ProjectileFlightState>(nameof(ProjectileFlights));
+        var latest = reader.Read(to);
+        if (projectileViews == null)
+        {
+            if (latest.Count == 0) return;
+            projectileViews = new ProjectileFlightViews(scene, projectileVisualCatalog);
+        }
+        projectileViews.Render(ProjectileFlights, reader.Read(from), latest, alpha);
+    }
+
+    private void ClearProjectileViews()
+    {
+        projectileViews?.Dispose();
+        projectileViews = null;
     }
 
     void RefreshAliveVRPlayerCount()
@@ -382,7 +869,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     private MapNetworkSetup AudienceAppleMap()
     {
         if (!Object.HasStateAuthority || !npcsStarted || state.Phase != LobbySessionState.SessionPhase.Running ||
-            Runner.IsSceneManagerBusy || MissionComplete || RequiredFruitCount != StartingFruitGoal) return null;
+            Runner.IsSceneManagerBusy || MissionComplete || RequiredFruitCount != startingFruitGoal) return null;
         return FlowSceneMarker.For(Runner)?.GetComponent<MapNetworkSetup>();
     }
 
@@ -462,7 +949,7 @@ public sealed class NetworkWorld : NetworkBehaviour
             || !entry.SprintAvailable || entry.SprintActive) return;
         entry.SprintAvailable = false;
         entry.SprintActive = true;
-        entry.SprintTimer = TickTimer.CreateFromSeconds(Runner, sprintDuration);
+        entry.SprintTimer = TickTimer.CreateFromSeconds(Runner, activeSprintDuration);
         SendAbilityState(info.Source, entry);
     }
 
@@ -498,7 +985,7 @@ public sealed class NetworkWorld : NetworkBehaviour
             entry.SprintActive ? entry.SprintTimer.RemainingTime(Runner) ?? 0f : 0f,
             entry.ShieldInvincible ? entry.InvincibilityTimer.RemainingTime(Runner) ?? 0f : 0f,
             entry.EscapeSprintActive ? entry.EscapeSprintTimer.RemainingTime(Runner) ?? 0f : 0f,
-            sprintSpeedMultiplier, escapeSprintSpeedMultiplier, shieldBroken);
+            activeSprintMultiplier, activeEscapeSprintMultiplier, shieldBroken);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -512,5 +999,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     {
         sceneGeneration++;
         players.Clear();
+        projectileSources.Clear();
+        ClearProjectileViews();
     }
 }

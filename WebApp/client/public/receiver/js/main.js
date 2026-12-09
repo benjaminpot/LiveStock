@@ -3,6 +3,8 @@ import { createDisplayStringArray } from "../../js/stats.js";
 import { VideoPlayer } from "../../js/videoplayer.js";
 import { RenderStreaming } from "../../module/renderstreaming.js";
 import { Signaling, WebSocketSignaling } from "../../module/signaling.js";
+import { PhotonSignaling } from "../../module/photonsignaling.js";
+import { siteConfig, getSignalingRoom, getHunterKey } from "../../js/site-config.js";
 import { CCTVPanel } from "./cctv-panel.js";
 import { CCTVVideo } from "./cctv-video.js";
 import { CCTVAim } from "./cctv-aim.js";
@@ -18,7 +20,11 @@ import { sfx } from "./sfx.js";
 let renderstreaming;
 /** @type {boolean} */
 let useWebSocket;
+/** @type {string | undefined} */
+let signalingType;
 let roomRole = null;
+/** Viewer's choice while they want to stay in the room; survives host restarts between rounds. */
+let pendingJoin = null;
 
 const roomForm = document.querySelector('[data-room-form]');
 const roomFields = roomForm.querySelector('fieldset');
@@ -32,9 +38,19 @@ const fullDialog = document.querySelector('[data-room-full]');
 const liveControls = document.querySelectorAll('[data-room-live]');
 const playerControls = document.querySelectorAll('[data-player-only]');
 const spectatorViews = document.querySelector('[data-spectator-views]');
+const roundLocks = [...document.querySelectorAll('[data-round-lock]')];
 const hunterButtons = [...spectatorViews.querySelectorAll('[data-hunter-choice]')];
 const hunterStatus = spectatorViews.querySelector('[data-hunter-status]');
 roomForm.addEventListener('submit', joinRoom);
+
+// The audience QR code link has no key and only offers "watch"; the private hunter
+// link (?key=...) only offers "join as player". Unity verifies the key either way.
+const hunterKey = getHunterKey();
+roomForm.querySelector('button[value="FARM-PLAY"]').hidden = !hunterKey;
+roomForm.querySelector('button[value="FARM-WATCH"]').hidden = !!hunterKey;
+roomStatus.textContent = hunterKey
+  ? '獵殺方專屬連結：填暱稱後按「加入玩家」。'
+  : '填暱稱後按「當觀眾」開始觀看。';
 roomName.addEventListener('input', () => roomName.setCustomValidity(''));
 leaveRoom.addEventListener('click', () => closeRoom('已離開房間。'));
 
@@ -111,10 +127,12 @@ cctvPanel.onShopState = state => {
 cctvPanel.onShopResult = result => shopPanel.showResult(result);
 cctvPanel.onChat = message => chatPanel.receive(message);
 cctvPanel.onMissionStatus = state => {
+  // Hunters may connect while the map waits for Start Game: show the feed but lock the CCTV.
+  setRoundLock(state.running === false && !state.winner);
   if (!state.winner) return;
   cctvAim.stopFiring();
   roundResultTitle.textContent = state.winner === 'vr'
-    ? (roomRole === 'spectator' ? '本局結束' : '獵殺方輸')
+    ? '獵殺方落敗'
     : (roomRole === 'spectator' ? '本局結束：獵殺方獲勝' : '獵殺方獲勝');
   roundResult.hidden = false;
 };
@@ -122,8 +140,10 @@ cctvPanel.onRoomState = ({ status, displayName }) => {
   if (roomRole || !renderstreaming) return;
   if (status !== 'player' && status !== 'spectator') {
     if (status === 'full') fullDialog.showModal();
-    closeRoom(status === 'full' ? '玩家房已滿（2 人）。請改當觀眾或稍後再試。'
-      : status === 'invalid-name' ? '請輸入有效的暱稱（最多 24 字）。' : '房號無效，請重新加入。');
+    closeRoom(status === 'full' ? '玩家房已滿（2 人）。請稍後再試。'
+      : status === 'invalid-name' ? '請輸入有效的暱稱（最多 24 字）。'
+        : status === 'bad-key' ? '獵殺方連結無效或已過期，請向主辦方索取新連結。'
+          : '房號無效，請重新加入。');
     return;
   }
   roomRole = status;
@@ -139,6 +159,7 @@ cctvPanel.onRoomState = ({ status, displayName }) => {
 };
 cctvPanel.onViewChange = () => cctvAim.stopFiring();
 cctvPanel.onReset = () => {
+  setRoundLock(false);
   cctvAim.reset();
   itemUseController.reset();
   moneyPanel.reset();
@@ -154,6 +175,11 @@ cctvPanel.onState = state => {
   if (roomRole === 'player') cctvAim.setState(state);
   if (roomRole === 'spectator') renderSpectatorViews(state);
 };
+
+function setRoundLock(locked) {
+  for (const overlay of roundLocks) overlay.hidden = !locked;
+  if (locked) cctvAim.stopFiring();
+}
 
 function renderSpectatorViews(state) {
   let following = '';
@@ -191,6 +217,7 @@ window.addEventListener('beforeunload', async () => {
 async function setup() {
   const res = await getServerConfig();
   useWebSocket = res.useWebSocket;
+  signalingType = res.signaling;
   showWarningIfNeeded(res.startupMode);
   showCodecSelect();
   roomFields.disabled = false;
@@ -213,51 +240,92 @@ async function joinRoom(event) {
     roomName.reportValidity();
     return;
   }
-  const roomCode = event.submitter.value;
   sfx.unlock();
+  pendingJoin = { roomCode: event.submitter.value, displayName };
+  await connectRoom();
+}
+
+/**
+ * Connects with the viewer's pending choice. The page may be opened while the server is
+ * still in the Lobby: signaling then waits in Photon until MainGame's CCTV host joins.
+ */
+async function connectRoom() {
+  const join = pendingJoin;
+  if (!join || renderstreaming) return;
   roomFields.disabled = true;
   leaveRoom.hidden = false;
   roomStatus.textContent = '正在連接 Unity 主機…';
   cctvPanel.setConnection('CONNECTING');
   videoPlayer.createPlayer(playerDiv, lockMouseCheck);
+  const connection = createRenderStreaming(join.roomCode, join.displayName);
   try {
-    await setupRenderStreaming(roomCode, displayName);
-  } catch {
-    await closeRoom('連線失敗，請確認主機已啟動。');
+    await connection.start();
+    if (renderstreaming === connection) await connection.createConnection();
+  } catch (error) {
+    if (renderstreaming === connection)
+      await closeRoom(error?.name === 'SignalingError' ? error.message : '連線失敗，請確認主機已啟動。');
   }
 }
 
-async function setupRenderStreaming(roomCode, displayName) {
+function showWaiting(connection, reason) {
+  if (renderstreaming !== connection || roomRole) return;
+  cctvPanel.setConnection('STANDBY');
+  roomStatus.textContent = reason === 'room'
+    ? '已就位！等待主持人載入地圖，監視器開啟後會自動連線（不用關閉此頁）。'
+    : '地圖載入中，等待監視器主機上線…';
+}
+
+/** The CCTV host left (round over, back to Lobby): keep the viewer and reconnect next round. */
+async function waitForNextRound() {
+  const join = pendingJoin;
+  await closeRoom('監視器已關閉，等待下一局自動重新連線…', { keepJoin: true });
+  if (join && pendingJoin === join) await connectRoom();
+}
+
+function createRenderStreaming(roomCode, displayName) {
   codecPreferences.disabled = true;
 
-  const signaling = useWebSocket ? new WebSocketSignaling() : new Signaling();
+  let connection = null;
+  const signaling = createSignaling(reason => showWaiting(connection, reason));
   const config = getRTCConfiguration();
-  const connection = new RenderStreaming(signaling, config);
+  connection = new RenderStreaming(signaling, config);
   renderstreaming = connection;
   connection.onConnect = () => {
     if (renderstreaming !== connection) return;
-    cctvPanel.attach(connection.createDataChannel('cctv'), roomCode, displayName);
+    cctvPanel.attach(connection.createDataChannel('cctv'), roomCode, displayName,
+      roomCode === 'FARM-PLAY' ? hunterKey : '');
     showStatsMessage();
   };
   connection.onDisconnect = () => {
-    if (renderstreaming === connection) closeRoom('已與主機斷線，可以重新加入。');
+    if (renderstreaming !== connection) return;
+    if (pendingJoin && signalingType === 'photon') waitForNextRound();
+    else closeRoom('已與主機斷線，可以重新加入。');
   };
   connection.onTrackEvent = data => cctvVideo.addTrack(data);
   connection.onGotOffer = setCodecPreferences;
-
-  await connection.start();
-  if (renderstreaming === connection) await connection.createConnection();
+  return connection;
 }
 
-async function closeRoom(status) {
-  document.dispatchEvent(new Event('livestock:room-closed'));
+function createSignaling(onWaiting) {
+  if (signalingType === 'photon')
+    return new PhotonSignaling(siteConfig.photon, getSignalingRoom(), { waitForHost: true, onWaiting });
+  return useWebSocket ? new WebSocketSignaling() : new Signaling();
+}
+
+/** keepJoin: the viewer stays queued for the next round (no form, music keeps playing). */
+async function closeRoom(status, { keepJoin = false } = {}) {
+  if (!keepJoin) {
+    pendingJoin = null;
+    document.dispatchEvent(new Event('livestock:room-closed'));
+  }
   const connection = renderstreaming;
   if (!connection) return;
   renderstreaming = null;
   roomRole = null;
   roundResult.hidden = true;
   roomStatus.textContent = status;
-  leaveRoom.hidden = true;
+  leaveRoom.hidden = !keepJoin;
+  setRoundLock(false);
   for (const control of liveControls) control.hidden = true;
   for (const control of playerControls) control.hidden = true;
   spectatorViews.hidden = true;
@@ -270,7 +338,7 @@ async function closeRoom(status) {
     codecPreferences.disabled = false;
   }
   roomForm.hidden = false;
-  roomFields.disabled = false;
+  roomFields.disabled = keepJoin;
 }
 
 function setCodecPreferences() {
