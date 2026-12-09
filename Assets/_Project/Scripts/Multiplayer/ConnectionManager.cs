@@ -33,6 +33,11 @@ public class ConnectionManager : MonoBehaviour
     [SerializeField] TMP_Text sessionStatusText;
     [SerializeField] Camera desktopCamera;
     [SerializeField] GameObject[] menuWorldRoots = Array.Empty<GameObject>();
+    [Header("Menu fall recovery")]
+    [SerializeField, Min(0.5f), Tooltip("In the menu, the VR rig is sent back to its start point once it drops this far below it.")]
+    float menuFallDepth = 3f;
+    [SerializeField, Min(1f), Tooltip("In the menu, the VR rig is also sent back once it is this far (horizontal) from its start point.")]
+    float menuMaxDistance = 30f;
 
     [SerializeField] bool desktopMode;
     [SerializeField, Tooltip("Editor/device-free VR role. Uses serialized tracking anchors without starting XR.")]
@@ -53,6 +58,7 @@ public class ConnectionManager : MonoBehaviour
     string gameplayFeedback;
     public void SetGameplayFeedback(string message) => gameplayFeedback = message;
     bool returning;
+    LiveStock.VR.VRRecenterController recenter;
     int desktopWorldMask;
     readonly Dictionary<UnityEngine.Behaviour, bool> viewStates = new();
     Vector3 menuCameraPosition;
@@ -179,12 +185,76 @@ public class ConnectionManager : MonoBehaviour
             menuCameraRotation = desktopCamera.transform.rotation;
         }
         DontDestroyOnLoad(gameObject);
+        if (localVRRig != null && !IsDesktop)
+        {
+            // A recenter moves the tracked head relative to the rig; in the menu put the player back on the start point.
+            recenter = localVRRig.GetComponentInChildren<LiveStock.VR.VRRecenterController>(true);
+            if (recenter != null) recenter.Recentered += OnRecentered;
+        }
         if (!IsDesktop) GetComponent<VRClientPoseSource>()?.Initialize(this);
         if (ConnectionTestViews.Instance != null) ConnectionTestViews.Instance.Select(this);
     }
 
+    void OnRecentered()
+    {
+        if (InMenu) ResetMenuRig("recentered");
+    }
+
+    /// <summary>True while this VR client stands in the offline menu world (not joining, in or leaving a session).</summary>
+    bool InMenu => !IsDesktop && localVRRig != null && localVRRig.activeInHierarchy && !IsConnected && !IsBusy
+        && !returning && shownStage == 0 && (menuCanvas == null || menuCanvas.gameObject.activeInHierarchy);
+
+    /// <summary>
+    /// Puts the VR rig back on the menu start point, facing the menu. It goes through the locomotor as a
+    /// teleport: moving the rig transform alone leaves the locomotor's character capsule behind, which then
+    /// drags the player back toward (or off the edge at) its old spot.
+    /// </summary>
+    void ResetMenuRig(string reason)
+    {
+        if (localVRRig == null) return;
+        Vector3 feet = MenuFeet();
+        var locomotion = localVRRig.GetComponent<LiveStock.VR.SheepArmSwingLocomotion>();
+        if (locomotion != null) locomotion.TeleportTo(feet, menuRigRotation);
+        else localVRRig.transform.SetPositionAndRotation(menuRigPosition, menuRigRotation);
+        if (reason != null) Debug.Log($"[ConnectionManager] Menu rig reset ({reason}).", this);
+    }
+
+    /// <summary>Ground right under the menu start point, ignoring every client's rig.</summary>
+    Vector3 MenuFeet()
+    {
+        var hits = Physics.RaycastAll(menuRigPosition + Vector3.up * 2f, Vector3.down, 12f, ~0, QueryTriggerInteraction.Ignore);
+        float nearest = float.PositiveInfinity;
+        Vector3 feet = menuRigPosition;
+        foreach (var hit in hits)
+        {
+            if (hit.collider.GetComponentInParent<ConnectionManager>() != null || hit.distance >= nearest) continue;
+            nearest = hit.distance;
+            feet = hit.point;
+        }
+        return feet;
+    }
+
+    /// <summary>Safety net: a player who falls off (or walks out of) the menu world is sent back automatically.</summary>
+    void RecoverFallenMenuRig()
+    {
+        if (!InMenu) return;
+        Vector3 position = localVRRig.transform.position;
+        Vector3 offset = position - menuRigPosition;
+        offset.y = 0f;
+        if (position.y < menuRigPosition.y - menuFallDepth) ResetMenuRig("fell out of the world");
+        else if (offset.magnitude > menuMaxDistance) ResetMenuRig("left the menu area");
+    }
+
+    System.Collections.IEnumerator ResetMenuRigAfterStartup()
+    {
+        // Let the locomotor and tracking settle for a frame so they do not undo the placement.
+        yield return null;
+        if (InMenu) ResetMenuRig(null);
+    }
+
     void Start()
     {
+        if (!IsDesktop && localVRRig != null) StartCoroutine(ResetMenuRigAfterStartup());
         if (buttonClickClip == null) return;
         var audio = gameObject.AddComponent<AudioSource>();
         audio.playOnAwake = false;
@@ -223,7 +293,11 @@ public class ConnectionManager : MonoBehaviour
             foreach (var pair in viewStates) if (pair.Key != null) pair.Key.enabled = pair.Value;
         if (Runner != null && Runner.IsRunning) Runner.SetVisible(selected);
     }
-    void OnDestroy() => instances.Remove(this);
+    void OnDestroy()
+    {
+        instances.Remove(this);
+        if (recenter != null) recenter.Recentered -= OnRecentered;
+    }
 
     [ContextMenu("Connect to server")]
     public async void Connect()
@@ -341,11 +415,7 @@ public class ConnectionManager : MonoBehaviour
         {
             shownStage = 0;
             foreach (var root in menuWorldRoots) if (root != null) root.SetActive(true);
-            if (localVRRig != null)
-            {
-                localVRRig.GetComponent<LiveStock.VR.SheepArmSwingLocomotion>()?.ClearDestination();
-                localVRRig.transform.SetPositionAndRotation(menuRigPosition, menuRigRotation);
-            }
+            ResetMenuRig(null);
             if (menuCanvas != null) menuCanvas.gameObject.SetActive(true);
             if (sessionCanvas != null) sessionCanvas.gameObject.SetActive(false);
             if (desktopCamera != null && (IsDesktop || IsVRPreview))
@@ -366,6 +436,7 @@ public class ConnectionManager : MonoBehaviour
 
     void Update()
     {
+        RecoverFallenMenuRig();
         var state = IsConnected ? State : null;
         var marker = IsConnected && !Runner.IsSceneManagerBusy ? FlowSceneMarker.For(Runner) : null;
         // Wait until the Server's spawn slot replicates so rig and avatar agree (random point or line place).

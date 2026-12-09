@@ -38,6 +38,8 @@ namespace LiveStock.VR
         private bool _buttonTriggered;
 
         public bool IsRecentering => _recenterRoutine != null;
+        /// <summary>Raised after a successful recenter (code listeners; <see cref="onRecentered"/> is for the Inspector).</summary>
+        public event System.Action Recentered;
 
         private void Awake()
         {
@@ -194,6 +196,7 @@ namespace LiveStock.VR
             if (succeeded)
             {
                 onRecentered?.Invoke();
+                Recentered?.Invoke();
             }
             else
             {

@@ -173,7 +173,9 @@ cctvPanel.onRoomState = ({ status, displayName }) => {
   roomForm.hidden = true;
   for (const control of liveControls) control.hidden = false;
   for (const control of playerControls) control.hidden = !isPlayer;
-  mapPins?.toggleAttribute('inert', !isPlayer || roundLocked);
+  // Spectators use the same map pins to watch any monitor (they never add heat).
+  cctvPanel.spectator = !isPlayer;
+  mapPins?.toggleAttribute('inert', roundLocked);
   if (isPlayer) videoPlayer.setupInput(renderstreaming.createDataChannel('input'));
   spectatorViews.hidden = isPlayer;
   if (!isPlayer) renderSpectatorViews(null);
@@ -203,7 +205,7 @@ cctvPanel.onState = state => {
 
 function setRoundLock(locked) {
   roundLocked = locked;
-  mapPins?.toggleAttribute('inert', locked || roomRole !== 'player');
+  mapPins?.toggleAttribute('inert', locked || !roomRole);
   for (const overlay of roundLocks) overlay.hidden = !locked;
   if (locked) cctvAim.stopFiring();
 }
@@ -221,7 +223,10 @@ function renderSpectatorViews(state) {
     button.setAttribute('aria-pressed', String(selected));
     if (selected) following = label;
   });
-  const status = following ? `目前跟拍：${following}` : state ? '目前沒有獵人，播放主鏡頭。' : '正在等候獵人名單…';
+  const freeMonitor = state?.spectatorFreeView ? state.monitors?.[state.selectedIndex] : null;
+  const status = freeMonitor ? `自由觀看：${freeMonitor.name}（點地圖切換，或選獵人跟拍）`
+    : following ? `目前跟拍：${following}（點地圖監視器可自由觀看）`
+      : state ? '目前沒有獵人，播放主鏡頭。點地圖監視器可自由觀看。' : '正在等候獵人名單…';
   if (hunterStatus.textContent !== status) hunterStatus.textContent = status;
 }
 
@@ -349,6 +354,7 @@ async function closeRoom(status, { keepJoin = false } = {}) {
   if (!connection) return;
   renderstreaming = null;
   roomRole = null;
+  cctvPanel.spectator = false;
   roundResult.hidden = true;
   roomStatus.textContent = status;
   leaveRoom.hidden = !keepJoin;

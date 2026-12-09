@@ -126,6 +126,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public WebRoom room;
         public string displayName;
         public int spectatedHunterId;
+        /// <summary>Spectator's own monitor choice; -1 follows a hunter. Never counted as a viewer (no heat, no detection).</summary>
+        public int spectatorFreeIndex = -1;
         public double warmupEndsAt;
     }
 
@@ -159,6 +161,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public float heatLimit;
         public MonitorMessage[] monitors;
         public int spectatedHunterId;
+        public bool spectatorFreeView;
         public HunterMessage[] hunters;
         public bool allCamerasDisrupted;
         public bool audienceVotingEnabled;
@@ -722,6 +725,12 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
 
     private void ApplySessionViews(Session session)
     {
+        if (session.room == WebRoom.Spectator && session.spectatorFreeIndex >= 0)
+        {
+            // An outsider: shows the chosen monitor (blacked out while a hunter has it overheated).
+            ApplySessionView(session.views[0], session.spectatorFreeIndex);
+            return;
+        }
         if (session.room == WebRoom.Spectator)
         {
             Session target = null;
@@ -951,9 +960,19 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
                 {
                     if (hunter?.chatPlayerNumber != command.hunterId) continue;
                     session.spectatedHunterId = command.hunterId;
+                    session.spectatorFreeIndex = -1;
                     ApplySessionViews(session);
+                    SendStatus();
                     break;
                 }
+            // Free camera: no cooldown or warmup, and spectators never add heat or reveal anyone.
+            if (command.type == "spectator-view" && command.index >= 0 && command.index < views.Length &&
+                !state.Monitors[command.index].Overheated)
+            {
+                session.spectatorFreeIndex = command.index;
+                ApplySessionViews(session);
+                SendStatus();
+            }
             return;
         }
         else if (!IsConnected(connectionId)) return;
@@ -1264,7 +1283,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             var session = entry.Value;
             bool spectator = session.room == WebRoom.Spectator;
             message.selectedIndex = spectator ? session.views[0].appliedIndex : session.viewer.SelectedIndex;
-            message.spectatedHunterId = spectator ? session.spectatedHunterId : 0;
+            message.spectatorFreeView = spectator && session.spectatorFreeIndex >= 0;
+            message.spectatedHunterId = spectator && !message.spectatorFreeView ? session.spectatedHunterId : 0;
             message.hunters = spectator ? hunterRoster : null;
             // DEMO TEMPORARY: 保留陣列格式相容前端，但第二槽固定為 -1。
             message.selectedIndices = new[] { message.selectedIndex, -1 };
@@ -1343,6 +1363,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         entry.chatPlayerNumber = 0;
         entry.nextChatSendTime = 0;
         entry.spectatedHunterId = 0;
+        entry.spectatorFreeIndex = -1;
         entry.warmupEndsAt = 0;
     }
 
