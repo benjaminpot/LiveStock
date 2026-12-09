@@ -31,6 +31,7 @@ public sealed class VRSpectatorController : MonoBehaviour
     [SerializeField, Range(10f, 90f)] private float snapTurnDegrees = 45f;
 
     [Header("Round Result Audio")]
+    [SerializeField] private AudioClip diedClip;
     [SerializeField] private AudioClip winClip;
     [SerializeField] private AudioClip loseClip;
     private AudioSource resultAudioSource;
@@ -82,6 +83,7 @@ public sealed class VRSpectatorController : MonoBehaviour
         if (spectatorPanel != null) spectatorPanel.SetActive(false);
         // The overlay is reused across rounds; never let an earlier round's result show with YOU DIED.
         if (resultPanel != null) resultPanel.SetActive(false);
+        PlayDeathAudio();
     }
 
     public void EndSpectating()
@@ -151,6 +153,21 @@ public sealed class VRSpectatorController : MonoBehaviour
         }
 
         resultAudioSource.PlayOneShot(clip);
+    }
+
+    private void PlayDeathAudio()
+    {
+        if (diedClip == null) return;
+
+        if (resultAudioSource == null)
+        {
+            resultAudioSource = gameObject.AddComponent<AudioSource>();
+            resultAudioSource.playOnAwake = false;
+            resultAudioSource.loop = false;
+            resultAudioSource.spatialBlend = 0f;
+        }
+
+        resultAudioSource.PlayOneShot(diedClip);
     }
 
     private void Update()
