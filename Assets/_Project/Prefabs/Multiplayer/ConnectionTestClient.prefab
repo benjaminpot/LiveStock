@@ -5411,6 +5411,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 48f62069f4a80fb42b074422a2b281a2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerGameplay
+  thunderIcon: {fileID: 21300000, guid: 0b484b52cd9a4514a90256196d7b5d15, type: 3}
+  shieldIcon: {fileID: 21300000, guid: 2db4caeb0986410687a3aee03c1ed1e0, type: 3}
   stateText: {fileID: 780610447914930538}
   appleIcons:
   - {fileID: 284707671050753608}

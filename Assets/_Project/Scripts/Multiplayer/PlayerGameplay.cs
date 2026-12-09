@@ -38,8 +38,22 @@ public sealed class PlayerGameplay : MonoBehaviour
     private Canvas vrGameplayCanvas;
     private bool roundResultHidden;
     [Header("Apple Ability HUD")]
+    [SerializeField, Tooltip("Sprint and escape sprint icon. Uses the text symbol when unassigned.")]
+    private Sprite thunderIcon;
+    [SerializeField, Tooltip("Shield icon. Uses the text symbol when unassigned.")]
+    private Sprite shieldIcon;
+    [SerializeField, Tooltip("Background colour for sprint and escape sprint.")]
+    private Color sprintHudColor = new Color(0.95f, 0.76f, 0.36f);
+    [SerializeField, Tooltip("Background colour for the shield icon.")]
+    private Color shieldHudColor = new Color(0.40f, 0.74f, 0.91f);
     [SerializeField, Min(16f)] private float abilityIconSize = 64f;
     [SerializeField, Min(0f)] private float abilityIconSpacing = 16f;
+    [SerializeField, Min(12f), Tooltip("Diameter of the remaining-charge badge on each icon.")]
+    private float chargeBadgeSize = 22f;
+    [SerializeField, Tooltip("Badge centre offset from the icon's lower-right corner.")]
+    private Vector2 chargeBadgeOffset = Vector2.zero;
+    [SerializeField, Tooltip("Bottom-left HUD position in the device-free preview (reference pixels).")]
+    private Vector2 previewAbilityHudOffset = new Vector2(32f, 48f);
     [SerializeField, Min(1f)] private float countdownRingThickness = 5f;
     [SerializeField, Min(1f)] private float buttonHintSize = 24f;
     [SerializeField] private Vector2 buttonHintOffset = Vector2.zero;
@@ -50,7 +64,6 @@ public sealed class PlayerGameplay : MonoBehaviour
     [SerializeField, Min(0.01f)] private float abilityHudScale = 0.1f;
     [SerializeField, Range(0f, 1f)] private float lockedAbilityOpacity = 0.35f;
     [SerializeField, Range(0f, 1f)] private float readyAbilityOpacity = 1f;
-    [SerializeField, Range(0f, 1f)] private float usedAbilityOpacity = 0.25f;
     [SerializeField, Min(0f)] private float abilityFadeDuration = 0.2f;
     [SerializeField, Min(0f)] private float unlockMessageDuration = 3f;
     [SerializeField, Min(0f)] private float shieldBrokenMessageDuration = 2f;
@@ -65,6 +78,10 @@ public sealed class PlayerGameplay : MonoBehaviour
     [SerializeField, Min(0f)] private float hapticDuration = 0.2f;
     private Canvas abilityCanvas;
     private RectTransform abilityHud;
+    private readonly Image[] abilityBackgrounds = new Image[3];
+    private readonly TMP_Text[] abilityCounts = new TMP_Text[2];
+    private readonly RectTransform[] abilityBadges = new RectTransform[2];
+    private Canvas previewAbilityCanvas;
     private readonly Image[] abilityIcons = new Image[3];
     private readonly Image[] abilityRings = new Image[3];
     private readonly Image[] abilityRingCenters = new Image[3];
@@ -75,9 +92,8 @@ public sealed class PlayerGameplay : MonoBehaviour
     private RectTransform shieldGlowFrame;
     private CanvasGroup shieldGlowGroup;
     private float shieldGlowAlpha;
-    private bool shieldAvailable;
-    private bool sprintAvailable;
-    private bool shieldConsumed;
+    private int shieldCharges;
+    private int sprintCharges;
     private float sprintEndsAt;
     private float invincibilityEndsAt;
     private float escapeSprintEndsAt;
@@ -88,7 +104,6 @@ public sealed class PlayerGameplay : MonoBehaviour
     private float sprintDurationForHud;
     private float invincibilityDurationForHud;
     private float escapeDurationForHud;
-    private int appleCountForAbilities;
     private SheepArmSwingLocomotion localLocomotion;
     private Transform localHeadAnchor;
     public bool IsEliminated => eliminated;
@@ -202,7 +217,7 @@ public sealed class PlayerGameplay : MonoBehaviour
 
     void Update()
     {
-        if (owner != null && !owner.IsDesktop && owner.ViewSelected && CanInteract
+        if (owner != null && !owner.IsDesktop && !owner.IsVRPreview && owner.ViewSelected && CanInteract
             && OVRInput.GetDown(OVRInput.Button.Three, OVRInput.Controller.LTouch))
             NetworkWorld.For(owner.Runner)?.RequestActiveSprint();
 
@@ -225,16 +240,21 @@ public sealed class PlayerGameplay : MonoBehaviour
             && round != null && round.Phase == LobbySessionState.SessionPhase.Running;
         UpdateMainGameUi(inBuffGame, world, round);
         UpdateFruitWaitAnimation(round == null || round.Phase != LobbySessionState.SessionPhase.Running);
-        if (inBuffGame) EnsureAbilityHud();
+        if (inBuffGame)
+        {
+            EnsureAbilityHud();
+            if (abilityHud != null) abilityHud.gameObject.SetActive(owner.ViewSelected && !eliminated && !roundResultHidden);
+        }
         else
         {
             ResetLocalAbilities();
             if (abilityHud != null) abilityHud.gameObject.SetActive(false);
         }
+        if (previewAbilityCanvas != null)
+            previewAbilityCanvas.enabled = inBuffGame && owner.ViewSelected && !eliminated && !roundResultHidden;
         UpdateAbilityHud();
         if (world != previousWorld)
         {
-            ResetLocalAbilities();
             previousWorld = world;
             previousCount = -1;
             previousRequired = -1;
@@ -435,16 +455,17 @@ public sealed class PlayerGameplay : MonoBehaviour
     }
 
     /// <summary>Applies the owner-only ability snapshot sent after server-confirmed changes.</summary>
-    public void ApplyAbilityState(int personalAppleCount, bool hasShield, bool hasSprint,
+    public void ApplyAbilityState(int personalAppleCount, int remainingShieldCharges, int remainingSprintCharges,
         float sprintRemaining, float invincibilityRemaining, float escapeSprintRemaining,
         float activeSprintMultiplier, float autoSprintMultiplier, bool shieldBroken)
     {
-        bool justUnlocked = (!shieldAvailable && hasShield) || (!sprintAvailable && hasSprint);
-        bool sprintStarted = sprintRemaining > 0f && !sprintAvailable && !shieldBroken;
-        appleCountForAbilities = personalAppleCount;
-        shieldAvailable = hasShield;
-        sprintAvailable = hasSprint;
-        if (shieldBroken) shieldConsumed = true;
+        // Ignore late messages after a local teardown or round result.
+        if (owner == null || !owner.IsConnected || eliminated || owner.State == null
+            || owner.State.Phase != LobbySessionState.SessionPhase.Running) return;
+        bool gained = remainingShieldCharges > shieldCharges || remainingSprintCharges > sprintCharges;
+        bool sprintStarted = sprintRemaining > 0f && sprintEndsAt <= Time.unscaledTime;
+        shieldCharges = Mathf.Max(0, remainingShieldCharges);
+        sprintCharges = Mathf.Max(0, remainingSprintCharges);
         sprintMultiplier = Mathf.Max(1f, activeSprintMultiplier);
         escapeSprintMultiplier = Mathf.Max(1f, autoSprintMultiplier);
         sprintDurationForHud = Mathf.Max(sprintDurationForHud, sprintRemaining);
@@ -453,27 +474,19 @@ public sealed class PlayerGameplay : MonoBehaviour
         sprintEndsAt = Time.unscaledTime + Mathf.Max(0f, sprintRemaining);
         invincibilityEndsAt = Time.unscaledTime + Mathf.Max(0f, invincibilityRemaining);
         escapeSprintEndsAt = Time.unscaledTime + Mathf.Max(0f, escapeSprintRemaining);
-
         if (shieldBroken)
         {
             abilityMessageText = "SHIELD BROKEN!\nSPRINT BOOST ACTIVE!";
             abilityMessageEndsAt = Time.unscaledTime + shieldBrokenMessageDuration;
             PlayShieldBreakFeedback();
         }
-        else if (justUnlocked)
+        else if (gained)
         {
-            abilityMessageText = "ABILITY UNLOCKED";
+            abilityMessageText = "ABILITY +1";
             abilityMessageEndsAt = Time.unscaledTime + unlockMessageDuration;
             PlayLocalSound(abilityUnlockSound, 0.8f);
         }
         if (sprintStarted) PlayLocalSound(sprintSound, 0.6f);
-        if (personalAppleCount == 0 && !hasShield && !hasSprint)
-        {
-            shieldConsumed = false;
-            sprintEndsAt = invincibilityEndsAt = escapeSprintEndsAt = 0f;
-            sprintDurationForHud = invincibilityDurationForHud = escapeDurationForHud = 0f;
-            appleCountForAbilities = 0;
-        }
     }
 
     void EnsureAbilityHud()
@@ -483,15 +496,33 @@ public sealed class PlayerGameplay : MonoBehaviour
             abilityHud.gameObject.SetActive(true);
             return;
         }
-        if (owner.LocalVRRig == null) return;
-        foreach (var candidate in owner.LocalVRRig.GetComponentsInChildren<Canvas>(true))
-            if (candidate.gameObject.name == "Player_UI") { abilityCanvas = candidate; break; }
-        if (abilityCanvas == null) abilityCanvas = owner.LocalVRRig.GetComponentInChildren<Canvas>(true);
+        if (owner.IsVRPreview)
+        {
+            // The preview deliberately disables the tracking rig. Its HUD needs an active parent.
+            var canvasRoot = new GameObject("AbilityPreviewCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            canvasRoot.layer = 5;
+            canvasRoot.transform.SetParent(transform, false);
+            previewAbilityCanvas = canvasRoot.GetComponent<Canvas>();
+            previewAbilityCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            previewAbilityCanvas.sortingOrder = 10;
+            var scaler = canvasRoot.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280f, 720f);
+            abilityCanvas = previewAbilityCanvas;
+        }
+        else
+        {
+            if (owner.LocalVRRig == null) return;
+            foreach (var candidate in owner.LocalVRRig.GetComponentsInChildren<Canvas>(true))
+                if (candidate.gameObject.name == "Player_UI") { abilityCanvas = candidate; break; }
+            if (abilityCanvas == null) abilityCanvas = owner.LocalVRRig.GetComponentInChildren<Canvas>(true);
+        }
         if (abilityCanvas == null) return;
         EnsureShieldGlow();
         var root = new GameObject("AbilityHUD", typeof(RectTransform), typeof(CanvasGroup));
         abilityHud = root.GetComponent<RectTransform>();
         abilityHud.SetParent(abilityCanvas.transform, false);
+        root.layer = abilityCanvas.gameObject.layer;
         abilityHud.anchorMin = abilityHud.anchorMax = Vector2.zero;
         abilityHud.pivot = Vector2.zero;
         abilityHud.anchoredPosition = abilityHudOffset;
@@ -503,12 +534,12 @@ public sealed class PlayerGameplay : MonoBehaviour
             var slot = new GameObject($"AbilitySlot{i + 1}", typeof(RectTransform), typeof(CanvasGroup));
             var slotRect = slot.GetComponent<RectTransform>();
             slotRect.SetParent(abilityHud, false);
+            slot.layer = abilityCanvas.gameObject.layer;
             slotRect.anchorMin = slotRect.anchorMax = Vector2.zero;
             slotRect.pivot = Vector2.zero;
             slotRect.anchoredPosition = new Vector2(i * (abilityIconSize + abilityIconSpacing), 0f);
             slotRect.sizeDelta = Vector2.one * abilityIconSize;
-            var icon = CreateAbilityImage(slotRect, "Icon", Vector2.zero, Vector2.one, new Vector2(0.84f, 0.84f));
-            abilityIcons[i] = icon;
+            abilityBackgrounds[i] = CreateAbilityImage(slotRect, "Background", Vector2.zero, Vector2.one, Vector2.zero);
             var ring = CreateAbilityImage(slotRect, "Countdown", Vector2.zero, Vector2.one, Vector2.one);
             ring.type = Image.Type.Filled;
             ring.fillMethod = Image.FillMethod.Radial360;
@@ -518,10 +549,32 @@ public sealed class PlayerGameplay : MonoBehaviour
             abilityRings[i] = ring;
             var ringCenter = CreateAbilityImage(slotRect, "CountdownCenter", Vector2.zero, Vector2.one, Vector2.one * countdownRingThickness);
             abilityRingCenters[i] = ringCenter;
-            var label = CreateAbilityText(slotRect, "Glyph", new Vector2(2f, 2f),
-                new Vector2(abilityIconSize - 4f, abilityIconSize - 4f), 28f);
+            abilityIcons[i] = CreateAbilityImage(slotRect, "Icon", Vector2.zero, Vector2.one, Vector2.one * abilityIconSize * 0.18f);
+            var label = CreateAbilityText(slotRect, "Status", new Vector2(0f, -24f),
+                new Vector2(abilityIconSize, 22f), 16f);
             label.alignment = TextAlignmentOptions.Center;
             abilityLabels[i] = label;
+            if (i < 2)
+            {
+                var badge = CreateAbilityImage(slotRect, "ChargeBadge", Vector2.zero, Vector2.zero, Vector2.zero);
+                badge.color = new Color(0.08f, 0.09f, 0.10f, 1f);
+                var rect = badge.rectTransform;
+                rect.anchorMin = rect.anchorMax = new Vector2(1f, 0f);
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.anchoredPosition = chargeBadgeOffset;
+                rect.sizeDelta = Vector2.one * chargeBadgeSize;
+                abilityBadges[i] = rect;
+                var count = CreateAbilityText(rect, "Count", Vector2.zero, Vector2.one * chargeBadgeSize, 16f);
+                count.rectTransform.anchorMin = Vector2.zero;
+                count.rectTransform.anchorMax = Vector2.one;
+                count.rectTransform.offsetMin = count.rectTransform.offsetMax = Vector2.zero;
+                count.alignment = TextAlignmentOptions.Center;
+                count.enableAutoSizing = true;
+                count.fontSizeMin = 8f;
+                count.fontSizeMax = 16f;
+                count.text = "0";
+                abilityCounts[i] = count;
+            }
             if (i == 0)
             {
                 sprintHintBackground = CreateAbilityImage(slotRect, "XButton", Vector2.zero, Vector2.zero, Vector2.zero);
@@ -538,7 +591,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         abilityMessage = CreateAbilityText(abilityHud, "AbilityMessage",
             new Vector2(0f, abilityIconSize + 4f), new Vector2(abilityHud.sizeDelta.x, 48f), 20f);
         abilityMessage.alignment = TextAlignmentOptions.BottomLeft;
-        abilityHud.gameObject.SetActive(false);
+        abilityHud.gameObject.layer = abilityCanvas.gameObject.layer;
     }
 
     void EnsureShieldGlow()
@@ -547,6 +600,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         var root = new GameObject("ShieldInvincibilityEdgeGlow", typeof(RectTransform), typeof(CanvasGroup));
         shieldGlowFrame = root.GetComponent<RectTransform>();
         shieldGlowFrame.SetParent(abilityCanvas.transform, false);
+        root.layer = abilityCanvas.gameObject.layer;
         shieldGlowFrame.SetAsFirstSibling();
         shieldGlowFrame.anchorMin = Vector2.zero;
         shieldGlowFrame.anchorMax = Vector2.one;
@@ -572,6 +626,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         var go = new GameObject(name, typeof(RectTransform), typeof(Image));
         var rect = go.GetComponent<RectTransform>();
         rect.SetParent(shieldGlowFrame, false);
+        go.layer = shieldGlowFrame.gameObject.layer;
         rect.anchorMin = anchorMin;
         rect.anchorMax = anchorMax;
         rect.pivot = pivot;
@@ -614,6 +669,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         var go = new GameObject(name, typeof(RectTransform), typeof(Image));
         var rect = go.GetComponent<RectTransform>();
         rect.SetParent(parent, false);
+        go.layer = parent.gameObject.layer;
         rect.anchorMin = min;
         rect.anchorMax = max;
         rect.offsetMin = inset;
@@ -629,6 +685,7 @@ public sealed class PlayerGameplay : MonoBehaviour
         var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
         var rect = go.GetComponent<RectTransform>();
         rect.SetParent(parent, false);
+        go.layer = parent.gameObject.layer;
         rect.anchorMin = rect.anchorMax = Vector2.zero;
         rect.pivot = Vector2.zero;
         rect.anchoredPosition = position;
@@ -664,9 +721,9 @@ public sealed class PlayerGameplay : MonoBehaviour
                 activeEscape ? escapeSprintMultiplier : 1f));
         UpdateShieldGlow(now);
         if (abilityHud == null || !abilityHud.gameObject.activeSelf) return;
-        abilityHud.anchoredPosition = abilityHudOffset;
-        abilityHud.localScale = Vector3.one * abilityHudScale;
-        if (localHeadAnchor != null)
+        abilityHud.anchoredPosition = owner.IsVRPreview ? previewAbilityHudOffset : abilityHudOffset;
+        abilityHud.localScale = Vector3.one * (owner.IsVRPreview ? 1f : abilityHudScale);
+        if (!owner.IsVRPreview && localHeadAnchor != null)
         {
             Vector3 viewOffset = new Vector3(abilityHudViewOffset.x, abilityHudViewOffset.y, abilityHudViewingDistance);
             abilityHud.SetPositionAndRotation(localHeadAnchor.TransformPoint(viewOffset),
@@ -679,24 +736,22 @@ public sealed class PlayerGameplay : MonoBehaviour
             slot.anchoredPosition = new Vector2(i * (abilityIconSize + abilityIconSpacing), 0f);
             slot.sizeDelta = Vector2.one * abilityIconSize;
             var iconRect = abilityIcons[i].rectTransform;
-            iconRect.offsetMin = Vector2.one * abilityIconSize * 0.08f;
-            iconRect.offsetMax = -Vector2.one * abilityIconSize * 0.08f;
+            iconRect.offsetMin = Vector2.one * abilityIconSize * 0.18f;
+            iconRect.offsetMax = -Vector2.one * abilityIconSize * 0.18f;
             var centerRect = abilityRingCenters[i].rectTransform;
             centerRect.offsetMin = Vector2.one * countdownRingThickness;
             centerRect.offsetMax = -Vector2.one * countdownRingThickness;
         }
-        SetAbilitySlot(0, "⚡", sprintAvailable || activeSprint,
-            activeSprint || sprintAvailable ? readyAbilityOpacity
-                : appleCountForAbilities >= 2 ? usedAbilityOpacity : lockedAbilityOpacity,
-            activeSprint ? Mathf.Clamp01((sprintEndsAt - now) / Mathf.Max(0.01f, sprintDurationForHud)) : 0f);
+        SetAbilitySlot(0, "⚡", sprintCharges, activeSprint,
+            activeSprint ? Mathf.Clamp01((sprintEndsAt - now) / Mathf.Max(0.01f, sprintDurationForHud)) : 0f,
+            Mathf.Max(0f, sprintEndsAt - now));
         bool shieldActive = now < invincibilityEndsAt;
-        SetAbilitySlot(1, shieldActive ? "◇" : "⬡", shieldAvailable || shieldActive,
-            shieldAvailable ? readyAbilityOpacity : shieldActive ? readyAbilityOpacity
-                : shieldConsumed ? usedAbilityOpacity : appleCountForAbilities >= 1 ? usedAbilityOpacity : lockedAbilityOpacity,
-            shieldActive ? Mathf.Clamp01((invincibilityEndsAt - now) / Mathf.Max(0.01f, invincibilityDurationForHud)) : 0f);
-        bool escapeActive = now < escapeSprintEndsAt;
-        SetAbilitySlot(2, "⚡›", escapeActive, escapeActive ? readyAbilityOpacity : 0f,
-            escapeActive ? Mathf.Clamp01((escapeSprintEndsAt - now) / Mathf.Max(0.01f, escapeDurationForHud)) : 0f);
+        SetAbilitySlot(1, "⬡", shieldCharges, shieldActive,
+            shieldActive ? Mathf.Clamp01((invincibilityEndsAt - now) / Mathf.Max(0.01f, invincibilityDurationForHud)) : 0f,
+            Mathf.Max(0f, invincibilityEndsAt - now));
+        SetAbilitySlot(2, "⚡", 0, activeEscape,
+            activeEscape ? Mathf.Clamp01((escapeSprintEndsAt - now) / Mathf.Max(0.01f, escapeDurationForHud)) : 0f,
+            Mathf.Max(0f, escapeSprintEndsAt - now));
         if (abilityMessage != null)
         {
             abilityMessage.rectTransform.sizeDelta = new Vector2(abilityHud.sizeDelta.x, 48f);
@@ -715,7 +770,7 @@ public sealed class PlayerGameplay : MonoBehaviour
             Time.unscaledDeltaTime * invincibilityGlowIntensity / duration);
         shieldGlowFrame.gameObject.SetActive(shieldGlowAlpha > 0f);
         shieldGlowGroup.alpha = shieldGlowAlpha;
-        if (localHeadAnchor != null)
+        if (!owner.IsVRPreview && localHeadAnchor != null)
         {
             shieldGlowFrame.SetPositionAndRotation(
                 localHeadAnchor.TransformPoint(new Vector3(0f, 0f, abilityHudViewingDistance)), localHeadAnchor.rotation);
@@ -723,52 +778,41 @@ public sealed class PlayerGameplay : MonoBehaviour
         }
     }
 
-    void SetAbilitySlot(int index, string glyph, bool readyOrActive, float opacity, float fill)
+    void SetAbilitySlot(int index, string glyph, int charges, bool active, float fill, float remaining)
     {
-        if (abilityIcons[index] == null) return;
         var icon = abilityIcons[index];
+        if (icon == null) return;
+        icon.transform.parent.gameObject.SetActive(index != 2 || active);
+        Color tint = index == 1 ? shieldHudColor : sprintHudColor;
+        abilityBackgrounds[index].color = tint;
+        abilityRingCenters[index].color = tint;
         var ring = abilityRings[index];
-        var label = abilityLabels[index];
-        bool slotVisible = index != 2 || fill > 0f;
-        icon.transform.parent.gameObject.SetActive(slotVisible);
-        Color tint = index == 1 ? new Color(0.40f, 0.74f, 0.91f) : new Color(0.95f, 0.76f, 0.36f);
-        icon.color = Color.Lerp(new Color(0.45f, 0.47f, 0.50f), tint, readyOrActive ? 1f : 0f);
-        var group = icon.GetComponentInParent<CanvasGroup>();
-        if (group != null)
-            group.alpha = abilityFadeDuration <= 0f ? opacity
-                : Mathf.MoveTowards(group.alpha, opacity, Time.unscaledDeltaTime / abilityFadeDuration);
-        label.text = glyph;
-        label.color = Color.white;
-        ring.color = tint;
+        ring.color = Color.white;
         ring.fillAmount = fill;
-        ring.enabled = fill > 0f;
-        abilityRingCenters[index].color = icon.color;
-        if (index == 0)
+        ring.enabled = active && fill > 0f;
+        var sprite = index == 1 ? shieldIcon : thunderIcon;
+        icon.sprite = sprite;
+        icon.enabled = sprite != null;
+        icon.preserveAspect = true;
+        icon.color = Color.white; // Preserve the supplied black artwork against the coloured disc.
+        var group = abilityBackgrounds[index].GetComponentInParent<CanvasGroup>();
+        float opacity = charges > 0 || active ? readyAbilityOpacity : lockedAbilityOpacity;
+        group.alpha = abilityFadeDuration <= 0f ? opacity
+            : Mathf.MoveTowards(group.alpha, opacity, Time.unscaledDeltaTime / abilityFadeDuration);
+        var label = abilityLabels[index];
+        label.text = active ? Mathf.CeilToInt(remaining).ToString() + "s" : charges <= 0 ? "EMPTY" : "";
+        if (sprite == null) label.text = glyph + " " + label.text;
+        if (index < 2)
         {
-            label.text = activeSprintForHud() ? $"{glyph}\n{Mathf.CeilToInt(Mathf.Max(0f, sprintEndsAt - Time.unscaledTime))}"
-                : sprintAvailable ? glyph : appleCountForAbilities >= 2 ? glyph + "\n×" : glyph + "\nLOCK";
-            if (sprintHintBackground != null)
-            {
-                sprintHintBackground.color = new Color(0.08f, 0.09f, 0.10f, 1f);
-                sprintHint.color = Color.white;
-            }
+            abilityBadges[index].anchoredPosition = chargeBadgeOffset;
+            abilityBadges[index].sizeDelta = Vector2.one * chargeBadgeSize;
+            abilityCounts[index].text = charges.ToString();
         }
-        else if (index == 1 && !shieldAvailable && !shieldConsumed)
-            label.text = glyph + "\nLOCK";
-        else if (index == 1 && shieldConsumed && !IsInvincible())
-            label.text = "◇\n×";
-        else if (index == 1 && IsInvincible())
-            label.text = $"◇\n{Mathf.CeilToInt(Mathf.Max(0f, invincibilityEndsAt - Time.unscaledTime))}";
-        else if (index == 2)
-            label.text = $"⚡›\n{Mathf.CeilToInt(Mathf.Max(0f, escapeSprintEndsAt - Time.unscaledTime))}";
     }
-
-    bool activeSprintForHud() => Time.unscaledTime < sprintEndsAt;
 
     void ResetLocalAbilities()
     {
-        shieldAvailable = sprintAvailable = shieldConsumed = false;
-        appleCountForAbilities = 0;
+        shieldCharges = sprintCharges = 0;
         sprintEndsAt = invincibilityEndsAt = escapeSprintEndsAt = 0f;
         sprintDurationForHud = invincibilityDurationForHud = escapeDurationForHud = 0f;
         abilityMessageEndsAt = 0f;
@@ -776,7 +820,20 @@ public sealed class PlayerGameplay : MonoBehaviour
         if (localLocomotion != null) localLocomotion.SetTemporarySpeedMultiplier(1f);
     }
 
-    bool IsInvincible() => Time.unscaledTime < invincibilityEndsAt;
+    void OnDisable()
+    {
+        ResetLocalAbilities();
+        if (abilityHud != null) abilityHud.gameObject.SetActive(false);
+        if (shieldGlowFrame != null) shieldGlowFrame.gameObject.SetActive(false);
+        if (previewAbilityCanvas != null) previewAbilityCanvas.enabled = false;
+    }
+
+    void OnDestroy()
+    {
+        if (abilityHud != null) Destroy(abilityHud.gameObject);
+        if (shieldGlowFrame != null) Destroy(shieldGlowFrame.gameObject);
+        if (previewAbilityCanvas != null) Destroy(previewAbilityCanvas.gameObject);
+    }
 
     void PlayShieldBreakFeedback()
     {

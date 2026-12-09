@@ -49,6 +49,7 @@ public sealed class VRNetworkAvatar : NetworkBehaviour
 
     public override void Spawned()
     {
+        abilityStateSequence = lastAbilityStateSequence = 0;
         targets = GetComponent<NetworkTargetPose>();
         if (Object.HasInputAuthority) localAvatars[Runner] = this;
         foreach (var animator in GetComponentsInChildren<Animator>(true))
@@ -73,22 +74,31 @@ public sealed class VRNetworkAvatar : NetworkBehaviour
     }
 
     /// <summary>Routes private apple ability state only to this sheep's Input Authority.</summary>
-    public void SendAbilityState(int personalAppleCount, bool shieldAvailable, bool sprintAvailable,
+    int abilityStateSequence;
+    int lastAbilityStateSequence;
+
+    public void SendAbilityState(int personalAppleCount, int shieldCharges, int sprintCharges,
         float sprintRemaining, float invincibilityRemaining, float escapeSprintRemaining,
         float sprintMultiplier, float escapeSprintMultiplier, bool shieldBroken)
     {
         if (Object != null && Object.IsValid && Object.HasStateAuthority)
-            RPC_AbilityState(personalAppleCount, shieldAvailable, sprintAvailable, sprintRemaining,
+            RPC_AbilityState(++abilityStateSequence, Runner.SimulationTime, personalAppleCount, shieldCharges, sprintCharges, sprintRemaining,
                 invincibilityRemaining, escapeSprintRemaining, sprintMultiplier, escapeSprintMultiplier, shieldBroken);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
-    void RPC_AbilityState(int personalAppleCount, bool shieldAvailable, bool sprintAvailable,
+    void RPC_AbilityState(int sequence, float sampledAt, int personalAppleCount, int shieldCharges, int sprintCharges,
         float sprintRemaining, float invincibilityRemaining, float escapeSprintRemaining,
         float sprintMultiplier, float escapeSprintMultiplier, bool shieldBroken)
     {
+        if (sequence <= lastAbilityStateSequence) return;
+        lastAbilityStateSequence = sequence;
+        float age = Mathf.Max(0f, Runner.SimulationTime - sampledAt);
+        sprintRemaining = Mathf.Max(0f, sprintRemaining - age);
+        invincibilityRemaining = Mathf.Max(0f, invincibilityRemaining - age);
+        escapeSprintRemaining = Mathf.Max(0f, escapeSprintRemaining - age);
         ConnectionManager.For(Runner)?.GetComponent<PlayerGameplay>()?.ApplyAbilityState(personalAppleCount,
-            shieldAvailable, sprintAvailable, sprintRemaining, invincibilityRemaining,
+            shieldCharges, sprintCharges, sprintRemaining, invincibilityRemaining,
             escapeSprintRemaining, sprintMultiplier, escapeSprintMultiplier, shieldBroken);
     }
 }

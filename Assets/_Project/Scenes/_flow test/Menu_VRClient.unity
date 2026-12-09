@@ -4702,6 +4702,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 48f62069f4a80fb42b074422a2b281a2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerGameplay
+  thunderIcon: {fileID: 21300000, guid: 0b484b52cd9a4514a90256196d7b5d15, type: 3}
+  shieldIcon: {fileID: 21300000, guid: 2db4caeb0986410687a3aee03c1ed1e0, type: 3}
   stateText: {fileID: 0}
   appleIcons:
   - {fileID: 0}
@@ -4710,8 +4712,13 @@ MonoBehaviour:
   body: {fileID: 1681867933}
   nearbyAppleText: {fileID: 0}
   warningPrefab: {fileID: 119855601, guid: 0aabbbff23af4830a9769cb3c0b385f5, type: 3}
+  sprintHudColor: {r: 0.95, g: 0.76, b: 0.36, a: 1}
+  shieldHudColor: {r: 0.4, g: 0.74, b: 0.91, a: 1}
   abilityIconSize: 64
   abilityIconSpacing: 16
+  chargeBadgeSize: 22
+  chargeBadgeOffset: {x: 0, y: 0}
+  previewAbilityHudOffset: {x: 32, y: 48}
   countdownRingThickness: 5
   buttonHintSize: 24
   buttonHintOffset: {x: 0, y: 0}
@@ -4722,7 +4729,6 @@ MonoBehaviour:
   abilityHudScale: 0.1
   lockedAbilityOpacity: 0.35
   readyAbilityOpacity: 1
-  usedAbilityOpacity: 0.25
   abilityFadeDuration: 0.2
   unlockMessageDuration: 3
   shieldBrokenMessageDuration: 2
