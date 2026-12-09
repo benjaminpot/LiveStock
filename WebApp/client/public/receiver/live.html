@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="css/demo.css">
   <link rel="stylesheet" href="css/round-result.css">
   <link rel="stylesheet" href="css/background-music.css">
+  <link rel="stylesheet" href="css/live-hud.css">
   <title>LiveStock — Farm Watch</title>
 </head>
 <body>
@@ -34,20 +35,6 @@
     </header>
 
     <main class="studio-layout">
-      <nav class="side-nav" aria-label="Primary navigation" data-room-live hidden>
-        <span class="side-label">WATCH</span>
-        <a class="active" href="#watch"><b>⌂</b> Live Hunt</a>
-        <a href="#cameras" data-player-only hidden><b>◉</b> Camera Grid</a>
-        <a href="#interaction" data-player-only hidden><b>⌖</b> Interactive Hunt</a>
-        <span class="side-label">EXPLORE</span>
-        <a href="#store" data-player-only hidden><b>◆</b> Hunting Gear</a>
-        <a href="#community"><b>♟</b> Community</a>
-        <div class="season-card">
-          <span>LIVE SEASON</span>
-          <strong>WILD FRONTIER</strong>
-          <small>New challenges every hunt</small>
-        </div>
-      </nav>
       <div class="broadcast-column">
         <div id="warning" hidden></div>
         <section class="room-bar" aria-labelledby="room-title">
@@ -65,14 +52,6 @@
           </form>
           <button type="button" data-room-leave hidden>離開房間</button>
           <p data-room-status role="status">先填暱稱，再選擇要當玩家或觀眾。</p>
-          <section class="spectator-views" data-spectator-views aria-labelledby="hunter-views-title" hidden>
-            <h2 id="hunter-views-title">獵人視角</h2>
-            <div class="spectator-options">
-              <button type="button" data-hunter-choice aria-pressed="false" disabled>獵人 1 · 未加入</button>
-              <button type="button" data-hunter-choice aria-pressed="false" disabled>獵人 2 · 未加入</button>
-            </div>
-            <p data-hunter-status role="status"></p>
-          </section>
           <dialog data-room-full aria-labelledby="room-full-title">
             <h2 id="room-full-title">玩家房已滿</h2>
             <p>同時最多 2 位玩家。你可以當觀眾，或等有人離開再試。</p>
@@ -84,7 +63,21 @@
           <label>音量 <input type="range" min="0" max="100" value="25" aria-label="背景音樂音量"></label>
           <span data-music-status role="status"></span>
         </div>
-        <section id="watch" class="video-card" aria-label="Live CCTV feed" data-room-live hidden>
+        <div class="live-dashboard" data-room-live hidden>
+        <header class="match-hud" data-match-hud aria-label="比賽資訊">
+          <div class="match-stat match-clock">
+            <span>本局剩餘時間</span>
+            <strong role="timer" data-match-clock>—:—</strong>
+            <span class="match-urgent" data-match-urgent hidden>最後 30 秒</span>
+          </div>
+          <div class="match-stat">
+            <span>羊方剩餘蘋果</span>
+            <strong data-match-apples aria-live="polite">—</strong>
+            <span data-match-progress>等待任務資料</span>
+          </div>
+          <p data-mission-status class="sr-only">等待任務資料</p>
+        </header>
+        <section id="watch" class="video-card" aria-label="Live CCTV feed">
           <div class="video-meta">
             <div><span class="eyebrow">PRIMARY FEED</span><h1 data-current>Waiting for signal</h1></div>
             <div class="viewer-count"><span aria-hidden="true">●</span> <b>1</b> WATCHING</div>
@@ -99,6 +92,8 @@
               <div id="player"></div>
               <p data-cctv-warmup role="status" hidden>鏡頭暖機中，暫時無法射擊</p>
               <p data-cctv-disruption role="status" hidden>觀眾干擾中</p>
+              <div class="feed-overlay crazy-transition" data-crazy-transition aria-hidden="true"><strong>瘋狂模式</strong></div>
+              <p class="feed-alert" data-feed-alert role="status" hidden></p>
               <div id="cctvBlackout" class="feed-overlay blackout" role="status" hidden></div>
               <div class="feed-overlay round-lock" data-round-lock role="status" hidden><div><strong>監視器尚未啟用</strong><small>等待主持人開始遊戲…</small></div></div>
               <div id="switchingOverlay" class="feed-overlay switching" role="status" hidden>
@@ -116,54 +111,110 @@
               <span data-crosshair aria-label="Crosshair" hidden>＋</span>
             </div>
           </div>
-        </section>
-
-        <section id="cctvPanel" class="control-deck" aria-label="CCTV controls" data-room-live hidden>
-          <p data-mission-status role="status" aria-live="polite">等待任務資料</p>
-          <div class="money-panel" data-money-panel role="status" aria-live="polite" hidden>
-            <span>餘額</span>
-            <strong data-money-balance>—</strong>
-          </div>
-          <section class="inventory-panel" data-inventory-panel aria-label="個人物品欄" hidden>
-            <div class="inventory-header">
-              <h2>物品欄</h2>
-              <button type="button" data-inventory-clear disabled>取消選取</button>
-            </div>
-            <div class="inventory-slots" aria-label="選取持有的物品">
-              <button type="button" data-inventory-item="capture-ball" aria-pressed="false" disabled><span data-inventory-name>—</span><span class="inventory-count">持有 <b data-inventory-quantity>—</b></span></button>
-              <button type="button" data-inventory-item="bow" aria-pressed="false" disabled><span data-inventory-name>—</span><span class="inventory-count">持有 <b data-inventory-quantity>—</b></span></button>
-              <button type="button" data-inventory-item="sniper" aria-pressed="false" disabled><span data-inventory-name>—</span><span class="inventory-count">持有 <b data-inventory-quantity>—</b></span></button>
-              <button type="button" data-inventory-item="bomb" aria-pressed="false" disabled><span data-inventory-name>—</span><span class="inventory-count">持有 <b data-inventory-quantity>—</b></span></button>
-            </div>
-            <p class="inventory-empty" data-inventory-empty hidden>尚無道具，請先到商店購買。</p>
-            <p class="inventory-status" data-inventory-status role="status" aria-live="polite">等待伺服器物品資料</p>
-            <p class="inventory-hint">道具數量以伺服器資料為準；選取不會消耗道具。</p>
-          </section>
-          <div class="section-heading" data-player-only hidden>
-            <div><span class="eyebrow">CAMERA NETWORK</span><h2 id="cameras">Select a feed</h2></div>
-            <div class="cooldown-card" data-cooldown-card>
-              <div><small>CAMERA SWITCH</small><strong data-cooldown>READY</strong></div>
-              <progress data-cooldown-progress max="3" value="0"></progress>
-              <span data-cooldown-hint>Switch available</span>
-            </div>
-          </div>
-          <button type="button" data-next data-player-only class="sr-only" hidden disabled>Next camera</button>
-          <label data-slot-control class="sr-only" hidden>Target screen
-            <select data-slot aria-label="Target screen"><option value="0">Primary</option><option value="1">Secondary</option></select>
-          </label>
-          <p data-secondary-current class="sr-only" hidden></p>
-          <div data-monitors data-player-only class="camera-grid" aria-live="polite" hidden></div>
           <div id="interaction" class="interaction-bar" data-player-only hidden>
             <div class="interaction-copy">
-              <span class="eyebrow">LIVE INTERACTION</span>
               <strong id="fireResult" role="status">點擊影片即可發射</strong>
               <small data-item-use-hint>將游標移到羊的位置，點擊即可發射。</small>
             </div>
             <span class="instant-fire-badge" data-fire-action>點擊發射</span>
           </div>
         </section>
-
-        <details class="technical-panel" data-room-live hidden>
+        <aside id="cctvPanel" class="live-rail" aria-label="監視器與情報">
+          <section class="camera-map-panel" aria-labelledby="cameras">
+            <div class="camera-map-heading">
+              <h2 id="cameras">監視器地圖</h2>
+              <span data-player-only hidden>點 01–08 切換</span>
+            </div>
+            <div class="camera-map">
+              <div class="map-land" aria-hidden="true"></div>
+              <div data-monitors class="map-pins" aria-label="監視器 01 至 08"></div>
+            </div>
+            <div class="map-cooldown cooldown-card" data-cooldown-card data-player-only hidden>
+              <div><small>切台冷卻</small><strong data-cooldown>—</strong></div>
+              <progress data-cooldown-progress max="3" value="0"></progress>
+              <span data-cooldown-hint>可切換</span>
+            </div>
+            <div class="spectator-views" data-spectator-views aria-labelledby="hunter-views-title" hidden>
+              <h2 id="hunter-views-title" class="sr-only">獵人視角</h2>
+              <div class="spectator-options">
+                <button type="button" data-hunter-choice aria-pressed="false" disabled>獵人 1 · 未加入</button>
+                <button type="button" data-hunter-choice aria-pressed="false" disabled>獵人 2 · 未加入</button>
+              </div>
+              <p data-hunter-status></p>
+            </div>
+            <button type="button" data-next data-player-only class="sr-only" hidden disabled>下一台監視器</button>
+            <label data-slot-control class="sr-only" hidden>目標畫面
+              <select data-slot aria-label="目標畫面"><option value="0">主畫面</option><option value="1">第二畫面</option></select>
+            </label>
+            <p data-secondary-current class="sr-only" hidden></p>
+          </section>
+        <section id="community" class="chat-panel" data-chat-panel aria-labelledby="chatTitle">
+          <div class="chat-header">
+            <h2 id="chatTitle">情報聊天室</h2>
+            <span class="chat-notice" data-chat-status role="status">連上監視器後即可聊天。</span>
+          </div>
+          <div class="chat-messages" role="log" aria-labelledby="chatTitle"></div>
+          <section class="audience-vote" data-audience-vote aria-labelledby="audienceVoteTitle" hidden>
+            <div class="vote-summary">
+              <h3 id="audienceVoteTitle">觀眾投票</h3>
+              <p data-vote-status role="status"></p>
+              <p data-vote-timer role="timer"></p>
+            </div>
+            <div class="vote-options" data-vote-options></div>
+          </section>
+          <form id="chatForm" class="chat-form">
+            <label class="sr-only" for="chatInput">聊天訊息</label>
+            <input id="chatInput" type="text" maxlength="160" autocomplete="off" placeholder="輸入情報…" disabled>
+            <button type="submit" disabled>送出</button>
+          </form>
+          </section>
+        </aside>
+        <section id="store" class="store-panel live-store" data-player-only aria-label="獵人道具" hidden>
+          <div class="store-header">
+            <h2>獵人道具</h2>
+            <div class="money-panel" data-money-panel role="status" hidden><span>餘額</span><strong data-money-balance>—</strong></div>
+          </div>
+          <p class="gear-paused" data-gear-paused hidden></p>
+          <div data-shop-panel data-inventory-panel hidden>
+            <div class="store-grid">
+              <article class="store-item" data-shop-item="capture-ball">
+                <h3 data-shop-name>寶貝球</h3><p>持有 <span data-shop-quantity>—</span></p><strong>價格 <span data-shop-price>—</span></strong>
+                <div class="gear-actions">
+                  <button type="button" data-inventory-item="capture-ball" data-inventory-action aria-pressed="false" disabled>選取</button>
+                  <button type="button" data-shop-buy disabled>尚未開放</button>
+                </div>
+              </article>
+              <article class="store-item" data-shop-item="bow">
+                <h3 data-shop-name>弓箭</h3><p>持有 <span data-shop-quantity>—</span></p><strong>價格 <span data-shop-price>—</span></strong>
+                <div class="gear-actions">
+                  <button type="button" data-inventory-item="bow" data-inventory-action aria-pressed="false" disabled>選取</button>
+                  <button type="button" data-shop-buy disabled>尚未開放</button>
+                </div>
+              </article>
+              <article class="store-item" data-shop-item="sniper">
+                <h3 data-shop-name>狙擊槍</h3><p>持有 <span data-shop-quantity>—</span></p><strong>價格 <span data-shop-price>—</span></strong>
+                <div class="gear-actions">
+                  <button type="button" data-inventory-item="sniper" data-inventory-action aria-pressed="false" disabled>選取</button>
+                  <button type="button" data-shop-buy disabled>尚未開放</button>
+                </div>
+              </article>
+              <article class="store-item" data-shop-item="bomb">
+                <h3 data-shop-name>炸彈</h3><p>持有 <span data-shop-quantity>—</span></p><strong>價格 <span data-shop-price>—</span></strong>
+                <div class="gear-actions">
+                  <button type="button" data-inventory-item="bomb" data-inventory-action aria-pressed="false" disabled>選取</button>
+                  <button type="button" data-shop-buy disabled>尚未開放</button>
+                </div>
+              </article>
+            </div>
+            <div class="gear-status">
+              <p data-inventory-empty hidden>尚無道具，請先購買。</p>
+              <p data-inventory-status role="status">等待伺服器物品資料</p>
+              <button type="button" data-inventory-clear disabled>取消選取</button>
+              <p data-shop-status role="status">等待伺服器商品資料。</p>
+            </div>
+          </div>
+        </section>
+        <details class="technical-panel">
           <summary>Stream diagnostics</summary>
           <div class="technical-grid">
             <label>Codec <select id="codecPreferences" autocomplete="off" disabled><option selected value="">Default</option></select></label>
@@ -171,39 +222,8 @@
           </div>
           <div id="message"></div>
         </details>
+        </div>
       </div>
-
-      <aside class="right-rail" data-room-live hidden>
-        <section id="community" class="chat-panel" data-chat-panel aria-labelledby="chatTitle">
-          <div class="chat-header">
-            <h2 id="chatTitle">情報聊天室</h2>
-            <span class="chat-notice" data-chat-status role="status">連上監視器後即可聊天。</span>
-          </div>
-          <div class="chat-messages" role="log" aria-labelledby="chatTitle"></div>
-          <form id="chatForm" class="chat-form">
-            <label class="sr-only" for="chatInput">聊天訊息</label>
-            <input id="chatInput" type="text" maxlength="160" autocomplete="off" placeholder="輸入情報…" disabled>
-            <button type="submit" aria-label="送出訊息" disabled>➤</button>
-          </form>
-          <section class="audience-vote" data-audience-vote aria-labelledby="audienceVoteTitle" hidden>
-            <h3 id="audienceVoteTitle">觀眾投票</h3>
-            <p data-vote-status role="status"></p>
-            <p data-vote-timer role="timer"></p>
-            <div data-vote-options></div>
-          </section>
-        </section>
-
-        <section id="store" class="store-panel" data-shop-panel data-player-only aria-label="Hunting gear store and inventory" hidden>
-          <div class="store-header"><div><span class="eyebrow">ARSENAL</span><h2>Hunting Gear</h2></div><span>4 ITEMS</span></div>
-          <div class="store-grid">
-            <article class="store-item" data-shop-item="capture-ball"><span class="item-icon">◉</span><div><h3 data-shop-name>—</h3><p>持有 <span data-shop-quantity>—</span></p></div><strong>價格 <span data-shop-price>—</span></strong><button type="button" data-shop-buy disabled>尚未開放</button></article>
-            <article class="store-item" data-shop-item="bow"><span class="item-icon">➶</span><div><h3 data-shop-name>—</h3><p>持有 <span data-shop-quantity>—</span></p></div><strong>價格 <span data-shop-price>—</span></strong><button type="button" data-shop-buy disabled>尚未開放</button></article>
-            <article class="store-item rare" data-shop-item="sniper"><span class="item-icon">⌖</span><div><h3 data-shop-name>—</h3><p>持有 <span data-shop-quantity>—</span></p></div><strong>價格 <span data-shop-price>—</span></strong><button type="button" data-shop-buy disabled>尚未開放</button></article>
-            <article class="store-item rare" data-shop-item="bomb"><span class="item-icon">✹</span><div><h3 data-shop-name>—</h3><p>持有 <span data-shop-quantity>—</span></p></div><strong>價格 <span data-shop-price>—</span></strong><button type="button" data-shop-buy disabled>尚未開放</button></article>
-          </div>
-          <p data-shop-status role="status" aria-live="polite">商店尚未開放，等待伺服器商品資料。</p>
-        </section>
-      </aside>
     </main>
     <footer><span>LiveStock Farm Watch</span><span>LIVE · HUNT · SURVIVE</span></footer>
   </div>

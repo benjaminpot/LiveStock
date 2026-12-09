@@ -25,6 +25,8 @@ let signalingType;
 let roomRole = null;
 /** Viewer's choice while they want to stay in the room; survives host restarts between rounds. */
 let pendingJoin = null;
+let roundLocked = false;
+let feedAlertTimer;
 
 const roomForm = document.querySelector('[data-room-form]');
 const roomFields = roomForm.querySelector('fieldset');
@@ -41,6 +43,10 @@ const spectatorViews = document.querySelector('[data-spectator-views]');
 const roundLocks = [...document.querySelectorAll('[data-round-lock]')];
 const hunterButtons = [...spectatorViews.querySelectorAll('[data-hunter-choice]')];
 const hunterStatus = spectatorViews.querySelector('[data-hunter-status]');
+const mapPins = document.querySelector('.map-pins');
+const crazyTransition = document.querySelector('[data-crazy-transition]');
+const gearPaused = document.querySelector('[data-gear-paused]');
+const feedAlert = document.querySelector('[data-feed-alert]');
 roomForm.addEventListener('submit', joinRoom);
 
 // The audience QR code link has no key and only offers "watch"; the private hunter
@@ -100,6 +106,13 @@ const itemUseController = new ItemUseController({
     modePanel.querySelector('[data-mode-name]').textContent = state?.mode === 'ended' ? '本局已結束' : '瘋狂模式';
     modePanel.querySelector('[data-gun-details]').hidden = state?.mode !== 'crazy';
     modePanel.querySelector('[data-shot-cost]').textContent = state ? `${state.shotCost} 元／發` : '';
+    crazyTransition?.classList.toggle('is-active', state?.mode === 'crazy');
+    if (gearPaused) {
+      gearPaused.hidden = !active || state.mode === 'normal';
+      gearPaused.textContent = state?.mode === 'crazy'
+        ? '一般道具暫停購買與選取，已持有的道具保留。'
+        : '本局已結束。';
+    }
     const fireAction = document.querySelector('[data-fire-action]');
     if (fireAction) fireAction.textContent = state?.mode === 'crazy' ? '按住連發'
       : state?.mode === 'ended' ? '本局已結束' : '點擊發射';
@@ -125,7 +138,15 @@ cctvPanel.onShopState = state => {
   inventoryPanel.setState(state);
 };
 cctvPanel.onShopResult = result => shopPanel.showResult(result);
-cctvPanel.onChat = message => chatPanel.receive(message);
+cctvPanel.onChat = message => {
+  chatPanel.receive(message);
+  if (!feedAlert || message.type !== 'chat-system' || typeof message.text !== 'string' ||
+      !/^VR 玩家 \d+ 被抓了！$/.test(message.text)) return;
+  clearTimeout(feedAlertTimer);
+  feedAlert.textContent = message.text;
+  feedAlert.hidden = false;
+  feedAlertTimer = setTimeout(() => { feedAlert.hidden = true; }, 3500);
+};
 cctvPanel.onMissionStatus = state => {
   // Hunters may connect while the map waits for Start Game: show the feed but lock the CCTV.
   setRoundLock(state.running === false && !state.winner);
@@ -151,6 +172,7 @@ cctvPanel.onRoomState = ({ status, displayName }) => {
   roomForm.hidden = true;
   for (const control of liveControls) control.hidden = false;
   for (const control of playerControls) control.hidden = !isPlayer;
+  mapPins?.toggleAttribute('inert', !isPlayer || roundLocked);
   if (isPlayer) videoPlayer.setupInput(renderstreaming.createDataChannel('input'));
   spectatorViews.hidden = isPlayer;
   if (!isPlayer) renderSpectatorViews(null);
@@ -160,6 +182,8 @@ cctvPanel.onRoomState = ({ status, displayName }) => {
 cctvPanel.onViewChange = () => cctvAim.stopFiring();
 cctvPanel.onReset = () => {
   setRoundLock(false);
+  clearTimeout(feedAlertTimer);
+  if (feedAlert) feedAlert.hidden = true;
   cctvAim.reset();
   itemUseController.reset();
   moneyPanel.reset();
@@ -177,6 +201,8 @@ cctvPanel.onState = state => {
 };
 
 function setRoundLock(locked) {
+  roundLocked = locked;
+  mapPins?.toggleAttribute('inert', locked || roomRole !== 'player');
   for (const overlay of roundLocks) overlay.hidden = !locked;
   if (locked) cctvAim.stopFiring();
 }

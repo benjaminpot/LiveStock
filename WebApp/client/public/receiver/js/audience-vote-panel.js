@@ -20,6 +20,7 @@ export class AudienceVotePanel {
     this.notice.hidden = !state?.allCamerasDisrupted || state.monitors[selected]?.status === 'overheated';
     this.root.hidden = !vote;
     const roundId = vote?.secondsLeft > 0 ? vote.roundId : 0;
+    this.root.toggleAttribute('data-voting-open', Boolean(roundId));
     if (roundId !== this.roundId || spectator !== this.spectator) {
       this.roundId = roundId;
       this.spectator = spectator;

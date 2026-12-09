@@ -9,8 +9,12 @@ export class InventoryPanel {
     this.formatter = new Intl.NumberFormat();
     this.slots = ITEM_IDS.map(id => {
       const button = root.querySelector(`[data-inventory-item="${id}"]`);
-      button.addEventListener('click', () => this.select(id));
-      return { id, button, name: button.querySelector('[data-inventory-name]'),
+      const action = button.hasAttribute('data-inventory-action');
+      button.addEventListener('click', () => {
+        if (action && this.selection === id) this.clearSelection();
+        else this.select(id);
+      });
+      return { id, button, action, name: button.querySelector('[data-inventory-name]'),
         quantity: button.querySelector('[data-inventory-quantity]') };
     });
     this.clear.addEventListener('click', () => this.clearSelection());
@@ -55,12 +59,19 @@ export class InventoryPanel {
     for (const slot of this.slots) {
       const item = this.items?.get(slot.id);
       const owned = !!item?.quantity;
-      slot.name.textContent = item?.name ?? '—';
+      if (slot.name) slot.name.textContent = item?.name ?? '—';
       hasItems = hasItems || owned;
-      slot.quantity.textContent = item ? this.formatter.format(item.quantity) : '—';
+      if (slot.quantity) slot.quantity.textContent = item ? this.formatter.format(item.quantity) : '—';
       slot.button.disabled = this.mode !== 'normal' || !owned;
       slot.button.classList.toggle('is-empty', !owned);
-      slot.button.setAttribute('aria-pressed', String(slot.id === this.selection));
+      const selected = slot.id === this.selection;
+      slot.button.setAttribute('aria-pressed', String(selected));
+      if (slot.action) {
+        const label = selected ? '已選取' : owned ? '選取' : item ? '無庫存' : '選取';
+        slot.button.textContent = label;
+        if (item) slot.button.setAttribute('aria-label', `${label}：${item.name}`);
+        else slot.button.removeAttribute('aria-label');
+      }
     }
     const selected = this.items?.get(this.selection);
     this.status.textContent = selected
