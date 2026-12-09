@@ -39,6 +39,11 @@ export class CCTVPanel {
       progress: hud.querySelector('[data-match-progress]')
     };
     this.current = document.querySelector('[data-current]');
+    this.overheatBadge = document.querySelector('[data-overheat-badge]');
+    this.recoveryNumbers = document.querySelectorAll('[data-recovery-seconds]');
+    this.overheatTitles = document.querySelectorAll('[data-overheat-title]');
+    this.mapHeatScale = root.querySelector('[data-map-heat-scale]');
+    this.mapOverheat = root.querySelector('[data-map-overheat]');
     this.cooldown = root.querySelector('[data-cooldown]');
     this.cooldownCard = root.querySelector('[data-cooldown-card]');
     this.cooldownProgress = root.querySelector('[data-cooldown-progress]');
@@ -177,7 +182,7 @@ export class CCTVPanel {
     if (this.cooldownHint) this.cooldownHint.textContent = 'Switch available';
     if (this.rows.length !== 8) this.createRows(8);
     this.renderRows([]);
-    this.blackout.hidden = true;
+    this.renderOverheat(null);
     this.secondaryScreen.hidden = true;
     this.secondaryBlackout.hidden = true;
     this.secondaryCurrent.hidden = true;
@@ -225,9 +230,7 @@ export class CCTVPanel {
     this.secondaryCurrent.textContent = `Secondary: ${secondary?.name ?? '—'}`;
     this.next.disabled = cooldown > 0 || !state.monitors.some((monitor, index) =>
       index !== selectedIndex && monitor.status !== 'overheated');
-    this.blackout.hidden = selected?.status !== 'overheated';
-    this.blackout.textContent = selected?.status === 'overheated'
-      ? `CAMERA OVERHEATED · RECOVERING IN ${Math.ceil(selected.recoveryRemaining)}s` : '';
+    this.renderOverheat(selected);
     this.secondaryBlackout.hidden = true;
     this.secondaryBlackout.textContent = secondary?.status === 'overheated'
       ? `監視器過熱，${Math.ceil(secondary.recoveryRemaining)} 秒後恢復` : '';
@@ -236,15 +239,50 @@ export class CCTVPanel {
     this.renderRows(state.monitors, state, selectedIndex, cooldown);
   }
 
+  renderOverheat(monitor) {
+    const hot = monitor?.status === 'overheated';
+    this.blackout.hidden = !hot;
+    if (!this.overheatBadge) {
+      this.blackout.textContent = hot ? `CAMERA OVERHEATED · RECOVERING IN ${Math.ceil(monitor.recoveryRemaining)}s` : '';
+      return;
+    }
+    this.overheatBadge.hidden = this.mapOverheat.hidden = !hot;
+    if (!hot) return;
+    const seconds = String(Math.ceil(monitor.recoveryRemaining));
+    for (const number of this.recoveryNumbers) {
+      if (number.textContent !== seconds) number.textContent = seconds;
+    }
+    const name = `${monitor.name} 過熱`;
+    for (const title of this.overheatTitles) {
+      if (title.textContent !== name) title.textContent = name;
+    }
+  }
+
   renderRows(monitors, state = null, selectedIndex = -1, cooldown = 0) {
-    this.rows.forEach(({ row, button, heat, status, title }, index) => {
+    if (this.mapHeatScale) {
+      const label = state ? `即時熱度 0–${state.heatLimit}` : '即時熱度';
+      if (this.mapHeatScale.textContent !== label) this.mapHeatScale.textContent = label;
+    }
+    this.rows.forEach(({ row, button, heat, status, title, mapHeat }, index) => {
       const monitor = monitors[index];
       row.classList.toggle('is-null', !monitor);
-      row.classList.toggle('is-overheated', monitor?.status === 'overheated');
+      const hot = monitor?.status === 'overheated';
+      const near = !!monitor && !hot && monitor.heat >= state.heatLimit * 0.85;
+      row.classList.toggle('is-overheated', hot);
+      row.classList.toggle('is-near-overheat', near);
       title.textContent = monitor?.name ?? `CAM ${String(index + 1).padStart(2, '0')} · NULL`;
-      button.textContent = monitor?.name ?? `Camera ${index + 1} unavailable`;
+      if (mapHeat) {
+        const value = monitor ? String(Math.round(monitor.heat)) : '—';
+        if (mapHeat.textContent !== value) mapHeat.textContent = value;
+        const label = monitor ? `${monitor.name}，熱度 ${value}/${state.heatLimit}${hot
+          ? `，過熱，${Math.ceil(monitor.recoveryRemaining)} 秒後恢復` : near ? '，接近過熱' : ''}`
+          : `監視器 ${button.dataset.cameraNumber}，尚無訊號`;
+        if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
+      } else {
+        button.textContent = monitor?.name ?? `Camera ${index + 1} unavailable`;
+      }
       button.setAttribute('aria-pressed', String(Boolean(monitor) && index === selectedIndex));
-      const blocked = Boolean(monitor) && (index === selectedIndex || cooldown > 0 || monitor.status === 'overheated');
+      const blocked = Boolean(monitor) && (index === selectedIndex || cooldown > 0 || hot);
       // Keep unavailable cards clickable so the UI can explain the refusal
       // with sound instead of feeling unresponsive.
       button.disabled = false;
@@ -258,7 +296,7 @@ export class CCTVPanel {
       heat.max = state.heatLimit;
       heat.value = monitor.heat;
       heat.setAttribute('aria-label', `${monitor.name} heat level`);
-      const label = monitor.status === 'overheated'
+      const label = hot
         ? `OVERHEATED · ${Math.ceil(monitor.recoveryRemaining)}s`
         : monitor.status === 'watching' ? `LIVE · ${monitor.viewers} VIEWERS` : 'STANDBY';
       status.textContent = `${label} · HEAT ${Math.round(monitor.heat)}/${state.heatLimit}`;
@@ -320,6 +358,16 @@ export class CCTVPanel {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.cameraNumber = String(index + 1).padStart(2, '0');
+      let mapHeat;
+      if (this.mapHeatScale) {
+        const number = document.createElement('span');
+        number.textContent = button.dataset.cameraNumber;
+        mapHeat = document.createElement('span');
+        mapHeat.className = 'map-camera-heat';
+        number.setAttribute('aria-hidden', 'true');
+        mapHeat.setAttribute('aria-hidden', 'true');
+        button.append(number, mapHeat);
+      }
       button.addEventListener('click', () => this.requestSwitch(index));
       const heat = document.createElement('progress');
       const status = document.createElement('span');
@@ -328,7 +376,7 @@ export class CCTVPanel {
       copy.append(heading, status);
       row.append(thumb, copy, heat, button);
       this.monitors.append(row);
-      this.rows.push({ row, button, heat, status, title });
+      this.rows.push({ row, button, heat, status, title, mapHeat });
     }
   }
 }

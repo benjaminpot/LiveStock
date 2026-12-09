@@ -21,7 +21,7 @@ internal sealed class CCTVAudienceVote
     }
 
     internal enum Choice { None, Yes, No }
-    internal enum EventKind { CameraBlur, ExtraApple }
+    internal enum EventKind { CameraObstruction, ExtraApple }
 
     /// <summary>Every event kind, in the order the server panel lists them. Add new events here.</summary>
     internal static readonly EventKind[] AllKinds = (EventKind[])Enum.GetValues(typeof(EventKind));
@@ -29,7 +29,7 @@ internal sealed class CCTVAudienceVote
     internal static string KindLabel(EventKind kind) => kind switch
     {
         EventKind.ExtraApple => "羊方多收集一顆蘋果",
-        EventKind.CameraBlur => "所有 CCTV 模糊",
+        EventKind.CameraObstruction => "遮擋所有 CCTV 畫面",
         _ => kind.ToString()
     };
 
@@ -37,7 +37,7 @@ internal sealed class CCTVAudienceVote
     internal static string KindId(EventKind kind) => kind switch
     {
         EventKind.ExtraApple => "extra-apple",
-        EventKind.CameraBlur => "camera-blur",
+        EventKind.CameraObstruction => "camera-obstruction",
         _ => kind.ToString()
     };
 
@@ -59,7 +59,7 @@ internal sealed class CCTVAudienceVote
     internal bool IsDisrupted(double now) => now < disruptionEndsAt;
 
     internal bool TryOpen(double now, bool canAddApple, bool manual = false)
-        => TryOpenKind(now, canAddApple && UnityEngine.Random.Range(0, 2) == 0 ? EventKind.ExtraApple : EventKind.CameraBlur, manual);
+        => TryOpenKind(now, canAddApple && UnityEngine.Random.Range(0, 2) == 0 ? EventKind.ExtraApple : EventKind.CameraObstruction, manual);
 
     /// <summary>Opens a vote for a specific event chosen by the server operator or the auto-vote pool.</summary>
     internal bool TryOpenKind(double now, EventKind kind, bool manual = false)
@@ -92,7 +92,7 @@ internal sealed class CCTVAudienceVote
 
         passed = yesVotes > ballotBySpectator.Count - yesVotes;
         ClearBallots();
-        if (passed && Kind == EventKind.CameraBlur) disruptionEndsAt = now + DisruptionSeconds;
+        if (passed && Kind == EventKind.CameraObstruction) disruptionEndsAt = now + DisruptionSeconds;
         return true;
     }
 

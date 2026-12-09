@@ -42,6 +42,7 @@ describe.each(['index.html', 'live.html'])('shop consumer on %s', pageName => {
   const click = (id = ids[0]) => card(id).querySelector('[data-shop-buy]').click();
   const buttons = () => [...root.querySelectorAll('[data-shop-buy]')];
   const feedback = () => root.querySelector('[data-shop-status]').textContent;
+  const balance = (amount = 1000) => ({ type: 'money-state', balance: amount });
 
   beforeEach(() => {
     const html = readFileSync(new URL(`../public/receiver/${pageName}`, import.meta.url), 'utf8');
@@ -50,6 +51,7 @@ describe.each(['index.html', 'live.html'])('shop consumer on %s', pageName => {
     root = document.querySelector('[data-shop-panel]');
     commands = [];
     shop = new ShopPanel(root, command => commands.push(command));
+    shop.setMoneyState(balance());
   });
 
   function connect() {
@@ -58,7 +60,7 @@ describe.each(['index.html', 'live.html'])('shop consumer on %s', pageName => {
     shop.onPurchase = command => cctv.send(command);
     cctv.onShopState = state => shop.setState(state);
     cctv.onShopResult = state => shop.showResult(state);
-    cctv.onMoneyState = state => money.setState(state);
+    cctv.onMoneyState = state => { money.setState(state); shop.setMoneyState(state); };
     cctv.onReset = () => { shop.reset(); money.reset(); };
     return cctv;
   }
@@ -75,10 +77,28 @@ describe.each(['index.html', 'live.html'])('shop consumer on %s', pageName => {
     expect(text(ids[0], 'quantity')).toBe('—');
   });
 
+  test('waits for the balance and never purchases an item the player cannot afford', () => {
+    shop.reset();
+    shop.setState(snapshot());
+    expect(buttons().map(button => button.textContent)).toEqual(Array(4).fill('等待餘額'));
+    shop.setMoneyState(balance(-1));
+    expect(buttons().every(button => button.disabled)).toBe(true);
+    shop.setMoneyState(balance(99));
+    expect(buttons().map(button => button.textContent)).toEqual(Array(4).fill('餘額不足'));
+    click();
+    shop.buy(ids[1]);
+    expect(commands).toEqual([]);
+    shop.setMoneyState(balance(100));
+    expect(buttons().map(button => button.disabled)).toEqual([false, false, true, true]);
+    click();
+    expect(commands).toEqual([{ type: 'shop-buy', itemId: ids[0], requestId: 1 }]);
+  });
+
   test('renders only authoritative names prices and integer-sized quantities', () => {
     const state = snapshot(0, 2147483647);
     state.items[0].name = '<img src=x onerror=alert(1)>';
     state.items[0].price = 2147483647;
+    shop.setMoneyState(balance(2147483647));
     shop.setState(state);
     expect(text(ids[0], 'name')).toBe(state.items[0].name);
     expect(card(ids[0]).querySelector('img')).toBeNull();
@@ -97,6 +117,8 @@ describe.each(['index.html', 'live.html'])('shop consumer on %s', pageName => {
     shop.setState(snapshot(1, 1));
     shop.setState(snapshot(1, 1));
     expect(buttons().every(button => button.disabled)).toBe(true);
+    expect(buttons()[0].textContent).toBe('購買中…');
+    expect(buttons()[1].textContent).toBe('購買 1 件');
     expect(feedback()).toContain('處理中');
     click(ids[2]);
     expect(commands).toHaveLength(1);
@@ -110,17 +132,18 @@ describe.each(['index.html', 'live.html'])('shop consumer on %s', pageName => {
     const cctv = connect();
     const channel = new Channel();
     cctv.attach(channel);
-    channel.receive({ type: 'money-state', balance: 0 });
+    channel.receive(balance(1000));
     channel.receive(snapshot());
     click();
     expect(channel.sent).toEqual([{ type: 'shop-buy', requestId: 1, itemId: ids[0] }]);
     channel.receive(result(1, status));
     expect(feedback()).toContain(status === 'success' ? '購買成功' : '餘額不足');
     expect(text(ids[0], 'quantity')).toBe('0');
-    expect(document.querySelector('[data-money-balance]').textContent).toBe('0');
+    expect(document.querySelector('[data-money-balance]').textContent).toBe(format(1000));
     expect(buttons().every(button => !button.disabled)).toBe(true);
     channel.receive(snapshot(1, status === 'success' ? 1 : 0));
     expect(text(ids[0], 'quantity')).toBe(status === 'success' ? '1' : '0');
+    expect(feedback()).toContain(status === 'success' ? '購買成功' : '餘額不足');
   });
 
   test('invalid snapshots cannot reveal or overwrite a catalog', () => {
@@ -199,6 +222,7 @@ describe.each(['index.html', 'live.html'])('shop consumer on %s', pageName => {
     expect(feedback()).toContain('請重新連線');
     shop.reset();
     shop.setState(snapshot());
+    shop.setMoneyState(balance());
     click();
     expect(commands[1].requestId).toBe(1);
   });
@@ -222,10 +246,12 @@ describe.each(['index.html', 'live.html'])('shop consumer on %s', pageName => {
     const oldChannel = new Channel();
     const current = new Channel();
     cctv.attach(oldChannel);
+    oldChannel.receive(balance());
     oldChannel.receive(snapshot(0, 5));
     click();
     cctv.attach(current);
     expect(text(ids[0], 'quantity')).toBe('—');
+    current.receive(balance());
     current.receive(snapshot(0, 2));
     click();
     oldChannel.receive(snapshot(1, 99));

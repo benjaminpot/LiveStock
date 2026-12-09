@@ -46,15 +46,40 @@ footer { padding-left: clamp(16px, 3vw, 44px); }
 .match-clock:has(.match-urgent:not([hidden])) strong, .match-urgent { color: #ffda92; }
 .match-urgent { justify-self: start; padding: 3px 7px; background: #49341f; border-radius: 4px; }
 .live-dashboard #watch { min-width: 0; }
+.video-meta-actions { display: flex; align-items: center; justify-content: end; gap: 8px; }
+.camera-overheat-badge { padding: 5px 10px; border-radius: 6px; background: #42232b; color: #ff7786; font-size: 16px; font-weight: 750; white-space: nowrap; }
+.camera-overheat-badge strong { font-size: 28px; line-height: 1; font-variant-numeric: tabular-nums; }
+.camera-overheat-copy { display: grid; justify-items: center; gap: 4px; color: #ff7786; letter-spacing: normal; }
+.camera-overheat-copy > strong { font-size: clamp(17px, 3vw, 24px); }
+.camera-overheat-copy span { color: #b8c6c9; font-size: 13px; font-weight: 400; }
+.camera-overheat-copy b { color: #ff7786; font-size: clamp(26px, 5vw, 36px); line-height: 1; font-variant-numeric: tabular-nums; }
 .live-dashboard .interaction-bar { margin: 0; border-width: 1px 0 0; border-radius: 0; padding: 10px 14px; }
 .live-rail { display: grid; gap: 12px; min-width: 0; }
-.camera-map-panel { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #10191d; }
+.camera-map-panel { --near-heat: #ffcc7c; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #10191d; container-type: inline-size; }
 .camera-map-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 .camera-map-heading h2 { margin: 0; padding: 0; border: 0; font-size: 16px; color: var(--text); }
 .camera-map-heading span { color: #b8c6c9; font-size: 12px; }
+.camera-map-details { display: grid; grid-template-columns: minmax(0, 224px) minmax(0, 128px); place-content: center; align-items: center; gap: 12px; }
+.camera-map-legend { padding: 10px; border: 1px solid #2a3c41; border-radius: 8px; background: #141f23; color: #c2dbdd; font-size: 11px; }
+.camera-map-legend h3 { margin: 0 0 5px; padding: 0; border: 0; color: var(--text); font-size: 13px; }
+.camera-map-legend p, .camera-map-legend ul { display: grid; gap: 5px; margin: 0; padding: 0; }
+.camera-map-legend p { color: inherit; }
+.camera-map-legend ul { margin-top: 6px; padding-top: 6px; border-top: 1px solid #2a3c41; list-style: none; }
+.camera-map-legend li { color: var(--legend-color); }
+.camera-map-legend li::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-inline-end: 5px; border: 1px solid currentColor; border-radius: 50%; }
+.legend-selected { --legend-color: var(--good); }
+.legend-near { --legend-color: var(--near-heat); }
+.legend-hot { --legend-color: #ff7786; }
+.camera-map-legend .legend-hot::before { border-style: dashed; }
+.map-overheat:not([hidden]) { display: flex; justify-content: space-between; gap: 8px; margin: 7px 0 0; color: #b8c6c9; font-size: 13px; }
+.map-overheat strong { color: #ff7786; }
+@container (max-width: 345px) {
+  .camera-map-details { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .camera-map-legend p, .camera-map-legend ul { display: flex; flex-wrap: wrap; gap: 3px 8px; }
+}
 .camera-map {
   position: relative;
-  width: min(100%, 256px);
+  width: min(100%, 224px);
   aspect-ratio: 1;
   margin-inline: auto;
   border-radius: 7px;
@@ -90,7 +115,14 @@ footer { padding-left: clamp(16px, 3vw, 44px); }
   transform: translate(-50%, -50%) rotate(var(--pin-bearing)) translateY(calc(-0.5 * var(--pin-size) - 3px));
 }
 .map-pins .cctv-monitor:has(button:not(:disabled)):hover { z-index: 2; border-color: var(--pin-hover-color, var(--good)); transform: translate(-50%, -50%); }
-.map-pins .cctv-monitor:not(.is-overheated):has(button[aria-pressed="true"]) { --bearing-color: var(--good); border: 2px solid var(--good); background: #174938; box-shadow: none; }
+.map-pins .cctv-monitor:not(:is(.is-overheated, .is-near-overheat)):has(button[aria-pressed="true"]) { --bearing-color: var(--good); border: 2px solid var(--good); background: #174938; box-shadow: none; }
+.map-pins .cctv-monitor.is-near-overheat {
+  --bearing-color: var(--near-heat);
+  --pin-hover-color: var(--near-heat);
+  border-color: var(--near-heat);
+  background: #383221;
+  box-shadow: none;
+}
 .map-pins .cctv-monitor.is-overheated {
   --bearing-color: var(--danger);
   --pin-hover-color: var(--danger);
@@ -101,7 +133,10 @@ footer { padding-left: clamp(16px, 3vw, 44px); }
 .map-pins .cctv-monitor.is-null { opacity: .5; }
 .map-pins .cctv-monitor :is(.cctv-thumb, .camera-copy, progress) { display: none; }
 .map-pins .cctv-monitor button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
-.map-pins .cctv-monitor button::after { content: attr(data-camera-number); position: absolute; inset: 0; display: grid; place-items: center; color: var(--text); font-size: 14px; font-weight: 800; }
+.map-pins button { display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text); font-size: 12px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.map-camera-heat { margin-top: 2px; color: #c2dbdd; font-size: 11px; }
+.is-near-overheat .map-camera-heat { color: var(--near-heat); }
+.is-overheated .map-camera-heat { color: #ff8593; }
 /* MainGame.unity views[0..7].streamCamera world positions and base forward vectors.
    The terrain export uses a 76 m square: right = -X, down = +Z; bearings turn clockwise from up. */
 .map-pins > :nth-child(1) { --pin-x: 13.546%; --pin-y: 72.407%; --pin-bearing: 53.13deg; }
@@ -147,6 +182,10 @@ footer { padding-left: clamp(16px, 3vw, 44px); }
 .live-store [data-inventory-action][aria-pressed="true"] { color: var(--good); border-color: var(--good); }
 .live-store .money-panel { margin: 0; padding: 0; border: 0; background: transparent; }
 .live-store .money-panel strong { font-size: 20px; }
+.live-store .store-header { flex-wrap: wrap; gap: 6px 12px; }
+.store-buy-hint { flex: 1; margin: 0; color: #b8c6c9; font-size: 12px; }
+.live-store [data-shop-buy]:disabled { background: #182326; border-color: #2a3c41; color: #a0abae; }
+.live-store .gear-status [data-shop-status][data-result="success"] { color: var(--good); }
 .gear-status { display: flex; align-items: center; flex-wrap: wrap; padding: 6px 12px 10px; gap: 6px 12px; }
 .live-store .gear-status p, .gear-paused { margin: 0; padding: 0; font-size: 12px; color: #b8c6c9; }
 .gear-status button { padding: 3px 9px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 4px; }
@@ -167,4 +206,5 @@ footer { padding-left: clamp(16px, 3vw, 44px); }
   .match-stat { display: flex; flex-wrap: wrap; gap: 3px 7px; padding: 8px 9px; font-size: 12px; }
   .match-stat > :first-child { flex-basis: 100%; }
   .live-store .store-item { grid-template-columns: minmax(0, 1fr); }
+  .store-buy-hint { order: 1; flex-basis: 100%; }
 }

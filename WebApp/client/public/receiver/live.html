@@ -80,7 +80,10 @@
         <section id="watch" class="video-card" aria-label="Live CCTV feed">
           <div class="video-meta">
             <div><span class="eyebrow">PRIMARY FEED</span><h1 data-current>Waiting for signal</h1></div>
-            <div class="viewer-count"><span aria-hidden="true">●</span> <b>1</b> WATCHING</div>
+            <div class="video-meta-actions">
+              <span class="camera-overheat-badge" data-overheat-badge hidden>過熱 · <strong data-recovery-seconds></strong> 秒</span>
+              <div class="viewer-count"><span aria-hidden="true">●</span> <b>1</b> WATCHING</div>
+            </div>
           </div>
           <section class="round-mode" data-round-mode role="status" aria-live="polite" hidden>
             <strong data-mode-name>瘋狂模式</strong>
@@ -91,10 +94,19 @@
             <div class="cctv-screen main-screen">
               <div id="player"></div>
               <p data-cctv-warmup role="status" hidden>鏡頭暖機中，暫時無法射擊</p>
-              <p data-cctv-disruption role="status" hidden>觀眾干擾中</p>
+              <div class="cctv-disruption" data-cctv-disruption hidden>
+                <img class="cctv-disruption-frog" src="../images/vote-naiwa.webp" alt="">
+                <img class="cctv-disruption-ox" src="../images/vote-niulai.webp" alt="">
+                <strong role="status">觀眾干擾中 · 鏡頭遭遮擋</strong>
+              </div>
               <div class="feed-overlay crazy-transition" data-crazy-transition aria-hidden="true"><strong>瘋狂模式</strong></div>
               <p class="feed-alert" data-feed-alert role="status" hidden></p>
-              <div id="cctvBlackout" class="feed-overlay blackout" role="status" hidden></div>
+              <div id="cctvBlackout" class="feed-overlay blackout" role="status" hidden>
+                <div class="camera-overheat-copy">
+                  <strong data-overheat-title></strong>
+                  <span><b data-recovery-seconds></b> 秒後恢復，可先切換其他鏡頭</span>
+                </div>
+              </div>
               <div class="feed-overlay round-lock" data-round-lock role="status" hidden><div><strong>監視器尚未啟用</strong><small>等待主持人開始遊戲…</small></div></div>
               <div id="switchingOverlay" class="feed-overlay switching" role="status" hidden>
                 <div class="scanner" aria-hidden="true"></div>
@@ -123,11 +135,25 @@
           <section class="camera-map-panel" aria-labelledby="cameras">
             <div class="camera-map-heading">
               <h2 id="cameras">監視器地圖</h2>
-              <span>箭頭為鏡頭朝向<span data-player-only hidden> · 可點切換</span></span>
+              <span data-map-heat-scale>即時熱度</span>
             </div>
-            <div class="camera-map">
-              <div data-monitors class="map-pins" aria-label="監視器 01 至 08"></div>
+            <div class="camera-map-details">
+              <div class="camera-map">
+                <div data-monitors class="map-pins" aria-label="監視器 01 至 08"></div>
+              </div>
+              <aside class="camera-map-legend" aria-labelledby="mapLegendTitle">
+                <h3 id="mapLegendTitle">怎麼看地圖</h3>
+                <p><span>上：鏡頭編號</span><span>下：即時熱度</span><span>箭頭：鏡頭朝向</span></p>
+                <ul>
+                  <li class="legend-selected">選中</li>
+                  <li class="legend-near">接近過熱</li>
+                  <li class="legend-hot">過熱</li>
+                </ul>
+              </aside>
             </div>
+            <p class="map-overheat" data-map-overheat hidden>
+              <strong data-overheat-title></strong><span><b data-recovery-seconds></b> 秒後恢復</span>
+            </p>
             <div class="map-cooldown cooldown-card" data-cooldown-card data-player-only hidden>
               <div><small>切台冷卻</small><strong data-cooldown>—</strong></div>
               <progress data-cooldown-progress max="3" value="0"></progress>
@@ -171,6 +197,7 @@
         <section id="store" class="store-panel live-store" data-player-only aria-label="獵人道具" hidden>
           <div class="store-header">
             <h2>獵人道具</h2>
+            <p class="store-buy-hint">按「購買 1 件」直接買；要使用再按「選取」。</p>
             <div class="money-panel" data-money-panel role="status" hidden><span>餘額</span><strong data-money-balance>—</strong></div>
           </div>
           <p class="gear-paused" data-gear-paused hidden></p>

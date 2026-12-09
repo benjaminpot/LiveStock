@@ -7,7 +7,7 @@ using System.Collections.Generic;
 internal static class AudienceVoteSettings
 {
     /// <summary>Event the "Launch Vote" button opens.</summary>
-    internal static CCTVAudienceVote.EventKind SelectedKind = CCTVAudienceVote.EventKind.CameraBlur;
+    internal static CCTVAudienceVote.EventKind SelectedKind = CCTVAudienceVote.EventKind.CameraObstruction;
 
     /// <summary>When true the system opens a vote on its own every round interval.</summary>
     internal static bool AutoEnabled;
