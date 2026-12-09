@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e68f81623f471d64dae4733a94d5c65f, type: 3}
+  m_Name: SheepSkinCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::LiveStock.Skins.SheepSkinCatalog
+  Skins:
+  - {fileID: 11400000, guid: 23d01971125086d4ba9615b6ede176e5, type: 2}
+  - {fileID: 11400000, guid: 75df48f248eebe2489a1adc6946febb1, type: 2}
+  - {fileID: 11400000, guid: 822f256840e70a645a2fe6ee024e762c, type: 2}
+  - {fileID: 11400000, guid: f2bc624f93def4542a6b8ed8ba09f855, type: 2}
+  - {fileID: 11400000, guid: 892592fb5b973f142882de03e933e4eb, type: 2}
+  DefaultIndex: 0

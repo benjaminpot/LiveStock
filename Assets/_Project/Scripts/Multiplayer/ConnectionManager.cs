@@ -240,8 +240,6 @@ public class ConnectionManager : MonoBehaviour
         var font = VRGameplayFont.Asset;
         if (font != null)
             foreach (var text in playerNameInput.GetComponentsInChildren<TMP_Text>(true)) text.font = font;
-        // VR players are sheep and pick their skin next to the name; desktop players are not sheep.
-        if (!IsDesktop) LiveStock.Skins.SheepSkinPicker.CreateBeside(playerNameInput, connectButton);
     }
 
     /// <summary>Joins an existing room; this never falls back to creating a room or offline mode.</summary>
