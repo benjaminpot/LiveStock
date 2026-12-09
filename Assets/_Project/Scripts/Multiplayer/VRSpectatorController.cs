@@ -49,6 +49,8 @@ public sealed class VRSpectatorController : MonoBehaviour
     private TMP_Text deathClock;
     private GameObject resultPanel;
     private TMP_Text resultTitle;
+    private static readonly Color WinColor = new Color(.2f, .9f, .3f);
+    private static readonly Color LoseColor = new Color(.64f, .015f, .025f);
     private Camera resultCamera;
     private int resultCameraMask;
     private CameraClearFlags resultCameraClearFlags;
@@ -130,7 +132,11 @@ public sealed class VRSpectatorController : MonoBehaviour
         if (deathPanel != null) deathPanel.SetActive(false);
         if (spectatorPanel != null) spectatorPanel.SetActive(false);
         if (resultPanel != null) resultPanel.SetActive(true);
-        if (resultTitle != null) resultTitle.text = won ? "YOU WIN" : "YOU LOSE";
+        if (resultTitle != null)
+        {
+            resultTitle.text = won ? "YOU WIN" : "YOU LOSE";
+            resultTitle.color = won ? WinColor : LoseColor;
+        }
         if (won) HideResultEnvironment();
         MainGameBgm.StopForRoundResult(owner.Runner);
         PlayResultAudio(won);
@@ -390,7 +396,7 @@ public sealed class VRSpectatorController : MonoBehaviour
         resultPanel = CreatePanel(root.transform, "Round Result Panel");
         CreateImage(resultPanel.transform, "Result Veil", new Vector2(3000, 3000), Vector2.zero,
             new Color(0f, 0f, 0f, .85f));
-        resultTitle = CreateText(resultPanel.transform, "Result Title", "YOU LOSE", 140, new Color(.64f, .015f, .025f),
+        resultTitle = CreateText(resultPanel.transform, "Result Title", "YOU LOSE", 140, LoseColor,
             new Vector2(1200, 220), new Vector2(0, 170));
         CreateText(resultPanel.transform, "Result Action", "A  返回選單", 68, Color.white,
             new Vector2(1000, 160), new Vector2(0, -150));

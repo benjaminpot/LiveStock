@@ -78,6 +78,8 @@ namespace LiveStock.Multiplayer
             bool canAddApple = world != null && world.CanAddAudienceApple;
 
             if (!running || cctv == null) GUILayout.Label("遊戲開始後才能發起投票。", label);
+            else if (cctv.IsAudienceVoteOpen && cctv.IsAudienceChoiceVote)
+                GUILayout.Label($"投票中：<b>觀眾選擇隨機事件</b>　剩 {cctv.AudienceVoteSecondsLeft} 秒", label);
             else if (cctv.IsAudienceVoteOpen)
                 GUILayout.Label($"投票中：<b>{CCTVAudienceVote.KindLabel(cctv.AudienceVoteKind)}</b>　剩 {cctv.AudienceVoteSecondsLeft} 秒", label);
             else GUILayout.Label("目前沒有進行中的投票。", label);
@@ -95,6 +97,17 @@ namespace LiveStock.Multiplayer
             if (GUILayout.Button("發起投票", button, GUILayout.Height(30)))
                 lastResult = cctv.TryLaunchAudienceVote(world, AudienceVoteSettings.SelectedKind)
                     ? $"已發起：{CCTVAudienceVote.KindLabel(AudienceVoteSettings.SelectedKind)}"
+                    : "無法發起投票（可能已有投票進行中）。";
+            GUI.enabled = true;
+
+            GUILayout.Space(6);
+            GUILayout.Label("讓觀眾選隨機事件（多選一，最高票的事件發生；平手或沒人投則隨機）", header);
+            var choiceKinds = CCTVViewSwitcher.RunnableKinds(world);
+            if (running && choiceKinds.Count < 2) GUILayout.Label("目前可用的事件不到兩個，無法發起多選投票。", warn);
+            GUI.enabled = running && cctv != null && cctv.CanLaunchAudienceVote && choiceKinds.Count >= 2;
+            if (GUILayout.Button("發起選事件投票", button, GUILayout.Height(30)))
+                lastResult = cctv.TryLaunchChoiceVote(world)
+                    ? $"已發起選事件投票（{choiceKinds.Count} 個選項）"
                     : "無法發起投票（可能已有投票進行中）。";
             GUI.enabled = true;
 

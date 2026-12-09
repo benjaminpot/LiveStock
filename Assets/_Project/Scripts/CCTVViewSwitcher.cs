@@ -176,6 +176,9 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         public int secondsToNext;
         public int votedChoice;
         public string kind;
+        // Pick-one votes only: option n (1-based voteChoice) is optionIds[n - 1]; empty for yes/no votes.
+        public string[] optionIds;
+        public string[] optionLabels;
     }
 
     [Serializable]
@@ -520,7 +523,17 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         if (!AudienceVotingEnabled) return;
         if (audienceVote.Resolve(now, out bool passed))
         {
-            if (audienceVote.Kind == CCTVAudienceVote.EventKind.ExtraApple)
+            if (audienceVote.IsMultiChoice)
+            {
+                string label = CCTVAudienceVote.KindLabel(audienceVote.Kind);
+                string picked = audienceVote.WinnerVotes > 0 ? $"觀眾選出（{audienceVote.WinnerVotes} 票）：{label}！"
+                    : $"沒有人投票，隨機選出：{label}！";
+                if (audienceVote.Kind == CCTVAudienceVote.EventKind.ExtraApple &&
+                    (world == null || !world.TryAddAudienceApple()))
+                    picked = $"觀眾選出：{label}，但目前無法追加蘋果。";
+                BroadcastSystemMessage(picked);
+            }
+            else if (audienceVote.Kind == CCTVAudienceVote.EventKind.ExtraApple)
                 BroadcastSystemMessage(!passed ? "觀眾投票未通過，蘋果目標不變。"
                     : world != null && world.TryAddAudienceApple() ? "觀眾投票通過：羊方要多收集一顆蘋果！"
                     : "觀眾投票通過，但目前無法追加蘋果。");
@@ -549,6 +562,8 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
 
     internal CCTVAudienceVote.EventKind AudienceVoteKind => audienceVote?.Kind ?? default;
 
+    internal bool IsAudienceChoiceVote => audienceVote is { IsMultiChoice: true };
+
     /// <summary>Server: opens a vote for the event selected in the server's vote panel.</summary>
     internal bool TryLaunchAudienceVote(NetworkWorld world) => TryLaunchAudienceVote(world, AudienceVoteSettings.SelectedKind);
 
@@ -556,6 +571,25 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     {
         if (!CanLaunchAudienceVote || world == null || !AudienceVoteSettings.CanRun(kind, world.CanAddAudienceApple) ||
             !audienceVote.TryOpenKind(Time.unscaledTimeAsDouble, kind, manual: true)) return false;
+        SendStatus();
+        return true;
+    }
+
+    /// <summary>Events the server's pick-one vote can offer right now.</summary>
+    internal static List<CCTVAudienceVote.EventKind> RunnableKinds(NetworkWorld world)
+    {
+        var kinds = new List<CCTVAudienceVote.EventKind>();
+        if (world == null) return kinds;
+        foreach (var kind in CCTVAudienceVote.AllKinds)
+            if (AudienceVoteSettings.CanRun(kind, world.CanAddAudienceApple)) kinds.Add(kind);
+        return kinds;
+    }
+
+    /// <summary>Server: opens a vote where spectators pick which random event happens; the most-voted one runs.</summary>
+    internal bool TryLaunchChoiceVote(NetworkWorld world)
+    {
+        if (!CanLaunchAudienceVote || world == null ||
+            !audienceVote.TryOpenChoice(Time.unscaledTimeAsDouble, RunnableKinds(world))) return false;
         SendStatus();
         return true;
     }
@@ -953,7 +987,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         {
             if (command.type == "audience-vote" && AudienceVotingEnabled &&
                 audienceVote.TryVote(session.chatPlayerNumber, command.voteRoundId,
-                    (CCTVAudienceVote.Choice)command.voteChoice, Time.unscaledTimeAsDouble))
+                    command.voteChoice, Time.unscaledTimeAsDouble))
                 SendStatus();
             if (command.type == "spectator-follow" && command.hunterId > 0)
                 foreach (var hunter in hunters)
@@ -1020,6 +1054,16 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         SendChatToRoom(JsonUtility.ToJson(new ChatMessage {
             playerNumber = sender.chatPlayerNumber, displayName = sender.displayName, text = text
         }));
+        ForwardDanmaku(sender.displayName, text, false);
+    }
+
+    /// <summary>Mirrors web chat and system broadcasts to the VR players' HUD as danmaku.</summary>
+    private void ForwardDanmaku(string author, string text, bool system)
+    {
+        var runner = Fusion.NetworkRunner.GetRunnerForGameObject(gameObject);
+        if (runner == null || !runner.IsRunning || !runner.IsServer) return;
+        var world = NetworkWorld.For(runner);
+        if (world != null) world.SendDanmaku(author, text, system);
     }
 
     /// <summary>Called by server gameplay after confirming an event. Connected web players and spectators; no replay.</summary>
@@ -1029,6 +1073,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         text = text?.Trim();
         if (!IsValidChatText(text)) return;
         SendChatToRoom(JsonUtility.ToJson(new ChatSystemMessage { text = text }));
+        ForwardDanmaku(null, text, true);
     }
 
     private static bool IsValidChatText(string text, int maxLength = ChatMessageLimit)
@@ -1262,6 +1307,17 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             secondsToNext = audienceVote.SecondsToNext(now),
             kind = CCTVAudienceVote.KindId(audienceVote.Kind)
         };
+        if (audienceVote.IsMultiChoice && audienceVote.IsOpen)
+        {
+            var options = audienceVote.Options;
+            vote.optionIds = new string[options.Count];
+            vote.optionLabels = new string[options.Count];
+            for (int i = 0; i < options.Count; i++)
+            {
+                vote.optionIds[i] = CCTVAudienceVote.KindId(options[i]);
+                vote.optionLabels[i] = CCTVAudienceVote.KindLabel(options[i]);
+            }
+        }
         var message = new StatusMessage {
             heatLimit = state.HeatLimit, cooldownDuration = switchCooldown, warmupDuration = switchWarmup,
             audienceVotingEnabled = AudienceVotingEnabled, audienceVote = vote,
@@ -1295,7 +1351,7 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             message.cooldownRemaining = spectator ? 0 : session.viewer.CooldownRemaining;
             message.warmupRemaining = spectator ? 0 :
                 (float)Math.Max(0, session.warmupEndsAt - Time.unscaledTimeAsDouble);
-            vote.votedChoice = spectator ? (int)audienceVote.VotedFor(session.chatPlayerNumber) : 0;
+            vote.votedChoice = spectator ? audienceVote.VotedFor(session.chatPlayerNumber) : 0;
             entry.Value.channel.Send(JsonUtility.ToJson(message));
             if (entry.Value.room != WebRoom.None) SendMissionStatus(entry.Value);
         }

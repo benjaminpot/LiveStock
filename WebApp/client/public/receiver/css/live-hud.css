@@ -167,8 +167,8 @@ footer { padding-left: clamp(16px, 3vw, 44px); }
 .live-rail .vote-summary h3 { padding: 0; border: 0; white-space: nowrap; }
 [data-voting-open] .vote-summary { grid-template-columns: minmax(0, 1fr) auto; }
 [data-voting-open] .vote-summary h3 { grid-column: 1 / -1; }
-.live-rail .vote-options:not(:empty) { display: grid; grid-template-columns: 1fr 1fr; margin-top: 6px; }
-.live-rail .vote-options button { min-height: 38px; color: var(--text); background: #223839; border: 1px solid #557274; border-radius: 5px; }
+.live-rail .vote-options:not(:empty) { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.live-rail .vote-options button { min-height: 38px; padding: 4px 6px; color: var(--text); background: #223839; border: 1px solid #557274; border-radius: 5px; }
 .live-rail .vote-options button[aria-pressed="true"] { color: var(--good); border-color: var(--good); }
 .live-store, .live-dashboard .technical-panel { grid-column: 1 / -1; margin: 0; }
 .live-store .store-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); background: transparent; padding: 0 12px; gap: 8px; }

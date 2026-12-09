@@ -1137,6 +1137,32 @@ public sealed class NetworkWorld : NetworkBehaviour
             ConnectionManager.For(Runner)?.GetComponent<PlayerGameplay>()?.ShowFeedback(feedback);
     }
 
+    // Fusion RPC payloads are capped at 512 bytes, so long chat lines are shortened for the VR danmaku.
+    const int DanmakuTextLimit = 100;
+    const int DanmakuAuthorLimit = 24;
+
+    /// <summary>Server: shows a web chat line or system broadcast as danmaku on every VR player's HUD.</summary>
+    internal void SendDanmaku(string author, string text, bool system)
+    {
+        if (Object == null || !Object.HasStateAuthority || string.IsNullOrWhiteSpace(text)) return;
+        RPC_Danmaku(Shorten(author ?? "", DanmakuAuthorLimit), Shorten(text.Trim(), DanmakuTextLimit), system);
+    }
+
+    static string Shorten(string value, int limit)
+    {
+        if (value.Length <= limit) return value;
+        int cut = limit - 1;
+        if (char.IsHighSurrogate(value[cut - 1])) cut--;
+        return value.Substring(0, cut) + "…";
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, TickAligned = false)]
+    void RPC_Danmaku(string author, string text, NetworkBool system)
+    {
+        if (!Runner.IsClient) return;
+        VRDanmakuHud.Post(ConnectionManager.For(Runner), author, text, system);
+    }
+
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
         sceneGeneration++;

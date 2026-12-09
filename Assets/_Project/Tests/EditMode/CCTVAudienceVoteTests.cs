@@ -45,4 +45,41 @@ public sealed class CCTVAudienceVoteTests
         Assert.That(Open(160), Is.False);
         Assert.That(Open(190), Is.True);
     }
+
+    private static readonly Type KindType = VoteType.GetNestedType("EventKind", BindingFlags.NonPublic);
+
+    private bool OpenChoice(double now)
+    {
+        var kinds = Enum.GetValues(KindType);
+        var list = (System.Collections.IList)Activator.CreateInstance(typeof(System.Collections.Generic.List<>).MakeGenericType(KindType));
+        foreach (var kind in kinds) list.Add(kind);
+        return Call<bool>("TryOpenChoice", now, list);
+    }
+
+    private int RoundId => (int)VoteType.GetProperty("RoundId", Instance).GetValue(vote);
+    private object Kind => VoteType.GetProperty("Kind", Instance).GetValue(vote);
+    private bool Vote(int spectator, int choice, double now) => Call<bool>("TryVote", spectator, RoundId, choice, now);
+
+    [Test]
+    public void ChoiceVotePicksTheMostVotedEvent()
+    {
+        Assert.That(OpenChoice(100), Is.True);
+        Assert.That(Vote(1, 2, 101), Is.True);
+        Assert.That(Vote(2, 2, 101), Is.True);
+        Assert.That(Vote(3, 1, 101), Is.True);
+        Assert.That(Vote(3, 2, 102), Is.False, "one ballot per spectator");
+        Assert.That(Vote(4, 3, 102), Is.False, "out-of-range option");
+        Assert.That(Resolve(115), Is.True);
+        Assert.That(Kind, Is.EqualTo(Enum.GetValues(KindType).GetValue(1)));
+        Assert.That((int)VoteType.GetProperty("WinnerVotes", Instance).GetValue(vote), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void ChoiceVoteWithoutBallotsStillPicksAnEvent()
+    {
+        Assert.That(OpenChoice(100), Is.True);
+        Assert.That(Resolve(115), Is.True);
+        Assert.That(Enum.IsDefined(KindType, Kind), Is.True);
+        Assert.That((int)VoteType.GetProperty("WinnerVotes", Instance).GetValue(vote), Is.EqualTo(0));
+    }
 }
