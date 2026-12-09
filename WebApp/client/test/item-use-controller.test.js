@@ -110,7 +110,7 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
     cctv.onState = state => aim.setState(state);
     cctv.onItemState = state => controller.setState(state);
     cctv.onItemResult = state => controller.showResult(state);
-    cctv.onMoneyState = state => { money.setState(state); controller.setMoneyState(state); };
+    cctv.onMoneyState = state => { money.setState(state); shop.setMoneyState(state); controller.setMoneyState(state); };
     cctv.onViewChange = () => aim.stopFiring();
     cctv.onFireResult = state => { if (!controller.active) aim.showResult(state); };
     cctv.onShopState = state => { inventory.setState(state); shop.setState(state); };
@@ -274,6 +274,7 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
 
   test('repeat ready syncs the item counter without dropping pending selection or mixing shop requests', () => {
     ready(7);
+    channel.receive({ type: 'money-state', balance: 20000 });
     channel.receive(snapshot(70));
     document.querySelector('[data-shop-item="bow"] [data-shop-buy]').click();
     expect(channel.sent.find(command => command.type === 'shop-buy').requestId).toBe(71);

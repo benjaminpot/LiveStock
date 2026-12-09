@@ -131,6 +131,7 @@ cctvPanel.onItemState = state => itemUseController.setState(state);
 cctvPanel.onItemResult = result => itemUseController.showResult(result);
 cctvPanel.onMoneyState = state => {
   moneyPanel.setState(state);
+  shopPanel.setMoneyState(state);
   itemUseController.setMoneyState(state);
 };
 cctvPanel.onShopState = state => {
