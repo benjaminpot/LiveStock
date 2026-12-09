@@ -218,7 +218,7 @@ public sealed class PlayerGameplay : MonoBehaviour
     void Update()
     {
         if (owner != null && !owner.IsDesktop && !owner.IsVRPreview && owner.ViewSelected && CanInteract
-            && OVRInput.GetDown(OVRInput.Button.Three, OVRInput.Controller.LTouch))
+            && OVRInput.GetDown(OVRInput.Button.One, OVRInput.Controller.LTouch))
             NetworkWorld.For(owner.Runner)?.RequestActiveSprint();
 
         if (!owner.IsDesktop || !owner.ViewSelected || !CanInteract) return;

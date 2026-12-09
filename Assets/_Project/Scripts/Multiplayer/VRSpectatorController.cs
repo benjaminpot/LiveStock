@@ -229,7 +229,7 @@ public sealed class VRSpectatorController : MonoBehaviour
 
     private bool PressedX() => owner.IsVRPreview
         ? Keyboard.current != null && Keyboard.current.xKey.wasPressedThisFrame
-        : OVRInput.GetDown(OVRInput.Button.Three, OVRInput.Controller.LTouch);
+        : OVRInput.GetDown(OVRInput.Button.One, OVRInput.Controller.LTouch);
 
     private void EnterSpectating()
     {
