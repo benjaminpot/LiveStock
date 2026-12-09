@@ -1677,8 +1677,6 @@ Transform:
   - {fileID: 5483946355069517508}
   - {fileID: 8030378889809274171}
   - {fileID: 6387855103833533960}
-  - {fileID: 7189304150052223415}
-  - {fileID: 3524790572377774057}
   - {fileID: 3614587274853644327}
   - {fileID: 5559599696286390614}
   - {fileID: 1500575303943200250}
@@ -2750,59 +2748,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 2.9764545, y: 10.055001, z: 0.28}
   m_Center: {x: 0, y: 4.9725, z: 0}
---- !u!1 &5724318852435850210
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 7189304150052223415}
-  - component: {fileID: 7480123096148614891}
-  m_Layer: 0
-  m_Name: Fence_Collision_076
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &7189304150052223415
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5724318852435850210}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0.96304005, z: 0, w: -0.2693583}
-  m_LocalPosition: {x: 22.430523, y: 0.49999905, z: -4.131773}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 3389945178084263762}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!65 &7480123096148614891
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5724318852435850210}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 1.0799992, y: 10.055, z: 0.28}
-  m_Center: {x: 0, y: 4.9725, z: 0}
 --- !u!1 &5762609663984023228
 GameObject:
   m_ObjectHideFlags: 0
@@ -2829,7 +2774,7 @@ Transform:
   m_GameObject: {fileID: 5762609663984023228}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0.14563791, z: -0, w: 0.989338}
-  m_LocalPosition: {x: 25.797424, y: 0.49999928, z: -2.746036}
+  m_LocalPosition: {x: 26.506033, y: 0.49999928, z: -2.53279}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -2854,7 +2799,7 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 2.7497203, y: 10.055, z: 0.28}
+  m_Size: {x: 1.2697203, y: 10.055, z: 0.28}
   m_Center: {x: 0, y: 4.9725, z: 0}
 --- !u!1 &5918093059505892292
 GameObject:
@@ -3067,59 +3012,6 @@ BoxCollider:
   m_Enabled: 1
   serializedVersion: 3
   m_Size: {x: 2.4454074, y: 10.055, z: 0.28}
-  m_Center: {x: 0, y: 4.9725, z: 0}
---- !u!1 &6483006349362110052
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 3524790572377774057}
-  - component: {fileID: 3262239904291410330}
-  m_Layer: 0
-  m_Name: Fence_Collision_077
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &3524790572377774057
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6483006349362110052}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: -0.14563785, z: -0, w: 0.989338}
-  m_LocalPosition: {x: 23.279259, y: 0.49999905, z: -3.5038428}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 3389945178084263762}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!65 &3262239904291410330
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6483006349362110052}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 2.7497203, y: 10.055, z: 0.28}
   m_Center: {x: 0, y: 4.9725, z: 0}
 --- !u!1 &6546027069224719630
 GameObject:
