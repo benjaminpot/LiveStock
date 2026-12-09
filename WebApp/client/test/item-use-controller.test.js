@@ -54,7 +54,7 @@ describe.each(['live.html', 'index.html'])('item use consumer on %s', pageName =
   const feedback = () => document.getElementById('fireResult').textContent;
   const select = (id = ids[0]) => document.querySelector(`[data-inventory-item="${id}"]`).click();
   const quantity = (id = ids[0]) => document.querySelector(
-    `[data-inventory-item="${id}"] [data-inventory-quantity]`).textContent;
+    `[data-shop-item="${id}"] [data-shop-quantity], [data-inventory-item="${id}"] [data-inventory-quantity]`).textContent;
   const shots = () => channel.sent.filter(command => ['cctv-fire', 'item-use'].includes(command.type));
   const click = () => {
     now += 250;

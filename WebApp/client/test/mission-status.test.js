@@ -39,3 +39,37 @@ test.each(['index.html', 'live.html'])('%s consumes reconnect snapshots and igno
   panel.reset();
   expect(panel.mission.textContent).toBe('等待任務資料');
 });
+
+test('live HUD tracks extended rounds, the 30-second warning, and a raised apple target', () => {
+  document.body.innerHTML = readFileSync(new URL('../public/receiver/live.html', import.meta.url), 'utf8');
+  const panel = new CCTVPanel(document.getElementById('cctvPanel'), document.getElementById('cctvBlackout'));
+  const channel = new EventTarget();
+  channel.readyState = 'open';
+  const clock = document.querySelector('[data-match-clock]');
+  const urgent = document.querySelector('[data-match-urgent]');
+  const apples = document.querySelector('[data-match-apples]');
+  const send = (remainingSeconds, required, collected = 2) => channel.dispatchEvent(new MessageEvent('message', {
+    data: JSON.stringify({ type: 'mission-status', running: true, remainingSeconds, collected, required })
+  }));
+  panel.attach(channel);
+  send(300, 3);
+  expect(clock.textContent).toBe('5:00');
+  expect(urgent.hidden).toBe(true);
+  expect(apples.textContent).toBe('1 顆');
+  send(31, 4);
+  expect(urgent.hidden).toBe(true);
+  expect(apples.textContent).toBe('2 顆');
+  send(30, 4);
+  expect(clock.textContent).toBe('0:30');
+  expect(urgent.hidden).toBe(false);
+  send(0, 4, 4);
+  expect(clock.textContent).toBe('0:00');
+  expect(apples.textContent).toBe('0 顆');
+  send(3601, 5);
+  expect(clock.textContent).toBe('0:00');
+  expect(apples.textContent).toBe('0 顆');
+  panel.reset();
+  expect(clock.textContent).toBe('—:—');
+  expect(urgent.hidden).toBe(true);
+  expect(apples.textContent).toBe('—');
+});
