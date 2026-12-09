@@ -75,6 +75,15 @@ public sealed class NetworkWorld : NetworkBehaviour
     readonly List<PlayerRef> departed = new();
     LobbySessionState state;
     CCTVViewSwitcher cctv;
+    [Header("Gameplay Audio")]
+    [SerializeField] AudioClip arrowShotClip;
+    [SerializeField] AudioClip sniperShotClip;
+    [SerializeField] AudioClip bombExplosionClip;
+    [SerializeField] AudioClip playerHitClip;
+    [SerializeField] AudioClip spotlightDetectedClip;
+    AudioSource playerHitAudio;
+
+    enum SpatialSound { Arrow, Sniper, Spotlight }
     FlowSceneMarker visualSceneMarker;
     CrazyModeLightingController sceneLightingController;
     int sceneGeneration;
@@ -349,8 +358,11 @@ public sealed class NetworkWorld : NetworkBehaviour
                 if (entry.IsVR && entry.Avatar != null && entry.Avatar.IsValid &&
                     entry.Avatar.TryGetComponent<VRNetworkAvatar>(out var sheep))
                 {
-                    bool seen = allowCctvExposure && entry.Stage == 2 && entry.Body.IsValid &&
-                        cctv.IsTargetLit(entry.Body.Center, sheep.transform);
+                    var spotlight = allowCctvExposure && entry.Stage == 2 && entry.Body.IsValid
+                        ? cctv.FindSpotlightOnTarget(entry.Body.Center, sheep.transform) : null;
+                    bool seen = spotlight != null;
+                    if (seen && !sheep.IsSpottedByCCTV)
+                        RPC_PlaySpatialSound(SpatialSound.Spotlight, spotlight.transform.position);
                     sheep.SetCctvExposure(seen);
                 }
             }
@@ -570,7 +582,7 @@ public sealed class NetworkWorld : NetworkBehaviour
     }
 
     /// <summary>Accepts a VR elimination only for the currently registered avatar on State Authority.</summary>
-    public bool TryEliminateVRPlayer(VRNetworkAvatar avatar)
+    public bool TryEliminateVRPlayer(VRNetworkAvatar avatar, bool playHitSound = true)
     {
         if (!Object.HasStateAuthority || avatar == null || avatar.Object == null || !avatar.Object.IsValid
             || state.Phase != LobbySessionState.SessionPhase.Running || Runner.IsSceneManagerBusy) return false;
@@ -580,6 +592,7 @@ public sealed class NetworkWorld : NetworkBehaviour
             || entry.Stage != 2 || entry.Avatar != avatar.Object || !Runner.ActivePlayers.Contains(player)) return false;
 
         if (entry.ShieldInvincible && !entry.InvincibilityTimer.ExpiredOrNotRunning(Runner)) return false;
+        if (playHitSound) RPC_PlayPlayerHit(player);
         if (entry.ShieldAvailable)
         {
             entry.ShieldAvailable = false;
@@ -778,11 +791,61 @@ public sealed class NetworkWorld : NetworkBehaviour
     {
         var marker = FlowSceneMarker.For(Runner);
         if (marker != null) LiveStock.Items.BombBlast.Play(marker.gameObject.scene, center, radius);
+        if (Runner.IsClient) PlaySpatialClip(bombExplosionClip, center);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, TickAligned = false)]
+    void RPC_PlaySpatialSound(SpatialSound sound, Vector3 position)
+    {
+        if (!Runner.IsClient && sound != SpatialSound.Spotlight) return;
+        var clip = sound switch
+        {
+            SpatialSound.Arrow => arrowShotClip,
+            SpatialSound.Sniper => sniperShotClip,
+            SpatialSound.Spotlight => spotlightDetectedClip,
+            _ => null
+        };
+        PlaySpatialClip(clip, position);
+    }
+
+    void PlaySpatialClip(AudioClip clip, Vector3 position)
+    {
+        if (clip == null) return;
+        var marker = FlowSceneMarker.For(Runner);
+        if (marker == null || marker.Stage != 2) return;
+
+        var emitter = new GameObject(clip.name);
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(emitter, marker.gameObject.scene);
+        emitter.transform.position = position;
+        var audio = emitter.AddComponent<AudioSource>();
+        audio.playOnAwake = false;
+        audio.spatialBlend = 1f;
+        audio.rolloffMode = AudioRolloffMode.Linear;
+        audio.minDistance = 2f;
+        audio.maxDistance = 30f;
+        audio.PlayOneShot(clip);
+        Destroy(emitter, clip.length + 0.1f);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, TickAligned = false)]
+    void RPC_PlayPlayerHit(PlayerRef player)
+    {
+        if (Runner.LocalPlayer != player || playerHitClip == null) return;
+        if (playerHitAudio == null)
+        {
+            playerHitAudio = gameObject.AddComponent<AudioSource>();
+            playerHitAudio.playOnAwake = false;
+        }
+        playerHitAudio.PlayOneShot(playerHitClip);
     }
 
     internal int TrackProjectile(ItemProjectile projectile, ProjectileModel model)
     {
         if (model == ProjectileModel.None || !Object.HasStateAuthority) return 0;
+        if (model == ProjectileModel.Bow)
+            RPC_PlaySpatialSound(SpatialSound.Arrow, projectile.transform.position);
+        else if (model == ProjectileModel.Sniper)
+            RPC_PlaySpatialSound(SpatialSound.Sniper, projectile.transform.position);
         var flights = ProjectileFlights;
         if (flights.Count == flights.Capacity)
         {

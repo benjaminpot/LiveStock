@@ -28,6 +28,7 @@ public class ConnectionManager : MonoBehaviour
     [SerializeField] GameObject localVRRig;
     [SerializeField] GameObject vrEventSystem;
     [SerializeField] Canvas menuCanvas;
+    [SerializeField] AudioClip buttonClickClip;
     [SerializeField] Canvas sessionCanvas;
     [SerializeField] TMP_Text sessionStatusText;
     [SerializeField] Camera desktopCamera;
@@ -180,6 +181,15 @@ public class ConnectionManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
         if (!IsDesktop) GetComponent<VRClientPoseSource>()?.Initialize(this);
         if (ConnectionTestViews.Instance != null) ConnectionTestViews.Instance.Select(this);
+    }
+
+    void Start()
+    {
+        if (buttonClickClip == null) return;
+        var audio = gameObject.AddComponent<AudioSource>();
+        audio.playOnAwake = false;
+        foreach (var button in GetComponentsInChildren<Button>(true))
+            button.onClick.AddListener(() => audio.PlayOneShot(buttonClickClip));
     }
     /// <summary>Routes rendering and input to the peer selected with F2.</summary>
     public void SetViewSelected(bool selected)

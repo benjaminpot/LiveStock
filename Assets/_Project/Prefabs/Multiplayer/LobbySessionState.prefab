@@ -82,6 +82,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 778750df4f2411a4e8f1ddf07e92b79f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkWorld
+  arrowShotClip: {fileID: 8300000, guid: 39e6339078272be48a2c1c7732b13754, type: 3}
+  sniperShotClip: {fileID: 8300000, guid: 5cbe1ebbe5dfaf54bbafc289b6735780, type: 3}
+  bombExplosionClip: {fileID: 8300000, guid: a27a436b5ff3d2941a3ec1263152295f, type: 3}
+  playerHitClip: {fileID: 8300000, guid: a973aea0fe512e0499fb8563da69b73a, type: 3}
+  spotlightDetectedClip: {fileID: 8300000, guid: 44b03a8ed09115647a885f7d3c941de4, type: 3}
   desktopAvatarPrefab: {fileID: 788149333441283388, guid: 1b88f62c5f28086449172bb0f64d1ada, type: 3}
   vrAvatarPrefab: {fileID: 1675020324719839866, guid: 817dd7bf8e10714448d6f8a51bf13952, type: 3}
   projectileVisualCatalog: {fileID: 11400000, guid: e50b6952ae94cee488133c9a3efec5a6, type: 3}

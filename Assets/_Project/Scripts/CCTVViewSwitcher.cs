@@ -572,14 +572,14 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
         }
     }
 
-    internal bool IsTargetLit(Vector3 point, Transform target)
+    internal Light FindSpotlightOnTarget(Vector3 point, Transform target)
     {
-        if (!isActiveAndEnabled || spotlights == null) return false;
+        if (!isActiveAndEnabled || spotlights == null) return null;
         var physics = gameObject.scene.GetPhysicsScene();
         foreach (var light in spotlights)
             if (light != null && light.isActiveAndEnabled && HitsSpotlight(physics, light, point, target, spotlightOccluders))
-                return true;
-        return false;
+                return light;
+        return null;
     }
 
     private const int WaterCollisionLayer = 1 << 4; // Unity's built-in Water layer holds player-only river banks.
