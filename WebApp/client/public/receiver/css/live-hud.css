@@ -89,9 +89,15 @@ footer { padding-left: clamp(16px, 3vw, 44px); }
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
   transform: translate(-50%, -50%) rotate(var(--pin-bearing)) translateY(calc(-0.5 * var(--pin-size) - 3px));
 }
-.map-pins .cctv-monitor:has(button:not(:disabled)):hover { z-index: 2; border-color: var(--good); transform: translate(-50%, -50%); }
-.map-pins .cctv-monitor:has(button[aria-pressed="true"]) { --bearing-color: var(--good); border: 2px solid var(--good); background: #174938; box-shadow: none; }
-.map-pins .cctv-monitor.is-overheated { --bearing-color: #ffd186; border-style: dashed; border-color: #ffd186; background: #42321e; }
+.map-pins .cctv-monitor:has(button:not(:disabled)):hover { z-index: 2; border-color: var(--pin-hover-color, var(--good)); transform: translate(-50%, -50%); }
+.map-pins .cctv-monitor:not(.is-overheated):has(button[aria-pressed="true"]) { --bearing-color: var(--good); border: 2px solid var(--good); background: #174938; box-shadow: none; }
+.map-pins .cctv-monitor.is-overheated {
+  --bearing-color: var(--danger);
+  --pin-hover-color: var(--danger);
+  border: 2px dashed var(--danger);
+  background: #48151e;
+  box-shadow: none;
+}
 .map-pins .cctv-monitor.is-null { opacity: .5; }
 .map-pins .cctv-monitor :is(.cctv-thumb, .camera-copy, progress) { display: none; }
 .map-pins .cctv-monitor button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
