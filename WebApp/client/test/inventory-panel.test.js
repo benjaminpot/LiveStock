@@ -25,8 +25,12 @@ class Channel extends EventTarget {
 describe.each(['live.html', 'index.html'])('inventory consumer on %s', pageName => {
   let root;
   let inventory;
+  let shop;
+  const apply = state => { shop.setState(state); inventory.setState(state); };
+  const reset = () => { shop.reset(); inventory.reset(); };
   const slot = id => root.querySelector(`[data-inventory-item="${id}"]`);
-  const quantity = id => slot(id).querySelector('[data-inventory-quantity]').textContent;
+  const count = (scope, id) => scope.querySelector(`[data-shop-item="${id}"] [data-shop-quantity], [data-inventory-item="${id}"] [data-inventory-quantity]`).textContent;
+  const quantity = id => count(root, id);
   const pressed = () => [...root.querySelectorAll('[aria-pressed="true"]')];
   const status = () => root.querySelector('[data-inventory-status]').textContent;
 
@@ -36,6 +40,7 @@ describe.each(['live.html', 'index.html'])('inventory consumer on %s', pageName 
     document.body.replaceChildren(...parsed.body.childNodes);
     root = document.querySelector('[data-inventory-panel]');
     inventory = new InventoryPanel(root);
+    shop = new ShopPanel(document.querySelector('[data-shop-panel]'), () => {});
   });
 
   test('does not invent an offline inventory and distinguishes an authoritative empty inventory', () => {
@@ -45,7 +50,7 @@ describe.each(['live.html', 'index.html'])('inventory consumer on %s', pageName 
       expect(quantity(id)).toBe('—');
       expect(slot(id).disabled).toBe(true);
     }
-    inventory.setState(snapshot());
+    apply(snapshot());
     expect(root.hidden).toBe(false);
     expect(root.querySelector('[data-inventory-empty]').hidden).toBe(false);
     for (const id of ids) {
@@ -57,8 +62,8 @@ describe.each(['live.html', 'index.html'])('inventory consumer on %s', pageName 
   });
 
   test('a purchase snapshot makes the owned slot selectable without selecting it for the player', () => {
-    inventory.setState(snapshot());
-    inventory.setState(snapshot(1, [1, 0, 0, 0]));
+    apply(snapshot());
+    apply(snapshot(1, [1, 0, 0, 0]));
     expect(quantity('capture-ball')).toBe('1');
     expect(slot('capture-ball').disabled).toBe(false);
     expect(slot('bow').disabled).toBe(true);
@@ -72,7 +77,7 @@ describe.each(['live.html', 'index.html'])('inventory consumer on %s', pageName 
   });
 
   test('only one owned item is selected and cancel clears the selection', () => {
-    inventory.setState(snapshot(2, [1, 2, 0, 0]));
+    apply(snapshot(2, [1, 2, 0, 0]));
     slot('capture-ball').click();
     slot('bow').click();
     expect(inventory.selectedItemId).toBe('bow');
@@ -90,15 +95,15 @@ describe.each(['live.html', 'index.html'])('inventory consumer on %s', pageName 
   });
 
   test('ready and purchase updates preserve a valid selection but zero stock clears it', () => {
-    inventory.setState(snapshot(1, [1, 0, 0, 0]));
+    apply(snapshot(1, [1, 0, 0, 0]));
     slot('capture-ball').click();
-    inventory.setState(snapshot(1, [1, 0, 0, 0]));
+    apply(snapshot(1, [1, 0, 0, 0]));
     expect(inventory.selectedItemId).toBe('capture-ball');
-    inventory.setState(snapshot(2, [3, 1, 0, 0]));
+    apply(snapshot(2, [3, 1, 0, 0]));
     expect(inventory.selectedItemId).toBe('capture-ball');
     expect(quantity('capture-ball')).toBe('3');
     expect(status()).toContain('3');
-    inventory.setState(snapshot(2, [0, 1, 0, 0]));
+    apply(snapshot(2, [0, 1, 0, 0]));
     expect(inventory.selectedItemId).toBeNull();
     expect(slot('capture-ball').disabled).toBe(true);
     expect(pressed()).toEqual([]);
@@ -106,7 +111,7 @@ describe.each(['live.html', 'index.html'])('inventory consumer on %s', pageName 
   });
 
   test('older or malformed snapshots do not replace a valid inventory or selection', () => {
-    inventory.setState(snapshot(5, [2, 1, 0, 0]));
+    apply(snapshot(5, [2, 1, 0, 0]));
     slot('bow').click();
     const badQuantity = snapshot(6);
     badQuantity.items[0].quantity = -1;
@@ -119,7 +124,7 @@ describe.each(['live.html', 'index.html'])('inventory consumer on %s', pageName 
     const overflow = snapshot(6);
     overflow.items[1].quantity = 2147483648;
     for (const state of [null, {}, snapshot(4), badQuantity, duplicate, badName, fraction, overflow]) {
-      inventory.setState(state);
+      apply(state);
       expect(quantity('capture-ball')).toBe('2');
       expect(quantity('bow')).toBe('1');
       expect(inventory.selectedItemId).toBe('bow');
@@ -130,23 +135,24 @@ describe.each(['live.html', 'index.html'])('inventory consumer on %s', pageName 
   test('server names stay text and full int quantities remain readable data', () => {
     const state = snapshot(1, [2147483647, 0, 0, 0]);
     state.items[0].name = '<img src=x onerror=alert(1)>';
-    inventory.setState(state);
+    apply(state);
     slot('capture-ball').click();
-    expect(slot('capture-ball').querySelector('[data-inventory-name]').textContent).toBe(state.items[0].name);
-    expect(slot('capture-ball').querySelector('img')).toBeNull();
+    const itemName = root.querySelector('[data-shop-item="capture-ball"] [data-shop-name], [data-inventory-item="capture-ball"] [data-inventory-name]');
+    expect(itemName.textContent).toBe(state.items[0].name);
+    expect(itemName.querySelector('img')).toBeNull();
     expect(quantity('capture-ball')).toBe(new Intl.NumberFormat().format(2147483647));
     expect(inventory.selectedItemId).toBe('capture-ball');
   });
 
   test('disconnect reset removes names quantities and selection before a new player snapshot', () => {
-    inventory.setState(snapshot(8, [1, 0, 0, 0]));
+    apply(snapshot(8, [1, 0, 0, 0]));
     slot('capture-ball').click();
-    inventory.reset();
+    reset();
     expect(root.hidden).toBe(true);
     expect(inventory.selectedItemId).toBeNull();
     expect(pressed()).toEqual([]);
     expect(quantity('capture-ball')).toBe('—');
-    inventory.setState(snapshot());
+    apply(snapshot());
     expect(root.hidden).toBe(false);
     expect(quantity('capture-ball')).toBe('0');
     expect(slot('capture-ball').disabled).toBe(true);
@@ -157,21 +163,22 @@ describe.each(['live.html', 'index.html'])('inventory consumer on %s', pageName 
     const secondRoot = root.cloneNode(true);
     document.body.append(secondRoot);
     const other = new InventoryPanel(secondRoot);
-    inventory.setState(snapshot(1, [1, 0, 0, 0]));
-    other.setState(snapshot(1, [0, 2, 0, 0]));
+    apply(snapshot(1, [1, 0, 0, 0]));
+    const otherState = snapshot(1, [0, 2, 0, 0]);
+    if (secondRoot.matches('[data-shop-panel]')) new ShopPanel(secondRoot, () => {}).setState(otherState);
+    other.setState(otherState);
     slot('capture-ball').click();
     secondRoot.querySelector('[data-inventory-item="bow"]').click();
-    inventory.reset();
+    reset();
     expect(other.selectedItemId).toBe('bow');
     expect(secondRoot.hidden).toBe(false);
-    expect(secondRoot.querySelector('[data-inventory-item="bow"] [data-inventory-quantity]').textContent).toBe('2');
+    expect(count(secondRoot, 'bow')).toBe('2');
   });
 
   test('late old-channel snapshots and close cannot overwrite the new inventory or selection', () => {
     const cctv = new CCTVPanel(document.getElementById('cctvPanel'), document.getElementById('cctvBlackout'));
-    const shop = new ShopPanel(document.querySelector('[data-shop-panel]'), command => cctv.send(command));
-    cctv.onShopState = state => { shop.setState(state); inventory.setState(state); };
-    cctv.onReset = () => { shop.reset(); inventory.reset(); };
+    cctv.onShopState = apply;
+    cctv.onReset = reset;
     const a = new Channel();
     const b = new Channel();
     cctv.attach(a);

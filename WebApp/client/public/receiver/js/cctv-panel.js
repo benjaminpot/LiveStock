@@ -1,11 +1,15 @@
 import { sfx } from './sfx.js';
 
+function formatCountdown(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 export function formatMissionStatus(state) {
   if (!Number.isInteger(state?.collected) || !Number.isInteger(state?.required) ||
       state.required < 1 || state.collected < 0 || state.collected > state.required ||
       (state.completed !== undefined && typeof state.completed !== 'boolean') ||
       (state.running !== undefined && typeof state.running !== 'boolean') ||
-      (state.remainingSeconds !== undefined && (!Number.isInteger(state.remainingSeconds) || state.remainingSeconds < 0 || state.remainingSeconds > 180)) ||
+      (state.remainingSeconds !== undefined && (!Number.isInteger(state.remainingSeconds) || state.remainingSeconds < 0 || state.remainingSeconds > 3600)) ||
       (state.winner !== undefined && !['', 'hunters', 'vr'].includes(state.winner)) ||
       (state.completed === true && state.collected !== state.required)) return null;
   const mission = state.completed && state.collected === state.required ? '蘋果已收集完成！'
@@ -13,7 +17,7 @@ export function formatMissionStatus(state) {
   const alive = Number.isInteger(state.alivePlayers) && state.alivePlayers >= 0
     ? `　·　VR 存活 ${state.alivePlayers} 人` : '';
   const clock = state.running && Number.isInteger(state.remainingSeconds)
-    ? `　·　剩餘 ${Math.floor(state.remainingSeconds / 60)}:${String(state.remainingSeconds % 60).padStart(2, '0')}` : '';
+    ? `　·　剩餘 ${formatCountdown(state.remainingSeconds)}` : '';
   return `${mission}${alive}${clock}`;
 }
 
@@ -27,6 +31,13 @@ export class CCTVPanel {
     this.rows = [];
     this.connection = document.querySelector('[data-connection]');
     this.mission = document.querySelector('[data-mission-status]');
+    const hud = document.querySelector('[data-match-hud]');
+    if (hud) this.hud = {
+      clock: hud.querySelector('[data-match-clock]'),
+      urgent: hud.querySelector('[data-match-urgent]'),
+      apples: hud.querySelector('[data-match-apples]'),
+      progress: hud.querySelector('[data-match-progress]')
+    };
     this.current = document.querySelector('[data-current]');
     this.cooldown = root.querySelector('[data-cooldown]');
     this.cooldownCard = root.querySelector('[data-cooldown-card]');
@@ -78,6 +89,7 @@ export class CCTVPanel {
         const text = formatMissionStatus(state);
         if (text !== null) {
           if (this.mission) this.mission.textContent = text;
+          this.updateMatchHud(state);
           this.onMissionStatus?.(state);
         }
         return;
@@ -134,6 +146,19 @@ export class CCTVPanel {
     }
   }
 
+  updateMatchHud(state) {
+    if (!this.hud) return;
+    const { clock, urgent, apples, progress } = this.hud;
+    const time = state?.running ? state.remainingSeconds : undefined;
+    clock.textContent = time === undefined ? '—:—' : formatCountdown(time);
+    urgent.hidden = time === undefined || time > 30;
+    const remaining = state ? `${state.required - state.collected} 顆` : '—';
+    if (apples.textContent !== remaining) apples.textContent = remaining;
+    const alive = Number.isInteger(state?.alivePlayers) && state.alivePlayers >= 0
+      ? ` · VR 存活 ${state.alivePlayers}` : '';
+    progress.textContent = state ? `已收集 ${state.collected}／${state.required}${alive}` : '等待任務資料';
+  }
+
   setConnection(text) {
     this.connection.textContent = text;
     this.next.disabled = true;
@@ -144,6 +169,7 @@ export class CCTVPanel {
     this.state = null;
     this.setConnection('OFFLINE');
     if (this.mission) this.mission.textContent = '等待任務資料';
+    this.updateMatchHud(null);
     this.current.textContent = 'Waiting for signal';
     this.cooldown.textContent = '—';
     this.cooldownCard?.classList.remove('is-cooling');
@@ -214,6 +240,7 @@ export class CCTVPanel {
     this.rows.forEach(({ row, button, heat, status, title }, index) => {
       const monitor = monitors[index];
       row.classList.toggle('is-null', !monitor);
+      row.classList.toggle('is-overheated', monitor?.status === 'overheated');
       title.textContent = monitor?.name ?? `CAM ${String(index + 1).padStart(2, '0')} · NULL`;
       button.textContent = monitor?.name ?? `Camera ${index + 1} unavailable`;
       button.setAttribute('aria-pressed', String(Boolean(monitor) && index === selectedIndex));
@@ -225,6 +252,7 @@ export class CCTVPanel {
       heat.hidden = !monitor;
       if (!monitor) {
         status.textContent = 'NO DATA';
+        button.title = '';
         return;
       }
       heat.max = state.heatLimit;
@@ -234,6 +262,7 @@ export class CCTVPanel {
         ? `OVERHEATED · ${Math.ceil(monitor.recoveryRemaining)}s`
         : monitor.status === 'watching' ? `LIVE · ${monitor.viewers} VIEWERS` : 'STANDBY';
       status.textContent = `${label} · HEAT ${Math.round(monitor.heat)}/${state.heatLimit}`;
+      button.title = `${monitor.name} · ${status.textContent}`;
     });
   }
 
@@ -290,6 +319,7 @@ export class CCTVPanel {
       const indicator = document.createElement('i');
       const button = document.createElement('button');
       button.type = 'button';
+      button.dataset.cameraNumber = String(index + 1).padStart(2, '0');
       button.addEventListener('click', () => this.requestSwitch(index));
       const heat = document.createElement('progress');
       const status = document.createElement('span');
