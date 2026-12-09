@@ -52,22 +52,23 @@ footer { padding-left: clamp(16px, 3vw, 44px); }
 .camera-map-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 .camera-map-heading h2 { margin: 0; padding: 0; border: 0; font-size: 16px; color: var(--text); }
 .camera-map-heading span { color: #b8c6c9; font-size: 12px; }
-.camera-map { position: relative; height: clamp(202px, 18vw, 227px); border-radius: 7px; background: #122f39; }
-.map-land, .map-pins { position: absolute; inset: 0; }
-.map-land { overflow: hidden; border-radius: inherit; }
-.map-land::before, .map-land::after { position: absolute; content: ''; inset: 0; }
-.map-land::before {
-  background: #285248;
-  clip-path: polygon(5% 18%, 21% 5%, 37% 10%, 42% 26%, 32% 39%, 41% 51%, 55% 36%, 51% 20%, 65% 5%, 78% 10%, 87% 25%, 77% 42%, 88% 49%, 97% 76%, 94% 92%, 72% 91%, 64% 74%, 54% 66%, 50% 80%, 66% 87%, 62% 97%, 34% 94%, 28% 82%, 9% 86%, 4% 62%, 9% 46%);
+.camera-map {
+  position: relative;
+  width: min(100%, 256px);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  border-radius: 7px;
+  container-type: inline-size;
+  background: #10191d url("../../images/main-game-minimap.webp") center / contain no-repeat;
 }
-.map-land::after { background: #ab9774; clip-path: polygon(50% 62%, 52% 61%, 54% 82%, 52% 83%); }
+.map-pins { position: absolute; inset: 0; }
 .map-pins .cctv-monitor {
   position: absolute;
   z-index: 1;
   left: var(--pin-x);
   top: var(--pin-y);
-  width: 42px;
-  height: 42px;
+  width: clamp(24px, 15.5cqi, 40px);
+  aspect-ratio: 1;
   border: 1px solid #77959b;
   border-radius: 50%;
   background: #172b32;
@@ -80,15 +81,16 @@ footer { padding-left: clamp(16px, 3vw, 44px); }
 .map-pins .cctv-monitor :is(.cctv-thumb, .camera-copy, progress) { display: none; }
 .map-pins .cctv-monitor button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 .map-pins .cctv-monitor button::after { content: attr(data-camera-number); position: absolute; inset: 0; display: grid; place-items: center; color: var(--text); font-size: 14px; font-weight: 800; }
-/* The MainGame CCTV array is 01–08; map axes are -X (right) and +Z (down). */
-.map-pins > :nth-child(1) { --pin-x: 12%; --pin-y: 72%; }
-.map-pins > :nth-child(2) { --pin-x: 14%; --pin-y: 48%; }
-.map-pins > :nth-child(3) { --pin-x: 25%; --pin-y: 16%; }
-.map-pins > :nth-child(4) { --pin-x: 68%; --pin-y: 16%; }
-.map-pins > :nth-child(5) { --pin-x: 35%; --pin-y: 54%; }
-.map-pins > :nth-child(6) { --pin-x: 85%; --pin-y: 55%; }
-.map-pins > :nth-child(7) { --pin-x: 83%; --pin-y: 78%; }
-.map-pins > :nth-child(8) { --pin-x: 48%; --pin-y: 86%; }
+/* MainGame.unity views[0..7].streamCamera world positions, plotted on the terrain/river/bridge
+   export above. Both use a 76 m square centered on (0, 0): right = -X, down = +Z. */
+.map-pins > :nth-child(1) { --pin-x: 13.546%; --pin-y: 72.407%; }
+.map-pins > :nth-child(2) { --pin-x: 15.196%; --pin-y: 49.226%; }
+.map-pins > :nth-child(3) { --pin-x: 26.739%; --pin-y: 18.192%; }
+.map-pins > :nth-child(4) { --pin-x: 71.489%; --pin-y: 16.976%; }
+.map-pins > :nth-child(5) { --pin-x: 35.117%; --pin-y: 54.961%; }
+.map-pins > :nth-child(6) { --pin-x: 88.665%; --pin-y: 64.589%; }
+.map-pins > :nth-child(7) { --pin-x: 85.162%; --pin-y: 80.379%; }
+.map-pins > :nth-child(8) { --pin-x: 49.919%; --pin-y: 85.946%; }
 .map-cooldown.cooldown-card { width: 100%; margin-top: 8px; padding: 5px 8px; }
 .map-cooldown > span { display: none; }
 .map-cooldown progress { margin: 3px 0; }
@@ -144,5 +146,4 @@ footer { padding-left: clamp(16px, 3vw, 44px); }
   .match-stat { display: flex; flex-wrap: wrap; gap: 3px 7px; padding: 8px 9px; font-size: 12px; }
   .match-stat > :first-child { flex-basis: 100%; }
   .live-store .store-item { grid-template-columns: minmax(0, 1fr); }
-  .map-pins .cctv-monitor { width: 40px; height: 40px; }
 }
