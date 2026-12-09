@@ -4627,6 +4627,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b11ea80f4cefed349875800c264ac171, type: 3}
   m_Name: 
   m_EditorClassIdentifier: '::'
+  buttonClickClip: {fileID: 8300000, guid: 0d38da128f974654a8754b3e26b045fe, type: 3}
   playerNameInput: {fileID: 1540271263}
   roomNameInput: {fileID: 1107350051}
   regionInput: {fileID: 2141117912}
@@ -4755,7 +4756,7 @@ MonoBehaviour:
   positionSmoothTime: 0.35
   yawFollowRate: 0.8
   snapTurnDegrees: 45
-  diedClip: {fileID: 8300000, guid: 37ed4ed65283b2546bb43d98081d76cf, type: 3}
+  diedClip: {fileID: 8300000, guid: 9d07a3d946d75ef4b8f22f3b9aac94e5, type: 3}
   winClip: {fileID: 8300000, guid: 4f6c48b7e68d8c842b1e2afcd3a90b70, type: 3}
   loseClip: {fileID: 8300000, guid: 61380e882d0231c4f9241b2ec0734866, type: 3}
 --- !u!1 &1077651261

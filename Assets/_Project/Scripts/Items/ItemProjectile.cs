@@ -184,7 +184,8 @@ namespace LiveStock.Items
             foreach (var target in targets)
             {
                 if (target is NetworkNpcAuthorityGate npc && npc.TryApplyDamage(damage)) kills++;
-                else if (target is VRNetworkAvatar avatar && world != null && world.TryEliminateVRPlayer(avatar)) kills++;
+                else if (target is VRNetworkAvatar avatar && world != null &&
+                    world.TryEliminateVRPlayer(avatar, playHitSound: false)) kills++;
             }
             Pool.Owner.FinishProjectile(this, kills > 0 ? "kill" : targets.Count > 0 ? "hit" : "miss", "爆炸範圍", kills);
             targets.Clear();

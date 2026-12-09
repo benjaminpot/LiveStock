@@ -590,9 +590,11 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
     /// Server: true when the sheep is visible in any CCTV picture someone is watching right now:
     /// inside that camera's view (same field of view and far plane as the stream) and not hidden behind
     /// a wall. Several points over the head and body are tested, so a partly visible sheep counts.
+    /// <paramref name="cameraPosition"/> is the camera that saw it (its spotlight sits there), for the alert sound.
     /// </summary>
-    internal bool IsTargetSeen(Vector3 bodyCenter, bool hasHead, Vector3 head, Transform target)
+    internal bool IsTargetSeen(Vector3 bodyCenter, bool hasHead, Vector3 head, Transform target, out Vector3 cameraPosition)
     {
+        cameraPosition = default;
         if (!isActiveAndEnabled || state == null || views == null || target == null) return false;
         int count = CollectExposurePoints(bodyCenter, hasHead, head, target);
         var physics = gameObject.scene.GetPhysicsScene();
@@ -603,7 +605,11 @@ public sealed class CCTVViewSwitcher : SignalingHandlerBase,
             var camera = views[i]?.streamCamera;
             if (camera == null || monitor.Viewers <= 0 || monitor.Overheated) continue;
             for (int p = 0; p < count; p++)
-                if (CameraSees(physics, camera, exposurePoints[p], target, occluders)) return true;
+                if (CameraSees(physics, camera, exposurePoints[p], target, occluders))
+                {
+                    cameraPosition = camera.transform.position;
+                    return true;
+                }
         }
         return false;
     }
