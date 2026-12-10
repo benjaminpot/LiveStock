@@ -11,21 +11,27 @@ Server 在玩家成功吃完真蘋果後，給實際進食的 VR 玩家抽一次
 
 回合結束、淘汰及場景重置清理 Server 庫存與計時；Client 在回合外、淘汰、停用時清理倒數與速度。斷線依原有玩家生命週期移除，不提供跨 session 庫存保存。
 
+## 2026-12-10：技能 HUD 改為身體跟隨 World Space
+
+使用者已確認技能 UI 跟隨角色身體。正式 VR 與無頭顯 Preview 都使用獨立 World Space Canvas；依 VRClientPoseSource.RigRoot 的位置與水平 yaw 定位，不依 tracked head 的旋轉或位置定位。這是角色 locomotion 根節點，不是新增胸部追蹤器。盾牌破裂的畫面邊緣 glow 與技能圖示分離，仍沿用原有 VR 視野提示。
+
+本次基準 commit f7f412fa0aecfd8cbc2145b881a5fd2934dd7e2c，修改前檔案備份位於原機 `/private/tmp/livestock-body-hud-baseline-20261210`。只做靜態檢查，未主動編譯／執行遊戲。
+
 ## 元件、參照及可調參數
 
 - `Assets/_Project/Prefabs/Multiplayer/LobbySessionState.prefab` 的根 `/LobbySessionState` 已有 `NetworkWorld`，不需要新掛元件。`Apple skill pool (Server)`：`Shield Draw Weight=1`、`Sprint Draw Weight=1`、`Max Shield Charges=3`、`Max Sprint Charges=3`。機率欄位為 Edit Mode 換算結果，請調權重。例如 2:3 為 40%:60%。
 - 同元件 `Apple Buff Rules` 沿用主動衝刺 3 秒／1.8 倍、無敵 3 秒、逃生加速 2 秒／2 倍；有效設定仍可由現有 server_config.yml 的 buff 段覆寫，套用時機沿用專案原流程。新抽取權重及上限使用 Prefab Inspector。
 - `Assets/_Project/Scenes/_flow test/Menu_VRClient.unity` 的 `/ConnectionManager` 已有 `PlayerGameplay`。`Thunder Icon` 指向 `Assets/_Project/Art/UI/AbilityIcons/Thunder.png`；`Shield Icon` 指向同資料夾 `shield.png`，單張 Sprite fileID 均為 21300000。
-- `PlayerGameplay / Apple Ability HUD`：黃／藍色背景可調 `Sprint Hud Color`、`Shield Hud Color`；圖示大小 64、間距 16；`Charge Badge Size=22`、`Charge Badge Offset=(0,0)`；無頭顯預覽位置 `Preview Ability Hud Offset=(32,48)`，以 1280×720 參考像素從左下角偏移。
-- 正式 VR 保留頭部偏移 (-0.45,-0.25)、距離 1.5、HUD Scale 0.1 等原設定。數量 0 為低透明度，得到技能恢復亮度。倒數與 EMPTY 文字位於圖示下方，不蓋住圖案。
+- `PlayerGameplay / Apple Ability HUD`：黃／藍色背景可調 `Sprint Hud Color`、`Shield Hud Color`；圖示大小 64、間距 16；`Charge Badge Size=22`、`Charge Badge Offset=(0,0)`；VR 與 Preview 共用身體相對位置設定，已移除螢幕像素的 Preview Ability Hud Offset。
+- `PlayerGameplay / Body-following world-space HUD`：`Ability Body Anchor` 在 Menu_VRClient 指向現有 VRClientPoseSource 的 Rig Root（序列化 fileID 1681867941）；未指定時只從本機既有 VRClientPoseSource.RigRoot 或 LocalVRRig 取得。`Ability Hud Body Offset=(-0.45,1.4,1.5)`，依序為左右／離根節點高度／前後，單位公尺；`Ability Hud Body Rotation=(0,0,0)` 為相對身體水平朝向的額外旋轉。HUD Scale 仍為 0.1，Canvas 基礎 scale 0.03，維持先前約 0.192 公尺的單格尺寸。數量 0 為低透明度，得到技能恢復亮度；倒數與 EMPTY 文字位於圖示下方。`Ability Hud Viewing Distance` 目前只控制獨立的護盾邊緣 glow，不控制技能圖示。
 - `Assets/_Project/Prefabs/Multiplayer/NetworkVRSheep.prefab` 根 `/NetworkVRSheep` 已有 `VRNetworkAvatar`。擁有者 RPC 現在傳送整數庫存，並用每 avatar 序號忽略重複／舊通知；收到狀態時扣除傳輸耗時後更新剩餘時間。
 - Server 管理面板會顯示實際護盾／衝刺庫存。沒有新增 Manager、Script 資產或需要手動掛載的元件。
 
 ## 執行時產生的 UI
 
-正式 VR：在本機 Rig 的 `Player_UI/AbilityHUD` 下產生 `AbilitySlot1`（閃電）、`AbilitySlot2`（護盾）、`AbilitySlot3`（逃生加速）。各 Slot 的 Background、Countdown、CountdownCenter、Icon 依序繪製；前兩格有 `ChargeBadge/Count`。實際 Rig 前綴沿用目前本機 prefab hierarchy，不以硬編碼完整路徑尋找。
+正式 VR 與無頭顯 VR Preview 都在 `/ConnectionManager/AbilityWorldCanvas/AbilityHUD/AbilitySlot1..3` 產生技能 UI。Canvas 使用 World Space，掛在啟用中的本機 ConnectionManager 下；LateUpdate 更新位置與朝向為角色根節點位置加身體偏移、根節點的水平 yaw 加額外旋轉，不讀頭部方向來定位技能圖示。
 
-無頭顯 VR Preview：`/ConnectionManager/AbilityPreviewCanvas/AbilityHUD/AbilitySlot1..3`。獨立啟用中的 Screen Space Overlay Canvas，避開停用中的 VR Rig。僅在進行中回合、目前選中且未淘汰／未顯示結算的 Client 顯示。預覽不提供鍵盤技能輸入或模擬技能獎勵；初始可見庫存 0。Desktop 仍不顯示技能 HUD、不授予技能。
+AbilitySlot1 是閃電、AbilitySlot2 是護盾、AbilitySlot3 是逃生加速。各 Slot 的 Background、Countdown、CountdownCenter、Icon 依序繪製；前兩格有 ChargeBadge/Count。僅在進行中回合、目前選中且未淘汰／未顯示結算的 Client 顯示。Preview 不提供鍵盤技能輸入或模擬獎勵；Desktop 仍不顯示技能 HUD、不授予技能。
 
 ## 靜態檢查
 
@@ -46,3 +52,11 @@ Server 在玩家成功吃完真蘋果後，給實際進食的 VR 玩家抽一次
 ## 復原基準
 
 修改前涉及的來源檔案與 Scene／Prefab，以及舊計畫，另存於 `/private/tmp/livestock-ability-baseline-20261209`。這是已儲存檔案備份，不是經過遊戲測試的基準，亦不是 Git commit。原有 XR Settings、暫存／未追蹤美術和先前圖示接線都保留；本次沒有 stage、commit 或切換分支。
+
+## 身體跟隨 UI 的人工驗證
+
+1. 使用者開始 VR 回合：技能圖示應位於角色前方 1.5 公尺、偏左 0.45 公尺、離角色根節點高 1.4 公尺附近。
+2. 身體根節點不動、只轉頭／抬頭：圖示應留在原世界位置，不黏住視線。
+3. 透過既有 locomotion 移動或轉向角色根節點：圖示應跟著身體平移與水平轉向。
+4. 無頭顯 Preview 應看見相同世界 UI，F2 切換後只有選中的 peer 顯示；World Space UI 可以被場景幾何遮擋，需由使用者實際檢查位置。
+5. 庫存、倒數、X 使用與護盾受擊沿用原流程；結算／離開後 UI 隱藏，動態 Canvas 隨擁有者銷毀。

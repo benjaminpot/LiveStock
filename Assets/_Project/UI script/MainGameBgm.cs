@@ -60,7 +60,8 @@ public sealed class MainGameBgm : MonoBehaviour
 
         if (roundResultShown)
         {
-            if (round == null || round.Phase != LobbySessionState.SessionPhase.Lobby) return;
+            if (round == null) return;
+            // Any new-round phase releases the local stop latch, even if Lobby was skipped between frames.
             roundResultShown = false;
         }
 

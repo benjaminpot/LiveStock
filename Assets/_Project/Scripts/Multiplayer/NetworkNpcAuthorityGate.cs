@@ -123,6 +123,7 @@ namespace LiveStock.Multiplayer
                 if (RespawnTimer.Expired(Runner))
                 {
                     HideTimer = TickTimer.None;
+                    HitFlashTimer = TickTimer.None;
                     RespawnTimer = TickTimer.None;
                     Health = Mathf.Max(1, maxHealth);
                     ApplyLifeState();
@@ -146,9 +147,10 @@ namespace LiveStock.Multiplayer
             if (Object == null || !Object.IsValid || HasConfiguredRoundResult() || Health > 0)
                 return;
 
-            bool showFlash = !HideTimer.Expired(Runner);
-            SetRendererVisibility(showFlash);
-            SetHitFlash(showFlash);
+            EnsureNormalDeathPose();
+            bool visible = !HideTimer.Expired(Runner);
+            SetRendererVisibility(visible);
+            SetHitFlash(visible && !HitFlashTimer.ExpiredOrNotRunning(Runner));
         }
 
         /// <summary>
@@ -179,9 +181,12 @@ namespace LiveStock.Multiplayer
             LastHitSoundIndex = soundCount > 0
                 ? (byte)UnityEngine.Random.Range(0, soundCount)
                 : (byte)0;
-            HideTimer = TickTimer.CreateFromSeconds(Runner, Mathf.Max(0.05f, hitFlashDuration));
-            RespawnTimer = TickTimer.CreateFromSeconds(Runner,
-                Mathf.Max(0.05f, hitFlashDuration) + Mathf.Max(0.1f, respawnDelay));
+            DeathStartTick = Runner.Tick.Raw;
+            float flashSeconds = Mathf.Max(0.05f, hitFlashDuration);
+            float visibleSeconds = HasDeathAnimation() ? deathMap.SheepDeathDuration : flashSeconds;
+            HitFlashTimer = TickTimer.CreateFromSeconds(Runner, flashSeconds);
+            HideTimer = TickTimer.CreateFromSeconds(Runner, visibleSeconds);
+            RespawnTimer = TickTimer.CreateFromSeconds(Runner, visibleSeconds + Mathf.Max(0.1f, respawnDelay));
             Health = 0;
             RpcPlayHitFeedback(LastHitSoundIndex);
             ApplyLifeState();
@@ -201,8 +206,9 @@ namespace LiveStock.Multiplayer
                     hitAudioSource.PlayOneShot(clip);
             }
 
-            SetRendererVisibility(true);
-            SetHitFlash(true);
+            bool visible = !HideTimer.Expired(Runner);
+            SetRendererVisibility(visible);
+            SetHitFlash(visible && !HitFlashTimer.ExpiredOrNotRunning(Runner));
         }
 
         private void CacheReferences()
@@ -315,6 +321,8 @@ namespace LiveStock.Multiplayer
             CacheReferences();
             CachePresentation();
             bool alive = Health > 0;
+            if (alive) EndNormalDeathPose();
+            else EnsureNormalDeathPose();
 
             for (int i = 0; i < colliders.Length; i++)
                 if (colliders[i] != null)
@@ -324,7 +332,7 @@ namespace LiveStock.Multiplayer
             {
                 bool showFlash = Object != null && Object.IsValid && !HideTimer.Expired(Runner);
                 SetRendererVisibility(showFlash);
-                SetHitFlash(showFlash);
+                SetHitFlash(showFlash && !HitFlashTimer.ExpiredOrNotRunning(Runner));
                 if (animalNpc != null) animalNpc.enabled = false;
                 if (motionController != null) motionController.enabled = false;
                 if (motionDirector != null) motionDirector.enabled = false;

@@ -30,6 +30,20 @@ public sealed class MapNetworkSetup : MonoBehaviour
     internal bool LoopNpcVictory => loopNpcVictory;
     internal Vector3 NpcDefeatOffset => npcDefeatOffset;
 
+    [Header("NPC and VR death animation")]
+    [SerializeField] AnimationClip sheepDeathClip;
+    [SerializeField, Min(0.01f)] float sheepDeathPlaybackSpeed = 1f;
+    [SerializeField, Min(0f), Tooltip("Small final-pose hold before hiding or despawning.")]
+    float sheepDeathEndHoldSeconds = 0.1f;
+    [SerializeField, Tooltip("Compensates the recording root height above the test floor.")]
+    Vector3 sheepDeathOffset = new Vector3(0f, 0.3f, 0f);
+
+    internal AnimationClip SheepDeathClip => sheepDeathClip;
+    internal float SheepDeathPlaybackSpeed => Mathf.Max(0.01f, sheepDeathPlaybackSpeed);
+    internal Vector3 SheepDeathOffset => sheepDeathOffset;
+    internal float SheepDeathDuration => sheepDeathClip != null
+        ? sheepDeathClip.length / SheepDeathPlaybackSpeed + Mathf.Max(0f, sheepDeathEndHoldSeconds) : 0f;
+
     internal bool HasAudienceAppleSpawn => audienceApplePrefab != null;
 
     internal bool SpawnAudienceApple(NetworkWorld world) => SpawnAudienceApple(world, Vector3.zero);

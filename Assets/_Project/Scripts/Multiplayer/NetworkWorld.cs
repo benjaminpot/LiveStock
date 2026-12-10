@@ -73,6 +73,30 @@ public sealed partial class NetworkWorld : NetworkBehaviour
 
     readonly Dictionary<PlayerRef, PlayerEntry> players = new();
     readonly List<PlayerRef> departed = new();
+    readonly List<(PlayerRef Player, NetworkObject Avatar, TickTimer Timer)> dyingAvatars = new();
+
+    void TickDyingAvatars()
+    {
+        for (int i = dyingAvatars.Count - 1; i >= 0; i--)
+        {
+            var dying = dyingAvatars[i];
+            if (dying.Avatar != null && dying.Avatar.IsValid && !dying.Timer.ExpiredOrNotRunning(Runner)) continue;
+            if (dying.Avatar != null && dying.Avatar.IsValid) Runner.Despawn(dying.Avatar);
+            dyingAvatars.RemoveAt(i);
+        }
+    }
+
+    void ClearDyingAvatars(PlayerRef? player = null)
+    {
+        for (int i = dyingAvatars.Count - 1; i >= 0; i--)
+        {
+            var dying = dyingAvatars[i];
+            if (player.HasValue && dying.Player != player.Value) continue;
+            if (dying.Avatar != null && dying.Avatar.IsValid) Runner.Despawn(dying.Avatar);
+            dyingAvatars.RemoveAt(i);
+        }
+    }
+
     LobbySessionState state;
     CCTVViewSwitcher cctv;
     [Header("Gameplay Audio")]
@@ -324,6 +348,7 @@ public sealed partial class NetworkWorld : NetworkBehaviour
     public void BeginSceneLoad()
     {
         if (!Object.HasStateAuthority) return;
+        ClearDyingAvatars();
         sceneGeneration++;
         abilitiesClearedAfterRound = false;
         warnedInvalidSkillPool = false;
@@ -359,6 +384,7 @@ public sealed partial class NetworkWorld : NetworkBehaviour
     public void RemovePlayer(PlayerRef player)
     {
         if (!Object.HasStateAuthority) return;
+        ClearDyingAvatars(player);
         SpawnSlots.Remove(player);
         PlayerNames.Remove(player);
         if (!players.Remove(player, out var entry)) return;
@@ -370,6 +396,7 @@ public sealed partial class NetworkWorld : NetworkBehaviour
     public override void FixedUpdateNetwork()
     {
         if (!Object.HasStateAuthority) return;
+        TickDyingAvatars();
         if (state.Phase == LobbySessionState.SessionPhase.Running) abilitiesClearedAfterRound = false;
         else if (state.Phase == LobbySessionState.SessionPhase.Ended && !abilitiesClearedAfterRound)
         {
@@ -689,7 +716,7 @@ public sealed partial class NetworkWorld : NetworkBehaviour
         return true;
     }
 
-    /// <summary>Server: removes a VR player's avatar and ends the round when nobody is left.</summary>
+    /// <summary>Server: eliminates immediately; retains the noninteractive avatar until its death clip finishes.</summary>
     void EliminateEntry(PlayerRef player, PlayerEntry entry, bool announce)
     {
         ResetAppleAbilities(entry);
@@ -702,9 +729,16 @@ public sealed partial class NetworkWorld : NetworkBehaviour
         entry.AdminTeleportPending = false;
         entry.HasStillAnchor = false;
         bool lastPlayer = !HasActiveVRPlayers;
-        if (lastPlayer) state.EndHuntersWin();
-        RPC_PlayerEliminated(player, lastPlayer);
-        if (avatarObject != null && avatarObject.IsValid) Runner.Despawn(avatarObject);
+        if (lastPlayer) state.EndHuntersWin(byElimination: announce);
+        RPC_PlayerEliminated(player, lastPlayer, announce);
+        if (avatarObject != null && avatarObject.IsValid)
+        {
+            float duration = avatarObject.TryGetComponent<VRNetworkAvatar>(out var dyingSheep)
+                ? dyingSheep.BeginDeath() : 0f;
+            if (duration > 0f)
+                dyingAvatars.Add((player, avatarObject, TickTimer.CreateFromSeconds(Runner, duration)));
+            else Runner.Despawn(avatarObject);
+        }
         RefreshAliveVRPlayerCount();
         if (announce && cctv != null)
             cctv.BroadcastSystemMessage($"{PlayerLabel(player)} 被抓了！");
@@ -996,13 +1030,13 @@ public sealed partial class NetworkWorld : NetworkBehaviour
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    void RPC_PlayerEliminated(PlayerRef player, bool roundEnded)
+    void RPC_PlayerEliminated(PlayerRef player, bool roundEnded, bool lethalHit)
     {
         if (Runner.LocalPlayer != player) return;
         var owner = ConnectionManager.For(Runner);
         owner?.GetComponent<PlayerGameplay>()?.MarkEliminated();
         var spectator = owner?.GetComponent<VRSpectatorController>();
-        if (roundEnded) spectator?.ShowRoundResult();
+        if (roundEnded) spectator?.ShowRoundResultAfterElimination(lethalHit);
         else spectator?.ShowDeathScreen();
     }
 

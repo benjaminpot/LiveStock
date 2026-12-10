@@ -4,12 +4,12 @@ using LiveStock.Multiplayer;
 using UnityEngine;
 
 /// <summary>Server-owned sheep root and replicated head/hand IK targets for the new connection flow.</summary>
-public sealed class VRNetworkAvatar : NetworkBehaviour
+public sealed partial class VRNetworkAvatar : NetworkBehaviour
 {
     [SerializeField] RemoteVRPoseTargets visualTargets;
     NetworkTargetPose targets;
     static readonly Dictionary<NetworkRunner, VRNetworkAvatar> localAvatars = new();
-    public bool HasPose => targets != null && targets.HasPose;
+    public bool HasPose => !IsDying && targets != null && targets.HasPose;
     public PlayerRef Player => Object != null && Object.IsValid ? Object.InputAuthority : PlayerRef.None;
     [Networked] public NetworkBool TrackingValid { get; private set; }
     [Networked] public NetworkBool IsSpottedByCCTV { get; private set; }
@@ -26,7 +26,7 @@ public sealed class VRNetworkAvatar : NetworkBehaviour
     {
         position = default;
         rotation = Quaternion.identity;
-        return targets != null && targets.TryGetViewHeadPose(out position, out rotation);
+        return !IsDying && targets != null && targets.TryGetViewHeadPose(out position, out rotation);
     }
 
     /// <summary>Returns this Runner's locally controlled sheep, or null before spawn/after despawn.</summary>
@@ -58,6 +58,7 @@ public sealed class VRNetworkAvatar : NetworkBehaviour
         foreach (var visual in GetComponentsInChildren<Renderer>(true))
             visual.forceRenderingOff = Object.InputAuthority == Runner.LocalPlayer;
         PlayerNameTag.AttachTo(this);
+        if (IsDying) ApplyDeathPresentation();
     }
 
     public override void Despawned(NetworkRunner runner, bool hasState)
@@ -68,7 +69,7 @@ public sealed class VRNetworkAvatar : NetworkBehaviour
     /// <summary>Called only by the session's state authority after validating the sender.</summary>
     public void SetPose(VRTrackedPose pose)
     {
-        if (!Object.HasStateAuthority) return;
+        if (!Object.HasStateAuthority || IsDying) return;
         transform.SetPositionAndRotation(pose.RootPosition, pose.RootRotation.normalized);
         targets.SetPose(ThreeTargetPose.FromTracked(pose));
     }

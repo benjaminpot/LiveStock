@@ -4777,13 +4777,13 @@ MonoBehaviour:
   abilityIconSpacing: 16
   chargeBadgeSize: 22
   chargeBadgeOffset: {x: 0, y: 0}
-  previewAbilityHudOffset: {x: 32, y: 48}
   countdownRingThickness: 5
   buttonHintSize: 24
   buttonHintOffset: {x: 0, y: 0}
   abilityHudOffset: {x: 8, y: 8}
-  abilityHudViewOffset: {x: -0.45, y: -0.25}
-  abilityHudViewRotation: {x: 0, y: 0, z: 0}
+  abilityBodyAnchor: {fileID: 1681867941}
+  abilityHudBodyOffset: {x: -0.45, y: 1.4, z: 1.5}
+  abilityHudBodyRotation: {x: 0, y: 0, z: 0}
   abilityHudViewingDistance: 1.5
   abilityHudScale: 0.1
   lockedAbilityOpacity: 0.35
@@ -4815,6 +4815,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9e5680c841fa4171a466a22977de12bb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VRSpectatorController
+  overlayColor: {r: 0.8156863, g: 0, b: 0, a: 1}
+  maxOverlayAlpha: 0.6
+  redFadeInDuration: 0.1
+  redHoldDuration: 0.2
+  redFadeOutDuration: 0.5
+  riseStartDelay: 0.4
+  riseHeight: 1.5
+  riseDuration: 2.1
+  deathUIShowDelay: 0.3
+  deathUIFadeDuration: 0.2
+  loseUIShowDelay: 1.8
+  loseUIFadeDuration: 0.6
   spectatorMaxSpeed: 6
   teleportBehindDistance: 2
   diedClip: {fileID: 8300000, guid: 9d07a3d946d75ef4b8f22f3b9aac94e5, type: 3}

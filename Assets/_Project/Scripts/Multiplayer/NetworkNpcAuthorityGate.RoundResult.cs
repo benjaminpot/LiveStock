@@ -68,6 +68,7 @@ namespace LiveStock.Multiplayer
             resultBase = transform.Find("Base_joint");
             resultClip = victory ? resultMap.NpcVictoryClip : resultMap.NpcDefeatClip;
             if (resultAnimator == null || resultBase == null || resultClip == null || resultClip.length <= 0f) return;
+            EndNormalDeathPose();
             CacheReferences();
             CachePresentation();
             resultTransforms = GetComponentsInChildren<Transform>(true);
@@ -138,6 +139,11 @@ namespace LiveStock.Multiplayer
 
         void LateUpdate()
         {
+            if (!presentingResult)
+            {
+                SampleNormalDeathPose();
+                return;
+            }
             if (!presentingResult || resultIsVictory || defeatPoseHeld || Object == null || !Object.IsValid) return;
             // Sample the complete baked pose, then retain this NPC's network root and heading.
             Vector3 position = transform.localPosition, scale = transform.localScale;
