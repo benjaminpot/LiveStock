@@ -23,7 +23,7 @@ public sealed partial class VRNetworkAvatar
     Transform[] victoryTransforms;
     Vector3[] victoryPositions;
     Quaternion[] victoryRotations;
-    readonly System.Collections.Generic.Dictionary<Behaviour, bool> victoryBehaviours = new();
+    readonly System.Collections.Generic.Dictionary<UnityEngine.Behaviour, bool> victoryBehaviours = new();
     SkinnedMeshRenderer[] victorySkins;
     bool[] victoryOffscreenDefaults;
     RigBuilder victoryRig;
@@ -105,7 +105,7 @@ public sealed partial class VRNetworkAvatar
             victoryTargetScales[i] = target.localScale;
             target.SetParent(danceParents[i], true);
         }
-        foreach (var behaviour in deathAnimationRoot.GetComponentsInChildren<Behaviour>(true))
+        foreach (var behaviour in deathAnimationRoot.GetComponentsInChildren<UnityEngine.Behaviour>(true))
             if (behaviour is VRRecordingTargetPlayer or VRLiveTargets or SheepVrAnchorDriver
                 or SheepAnimationOverlay or AnimalMotionController
                 or Ursaanimation.CubicFarmAnimals.AnimationController)
@@ -127,7 +127,7 @@ public sealed partial class VRNetworkAvatar
         if (!victoryRig.Build()) EndVictoryPresentation();
     }
 
-    void DisableForVictory(Behaviour behaviour)
+    void DisableForVictory(UnityEngine.Behaviour behaviour)
     {
         if (behaviour == null || victoryBehaviours.ContainsKey(behaviour)) return;
         victoryBehaviours.Add(behaviour, behaviour.enabled);
