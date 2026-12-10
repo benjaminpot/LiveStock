@@ -11,10 +11,10 @@ public sealed partial class VRSpectatorController
     [SerializeField, Min(0f)] float redFadeInDuration = 0.1f;
     [SerializeField, Min(0f)] float redHoldDuration = 0.2f;
     [SerializeField, Min(0f)] float redFadeOutDuration = 0.5f;
-    [Header("Local death camera (metres / seconds)")]
+    [Header("Local death / victory camera (metres / seconds)")]
     [SerializeField, Min(0f)] float retreatDistance = 2.5f;
     [SerializeField, Min(0f), InspectorName("Movement Start Delay")] float riseStartDelay = 0.1f;
-    [SerializeField, Min(0f)] float riseHeight = 0.4f;
+    [SerializeField, Min(0f)] float riseHeight = 0.6f;
     [SerializeField, Min(0f), InspectorName("Movement Duration")] float riseDuration = 1f;
     [SerializeField, InspectorName("Movement Curve")] AnimationCurve riseAnimationCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
     [SerializeField, Tooltip("Solid scene obstacles; sheep and triggers are excluded from queries.")]
@@ -22,6 +22,8 @@ public sealed partial class VRSpectatorController
     [SerializeField, Min(0f)] float obstacleSafetyDistance = 0.1f;
     [SerializeField, Min(0.01f)] float obstacleProbeRadius = 0.15f;
     [Header("Death and lose UI timing")]
+    [SerializeField, Range(0f, 1f), Tooltip("Black background opacity behind YOU WIN; keeps the scene visible.")]
+    float winBackgroundAlpha = 0.35f;
     [SerializeField, Min(0f)] float deathUIShowDelay = 1.5f;
     [SerializeField, Min(0f)] float deathUIFadeDuration = 0.3f;
     [SerializeField, Min(0f), InspectorName("Game Over UI Show Delay")] float loseUIShowDelay = 0.5f;
@@ -32,7 +34,7 @@ public sealed partial class VRSpectatorController
     CanvasGroup deathFade, resultFade;
     Image redOverlay, resultVeil;
     GameObject redOverlayRoot;
-    float redStartedAt = -1f, deathStartedAt = -1f, loseStartedAt;
+    float redStartedAt = -1f, deathStartedAt = -1f, cameraStartedAt = -1f, loseStartedAt;
     bool losePresentationActive, deathAudioPlayed, resultWon, presentationFailed, awaitingLocalDeath;
     Transform riseRoot;
     Vector3 riseStartPosition, lastRisePosition, deathCameraOffset;
@@ -62,23 +64,45 @@ public sealed partial class VRSpectatorController
         {
             PlayDeathAudioOnce();
             StartRedOverlay();
-            riseRoot = poseSource != null ? poseSource.RigRoot : null;
-            if (riseRoot == null && owner.LocalVRRig != null) riseRoot = owner.LocalVRRig.transform;
-            var eye = overlay != null ? overlay.transform.parent : null;
-            Vector3 forward = eye != null ? Vector3.ProjectOnPlane(eye.forward, Vector3.up) : Vector3.zero;
-            if (forward.sqrMagnitude < 0.0001f && riseRoot != null)
-                forward = Vector3.ProjectOnPlane(riseRoot.forward, Vector3.up);
-            if (forward.sqrMagnitude < 0.0001f) forward = Vector3.forward;
-            deathCameraOffset = -forward.normalized * Mathf.Max(0f, retreatDistance)
-                + Vector3.up * Mathf.Max(0f, riseHeight);
-            if (riseRoot != null)
-            {
-                riseStartPosition = lastRisePosition = riseRoot.position;
-                if (eye != null) deathCameraOffset = ClampDeathCameraPath(eye.position, deathCameraOffset);
-            }
+            BeginLocalCameraRetreat();
         }
         catch (System.Exception exception) { FailLocalPresentation(exception); }
     }
+
+    void BeginLocalCameraRetreat()
+    {
+        cameraStartedAt = Time.unscaledTime;
+        deathCameraReleased = false;
+        riseRoot = poseSource != null ? poseSource.RigRoot : null;
+        if (riseRoot == null && owner.LocalVRRig != null) riseRoot = owner.LocalVRRig.transform;
+        var eye = overlay != null ? overlay.transform.parent : null;
+        Vector3 forward = eye != null ? Vector3.ProjectOnPlane(eye.forward, Vector3.up) : Vector3.zero;
+        if (forward.sqrMagnitude < 0.0001f && riseRoot != null)
+            forward = Vector3.ProjectOnPlane(riseRoot.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.0001f) forward = Vector3.forward;
+        deathCameraOffset = -forward.normalized * Mathf.Max(0f, retreatDistance)
+            + Vector3.up * Mathf.Max(0f, riseHeight);
+        if (riseRoot != null)
+        {
+            riseStartPosition = lastRisePosition = riseRoot.position;
+            if (eye != null) deathCameraOffset = ClampDeathCameraPath(eye.position, deathCameraOffset);
+        }
+    }
+
+    void BeginWinPresentation()
+    {
+        StopRedOverlay();
+        losePresentationActive = false;
+        awaitingLocalDeath = false;
+        if (resultFade != null) resultFade.alpha = 1f;
+        if (resultVeil != null) resultVeil.color = new Color(0f, 0f, 0f, winBackgroundAlpha);
+        // A previously eliminated viewer keeps their existing death/spectator view, without a second retreat.
+        if (deathStartedAt >= 0f || presentationFailed) return;
+        try { BeginLocalCameraRetreat(); }
+        catch (System.Exception exception) { FailLocalPresentation(exception); }
+    }
+
+    bool LocalCameraRetreatActive => cameraStartedAt >= 0f && !deathCameraReleased && riseRoot != null;
 
     void BeginLosePresentation(bool wasPlaying)
     {
@@ -125,12 +149,13 @@ public sealed partial class VRSpectatorController
         return offset * (allowed / distance);
     }
 
-    void TickDeathCamera()
+    void TickLocalCameraRetreat()
     {
-        if (deathStartedAt < 0f || state == SpectatorState.Spectating) return;
-        RevealExistingDeathBody();
+        if (state == SpectatorState.Spectating) return;
+        if (deathStartedAt >= 0f || resultWon) RevealExistingSheepBody();
+        if (cameraStartedAt < 0f) return;
         if (deathCameraReleased) return;
-        float elapsed = Time.unscaledTime - deathStartedAt;
+        float elapsed = Time.unscaledTime - cameraStartedAt;
         if (riseRoot == null || elapsed < riseStartDelay) return;
         float progress = Fade(elapsed - riseStartDelay, riseDuration);
         float eased = riseAnimationCurve != null && riseAnimationCurve.length > 0
@@ -217,7 +242,7 @@ public sealed partial class VRSpectatorController
         try
         {
             TickRedOverlay();
-            TickDeathCamera();
+            TickLocalCameraRetreat();
             if (state == SpectatorState.DeathPrompt && deathStartedAt >= 0f)
             {
                 float elapsed = Time.unscaledTime - deathStartedAt;
@@ -258,11 +283,11 @@ public sealed partial class VRSpectatorController
         else if (state == SpectatorState.DeathPrompt && deathPanel != null) deathPanel.SetActive(true);
     }
 
-    void RevealExistingDeathBody()
+    void RevealExistingSheepBody()
     {
         if (ownDeathBodyRevealed) return;
         var avatar = VRNetworkAvatar.LocalFor(owner.Runner);
-        if (avatar == null || !avatar.IsDying) return;
+        if (avatar == null || (!avatar.IsDying && !resultWon)) return;
         foreach (var renderer in avatar.GetComponentsInChildren<Renderer>(true))
         {
             ownDeathBodyVisibility[renderer] = renderer.forceRenderingOff;
@@ -297,6 +322,7 @@ public sealed partial class VRSpectatorController
     {
         StopRedOverlay();
         deathStartedAt = -1f;
+        cameraStartedAt = -1f;
         losePresentationActive = false;
         awaitingLocalDeath = false;
         deathAudioPlayed = false;

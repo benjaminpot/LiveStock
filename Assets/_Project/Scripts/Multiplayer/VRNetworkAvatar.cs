@@ -63,6 +63,7 @@ public sealed partial class VRNetworkAvatar : NetworkBehaviour
 
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
+        EndVictoryPresentation();
         if (localAvatars.TryGetValue(runner, out var avatar) && avatar == this) localAvatars.Remove(runner);
     }
 
