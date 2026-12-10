@@ -160,7 +160,10 @@ public sealed class ServerConnectionManager : MonoBehaviour
         Runner.LoadScene(SceneRef.FromIndex(index), LoadSceneMode.Single);
     }
 
-    /// <summary>After a round ends, reopens the room and brings every connected player back to the Lobby.</summary>
+    /// <summary>
+    /// After a round ends, kicks every connected player back to their own Menu, then reopens the same room
+    /// in a fresh Lobby. Players join again from their Menu; nobody is left behind in the old MainGame.
+    /// </summary>
     [ContextMenu("Return to Lobby")]
     public void ReturnToLobby()
     {
@@ -168,10 +171,15 @@ public sealed class ServerConnectionManager : MonoBehaviour
         if (IsBusy || Runner == null || !Runner.IsServer || state == null || !state.CanReturnToLobby) return;
         int index = SceneUtility.GetBuildIndexByScenePath(NetworkSceneSettings.Current.LobbyScene);
         if (index < 0) { Status = "Enable the Lobby scene in the build scene list."; return; }
+        // Clients return to their Menu when the server drops them (ConnectionManager's Stopped handler).
+        var players = new System.Collections.Generic.List<PlayerRef>(Runner.ActivePlayers);
+        foreach (var player in players) Runner.Disconnect(player);
+        if (players.Count > 0)
+            Debug.Log($"[ServerConnectionManager] Back to Lobby: kicked {players.Count} player(s) to their Menu.", this);
         // Edits to server_config.yml apply from the next round (room, region and tick rate need a restart).
         ServerConfig.Reload();
         if (!state.ResetToLobby()) return;
-        // Players who already left with "Return to Menu" can join again for the next round.
+        // Everyone rejoins the reopened room from their Menu for the next round.
         Runner.SessionInfo.IsOpen = true;
         Status = "Returning to Lobby...";
         Runner.LoadScene(SceneRef.FromIndex(index), LoadSceneMode.Single);

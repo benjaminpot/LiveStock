@@ -58,6 +58,7 @@ public class ConnectionManager : MonoBehaviour
     string gameplayFeedback;
     public void SetGameplayFeedback(string message) => gameplayFeedback = message;
     bool returning;
+    bool returnToMenuAfterDrop; // Set from Fusion's shutdown callback; handled next Update, outside that callback.
     LiveStock.VR.VRRecenterController recenter;
     int desktopWorldMask;
     readonly Dictionary<UnityEngine.Behaviour, bool> viewStates = new();
@@ -359,6 +360,9 @@ public class ConnectionManager : MonoBehaviour
                 {
                     session = null;
                     SetStatus("Disconnected: " + reason);
+                    // Dropped by the server (kicked at Back to Lobby, server closed, network lost) rather than by
+                    // our own Disconnect/Return to Menu: go back to the Menu instead of staying in the old scene.
+                    if (!IsBusy && !returning) returnToMenuAfterDrop = true;
                 }
             };
             var result = await connecting.StartAsync(GameMode.Client, room, region, index,
@@ -436,6 +440,12 @@ public class ConnectionManager : MonoBehaviour
 
     void Update()
     {
+        if (returnToMenuAfterDrop && !IsBusy)
+        {
+            returnToMenuAfterDrop = false;
+            if (!returning) ReturnToMenu();
+            if (this == null) return;
+        }
         RecoverFallenMenuRig();
         var state = IsConnected ? State : null;
         var marker = IsConnected && !Runner.IsSceneManagerBusy ? FlowSceneMarker.For(Runner) : null;

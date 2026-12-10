@@ -4,7 +4,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Local VR player's danmaku: web chat and system broadcasts scroll right-to-left across the top of the view.
+/// Local VR player's danmaku: web chat and system broadcasts scroll right-to-left on a world-space board
+/// fixed in front of and above the sheep body (it follows the body, not the head).
 /// At most <see cref="MaxOnScreen"/> messages are on screen; the rest wait in a short queue where system
 /// broadcasts go first and the oldest chat line is dropped once the queue is full.
 /// Messages arrive from the server through NetworkWorld's danmaku RPC.
@@ -13,7 +14,9 @@ public sealed class VRDanmakuHud : MonoBehaviour
 {
     public const int MaxOnScreen = 6;
     const int MaxQueued = 20;
-    // Canvas units; the canvas sits 1 m in front of the eye at 0.0015 m per unit.
+    // Canvas units at 0.0015 m per unit per metre of distance (the canvas is BodyDistance in front of the sheep).
+    const float BodyDistance = 2f;
+    const float MinEyeHeight = .3f;
     const float AreaWidth = 1150f;
     const float Speed = 240f;
     const float LaneGap = 90f;
@@ -179,10 +182,29 @@ public sealed class VRDanmakuHud : MonoBehaviour
         if (eye == null) return false;
 
         var root = new GameObject("VR Danmaku HUD", typeof(RectTransform), typeof(Canvas));
-        root.transform.SetParent(eye, false);
-        root.transform.localPosition = new Vector3(0f, 0f, 1f);
-        root.transform.localRotation = Quaternion.identity;
-        root.transform.localScale = Vector3.one * .0015f;
+        // World space on the sheep body: it moves and turns with the body (locomotion, turning, spectator
+        // teleports) but not with the head. The desktop VR preview has no body rig, so it stays on its camera.
+        Transform body = !owner.IsVRPreview && owner.LocalVRRig != null ? owner.LocalVRRig.transform : null;
+        if (body != null)
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(body.forward, Vector3.up);
+            if (forward.sqrMagnitude < 1e-4f) forward = Vector3.forward;
+            forward.Normalize();
+            Vector3 position = body.position + forward * BodyDistance
+                + Vector3.up * Mathf.Max(eye.position.y - body.position.y, MinEyeHeight);
+            root.transform.SetParent(body, false);
+            root.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward, Vector3.up));
+            float bodyScale = Mathf.Max(body.lossyScale.x, 1e-4f);
+            // Same angular size as the old 1 m head-locked HUD.
+            root.transform.localScale = Vector3.one * (.0015f * BodyDistance / bodyScale);
+        }
+        else
+        {
+            root.transform.SetParent(eye, false);
+            root.transform.localPosition = new Vector3(0f, 0f, 1f);
+            root.transform.localRotation = Quaternion.identity;
+            root.transform.localScale = Vector3.one * .0015f;
+        }
         canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.WorldSpace;
         canvas.sortingOrder = 450;

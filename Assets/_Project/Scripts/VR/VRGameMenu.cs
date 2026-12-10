@@ -60,7 +60,28 @@ namespace LiveStock.VR
             if (cancelButton != null) cancelButton.onClick.AddListener(ShowMain);
             if (confirmQuitButton != null) confirmQuitButton.onClick.AddListener(Quit);
             if (panel != null) panel.SetActive(false);
+            MakePanelRootCanvas();
             ShowRayVisuals();
+        }
+
+        /// <summary>
+        /// GameMenu was a Canvas nested under Player_UI's Canvas. PointableCanvasModule only accepts a UI hit
+        /// whose <c>rootCanvas</c> is the canvas the ray points at (FindFirstRaycastWithinCanvas), so on a nested
+        /// canvas every hit was Player_UI's and got dropped: buttons never received hover or click. Moving the panel
+        /// out from under Player_UI (same world pose, same rig) makes it a root canvas.
+        /// </summary>
+        void MakePanelRootCanvas()
+        {
+            if (panel == null) return;
+            var panelCanvas = panel.GetComponent<Canvas>();
+            if (panelCanvas == null || panel.transform.parent == null) return;
+            var parentCanvas = panel.transform.parent.GetComponentInParent<Canvas>(true);
+            if (parentCanvas == null) return;
+            // Keep it on the rig (it follows the sheep like before), just outside every Canvas.
+            Transform target = parentCanvas.transform.parent;
+            while (target != null && target.GetComponentInParent<Canvas>(true) != null) target = target.parent;
+            if (target == null) return; // Never detach it from the rig.
+            panel.transform.SetParent(target, true);
         }
 
         /// <summary>
