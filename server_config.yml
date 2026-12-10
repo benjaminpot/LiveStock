@@ -86,6 +86,11 @@ items:
   crazyShotCost: default        # 目前 100；連發槍每發扣款（會同步到網頁）
   useCooldown: default          # 目前 0.2；一般道具使用冷卻秒數（網頁端按鍵節奏仍是 0.2 秒）
   crazyFireInterval: default    # 目前 0.2；連發槍每發間隔秒數（會同步到網頁）
+  prices:                       # 商店道具價格（會同步到網頁），最少 1
+    captureBall: default        # 目前 100；寶貝球
+    bow: default                # 目前 100；弓箭
+    sniper: default             # 目前 599；狙擊槍
+    bomb: default               # 目前 599；炸彈
 
 audience:                       # 觀眾投票
   votingSeconds: default        # 目前 15；每次投票開放秒數

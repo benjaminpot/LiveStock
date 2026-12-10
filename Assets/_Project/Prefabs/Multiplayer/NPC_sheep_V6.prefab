@@ -5099,10 +5099,10 @@ MonoBehaviour:
     leftFoot:
       executedInEditor: 0
       IKPosition: {x: -0.15702072, y: 0.04294443, z: -0.36680275}
-      IKPositionWeight: 1
+      IKPositionWeight: 0.23
       root: {fileID: 4061867832127239174}
-      target: {fileID: 3233826726620794371}
-      IKRotationWeight: 0.845
+      target: {fileID: 1968561551747625061}
+      IKRotationWeight: 0.03
       IKRotation: {x: 0.16397262, y: -0.7380492, z: -0.13325614, w: 0.6408115}
       bendNormal: {x: -0.037310593, y: 0.00048784414, z: -0.0021645883}
       bone1:
@@ -5143,10 +5143,10 @@ MonoBehaviour:
     rightFoot:
       executedInEditor: 0
       IKPosition: {x: 0.15702072, y: 0.04294437, z: -0.36680278}
-      IKPositionWeight: 1
+      IKPositionWeight: 0.23
       root: {fileID: 4061867832127239174}
-      target: {fileID: 5574211547951682119}
-      IKRotationWeight: 0.866
+      target: {fileID: 2557271885952440509}
+      IKRotationWeight: 0.03
       IKRotation: {x: 0.6408115, y: 0.13325614, z: -0.7380492, w: -0.16397262}
       bendNormal: {x: -0.037310574, y: -0.00048784548, z: 0.0021646074}
       bone1:

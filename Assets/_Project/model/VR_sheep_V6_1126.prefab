@@ -14653,7 +14653,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &7066094021622829026
 Transform:
   m_ObjectHideFlags: 0
@@ -32440,7 +32440,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &8374731963168893161
 Transform:
   m_ObjectHideFlags: 0
@@ -87959,6 +87959,9 @@ MonoBehaviour:
   confirmQuitButton: {fileID: 2370552544197624642}
   menuTitle: MENU
   confirmTitle: QUIT THE GAME?
+  rayVisualLayer: Default
+  rayVisualLength: 5
+  disabledLabelAlpha: 0.35
 --- !u!1 &8304637943815730364
 GameObject:
   m_ObjectHideFlags: 0

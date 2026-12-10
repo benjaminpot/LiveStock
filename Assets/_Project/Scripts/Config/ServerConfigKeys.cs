@@ -61,6 +61,12 @@ namespace LiveStock.Config
         public const string ItemsUseCooldown = "items.useCooldown";
         public const string ItemsCrazyFireInterval = "items.crazyFireInterval";
 
+        // 商店價格（會同步到網頁）
+        public const string ItemsPriceCaptureBall = "items.prices.captureBall";
+        public const string ItemsPriceBow = "items.prices.bow";
+        public const string ItemsPriceSniper = "items.prices.sniper";
+        public const string ItemsPriceBomb = "items.prices.bomb";
+
         // 觀眾投票
         public const string AudienceVotingSeconds = "audience.votingSeconds";
         public const string AudienceRoundIntervalSeconds = "audience.roundIntervalSeconds";

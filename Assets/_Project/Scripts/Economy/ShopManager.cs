@@ -1,4 +1,5 @@
 using System;
+using LiveStock.Config;
 using UnityEngine;
 
 namespace LiveStock.Economy
@@ -44,7 +45,7 @@ namespace LiveStock.Economy
                 for (int i = 0; i < products.Length; i++)
                 {
                     var product = products[i] ?? throw new ArgumentException("Product is missing.");
-                    definitions[i] = new ShopState.Product(product.id, product.displayName, product.price);
+                    definitions[i] = new ShopState.Product(product.id, product.displayName, ConfiguredPrice(product));
                 }
                 state = new ShopState(definitions, moneyManager.TrySpendMoney);
             }
@@ -53,6 +54,20 @@ namespace LiveStock.Economy
                 Debug.LogError("[ShopManager] Invalid catalog: " + exception.Message, this);
                 enabled = false;
             }
+        }
+
+        /// <summary>server_config.yml items.prices.* overrides the Inspector price; the scene reloads every round.</summary>
+        private static int ConfiguredPrice(ProductSettings product)
+        {
+            string key = product.id switch
+            {
+                "capture-ball" => ServerConfigKeys.ItemsPriceCaptureBall,
+                "bow" => ServerConfigKeys.ItemsPriceBow,
+                "sniper" => ServerConfigKeys.ItemsPriceSniper,
+                "bomb" => ServerConfigKeys.ItemsPriceBomb,
+                _ => null
+            };
+            return key == null ? product.price : ServerConfig.Int(key, product.price, 1, 100_000_000);
         }
 
         public bool IsConfiguredFor(MoneyManager wallet) => isActiveAndEnabled && state != null &&

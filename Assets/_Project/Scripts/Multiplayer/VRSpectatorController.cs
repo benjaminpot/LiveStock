@@ -24,6 +24,10 @@ public sealed partial class VRSpectatorController : MonoBehaviour
     private float spectatorMaxSpeed = 6f;
     [SerializeField, Min(0.5f), Tooltip("Teleport lands this far behind the chosen player, in metres.")]
     private float teleportBehindDistance = 2f;
+    [SerializeField, Tooltip("Spectator help panel pose relative to the VR rig root (like Player_UI). Zero = use Player_UI's local position.")]
+    private Vector3 spectatorPanelLocalPosition = Vector3.zero;
+    [SerializeField, Min(0.0001f), Tooltip("World-space scale of the spectator help panel (canvas units to metres).")]
+    private float spectatorPanelScale = 0.0025f;
 
     [Header("Round Result Audio")]
     [SerializeField] private AudioClip diedClip;
@@ -45,6 +49,7 @@ public sealed partial class VRSpectatorController : MonoBehaviour
     private Canvas overlay;
     private GameObject deathPanel;
     private GameObject spectatorPanel;
+    private Canvas spectatorCanvas;
     private TMP_Text spectatorStatus;
     private TMP_Text deathClock;
     private GameObject resultPanel;
@@ -106,6 +111,7 @@ public sealed partial class VRSpectatorController : MonoBehaviour
         if (spectatorPanel != null) spectatorPanel.SetActive(false);
         if (resultPanel != null) resultPanel.SetActive(false);
         if (overlay != null) overlay.gameObject.SetActive(false);
+        if (spectatorCanvas != null) spectatorCanvas.gameObject.SetActive(false);
     }
 
     private void OnDisable()
@@ -115,6 +121,8 @@ public sealed partial class VRSpectatorController : MonoBehaviour
     }
     private void OnDestroy()
     {
+        // The spectator panel lives under the VR rig, not under this component.
+        if (spectatorCanvas != null) Destroy(spectatorCanvas.gameObject);
         ResetLocalPresentation();
         SetSpectatorMovement(false);
         RestoreLocalInteraction();
@@ -257,6 +265,8 @@ public sealed partial class VRSpectatorController : MonoBehaviour
         state = SpectatorState.Spectating;
         waitForARelease = true;
         if (deathPanel != null) deathPanel.SetActive(false);
+        EnsureSpectatorPanel();
+        if (spectatorCanvas != null) spectatorCanvas.gameObject.SetActive(true);
         if (spectatorPanel != null) spectatorPanel.SetActive(true);
         target = null;
         SetSpectatorMovement(true);
@@ -387,7 +397,7 @@ public sealed partial class VRSpectatorController : MonoBehaviour
 
     private void EnsureOverlay()
     {
-        if (overlay != null) { overlay.gameObject.SetActive(true); return; }
+        if (overlay != null) { overlay.gameObject.SetActive(true); EnsureSpectatorPanel(); return; }
         Transform eye = owner.IsVRPreview && owner.PreviewCamera != null
             ? owner.PreviewCamera.transform
             : poseSource != null && poseSource.TrackingRig != null ? poseSource.TrackingRig.centerEyeAnchor : null;
@@ -418,13 +428,6 @@ public sealed partial class VRSpectatorController : MonoBehaviour
         deathClock = CreateText(deathPanel.transform, "Remaining Time", "", 52, Color.white,
             new Vector2(900, 100), new Vector2(0, -350));
 
-        spectatorPanel = CreatePanel(root.transform, "Spectator Panel");
-        CreateImage(spectatorPanel.transform, "Status Backing", new Vector2(1800, 260), new Vector2(0, -650),
-            new Color(0f, 0f, 0f, .62f));
-        spectatorStatus = CreateText(spectatorPanel.transform, "Spectator Status", "", 50, Color.white,
-            new Vector2(1740, 230), new Vector2(0, -650));
-        spectatorPanel.SetActive(false);
-
         resultPanel = CreatePanel(root.transform, "Round Result Panel");
         resultFade = resultPanel.AddComponent<CanvasGroup>();
         resultFade.blocksRaycasts = false;
@@ -437,6 +440,58 @@ public sealed partial class VRSpectatorController : MonoBehaviour
         CreateText(resultPanel.transform, "Result Caption", "本局結束", 52, Color.white,
             new Vector2(900, 100), new Vector2(0, -340));
         resultPanel.SetActive(false);
+        EnsureSpectatorPanel();
+    }
+
+    /// <summary>
+    /// The spectator help text is a world-space canvas fixed to the VR rig root, like Player_UI: it moves and
+    /// turns with the player's locomotion but does not follow head rotation. It takes Player_UI's place, which
+    /// is hidden while eliminated. Without a rig (VR preview) it falls back to the head-attached overlay.
+    /// </summary>
+    private void EnsureSpectatorPanel()
+    {
+        if (spectatorPanel != null) return;
+        Transform rig = owner.IsVRPreview ? null
+            : poseSource != null && poseSource.RigRoot != null ? poseSource.RigRoot
+            : owner.LocalVRRig != null ? owner.LocalVRRig.transform : null;
+        Transform parent;
+        if (rig != null)
+        {
+            Transform playerUi = null;
+            foreach (var canvas in rig.GetComponentsInChildren<Canvas>(true))
+                if (canvas.gameObject.name == "Player_UI") { playerUi = canvas.transform; break; }
+            var root = new GameObject("VR Spectator UI", typeof(RectTransform), typeof(Canvas));
+            root.layer = playerUi != null ? playerUi.gameObject.layer : rig.gameObject.layer;
+            root.transform.SetParent(rig, false);
+            Vector3 localPosition = spectatorPanelLocalPosition != Vector3.zero ? spectatorPanelLocalPosition
+                : playerUi != null && playerUi.parent == rig ? playerUi.localPosition
+                : new Vector3(0f, 1.6f, 1.8f);
+            root.transform.localPosition = localPosition;
+            root.transform.localRotation = playerUi != null && playerUi.parent == rig ? playerUi.localRotation : Quaternion.identity;
+            root.transform.localScale = Vector3.one * spectatorPanelScale;
+            spectatorCanvas = root.GetComponent<Canvas>();
+            spectatorCanvas.renderMode = RenderMode.WorldSpace;
+            spectatorCanvas.sortingOrder = 500;
+            ((RectTransform)root.transform).sizeDelta = new Vector2(1800, 260);
+            parent = root.transform;
+        }
+        else
+        {
+            if (overlay == null) return;
+            parent = overlay.transform;
+        }
+
+        // On the rig the panel is centred on its own canvas; on the head overlay it keeps the old low position.
+        Vector2 position = rig != null ? Vector2.zero : new Vector2(0, -650);
+        spectatorPanel = CreatePanel(parent, "Spectator Panel");
+        CreateImage(spectatorPanel.transform, "Status Backing", new Vector2(1800, 260), position,
+            new Color(0f, 0f, 0f, .62f));
+        spectatorStatus = CreateText(spectatorPanel.transform, "Spectator Status", "", 50, Color.white,
+            new Vector2(1740, 230), position);
+        if (rig != null)
+            foreach (var child in spectatorPanel.GetComponentsInChildren<Transform>(true))
+                child.gameObject.layer = parent.gameObject.layer;
+        spectatorPanel.SetActive(false);
     }
 
     private static GameObject CreatePanel(Transform parent, string name)
