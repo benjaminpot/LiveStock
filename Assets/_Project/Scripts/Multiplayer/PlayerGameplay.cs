@@ -43,9 +43,12 @@ public sealed class PlayerGameplay : MonoBehaviour
     [SerializeField, Tooltip("Shield icon. Uses the text symbol when unassigned.")]
     private Sprite shieldIcon;
     [SerializeField, Tooltip("Background colour for sprint and escape sprint.")]
-    private Color sprintHudColor = new Color(0.95f, 0.76f, 0.36f);
+    private Color sprintHudColor = new Color(1f, 0.9f, 0.55f);
     [SerializeField, Tooltip("Background colour for the shield icon.")]
-    private Color shieldHudColor = new Color(0.40f, 0.74f, 0.91f);
+    private Color shieldHudColor = new Color(0.65f, 0.9f, 1f);
+    [SerializeField, Tooltip("Light outline around the existing black skill artwork; no replacement sprite required.")]
+    private Color abilityIconOutlineColor = Color.white;
+    [SerializeField, Range(0f, 4f)] private float abilityIconOutlineWidth = 1.5f;
     [SerializeField, Min(16f)] private float abilityIconSize = 64f;
     [SerializeField, Min(0f)] private float abilityIconSpacing = 16f;
     [SerializeField, Min(12f), Tooltip("Diameter of the remaining-charge badge on each icon.")]
@@ -87,6 +90,7 @@ public sealed class PlayerGameplay : MonoBehaviour
     private readonly RectTransform[] abilityBadges = new RectTransform[2];
     private Canvas abilityWorldCanvas;
     private readonly Image[] abilityIcons = new Image[3];
+    private readonly Outline[] abilityIconOutlines = new Outline[3];
     private readonly Image[] abilityRings = new Image[3];
     private readonly Image[] abilityRingCenters = new Image[3];
     private readonly TMP_Text[] abilityLabels = new TMP_Text[3];
@@ -558,6 +562,8 @@ public sealed class PlayerGameplay : MonoBehaviour
             var ringCenter = CreateAbilityImage(slotRect, "CountdownCenter", Vector2.zero, Vector2.one, Vector2.one * countdownRingThickness);
             abilityRingCenters[i] = ringCenter;
             abilityIcons[i] = CreateAbilityImage(slotRect, "Icon", Vector2.zero, Vector2.one, Vector2.one * abilityIconSize * 0.18f);
+            abilityIconOutlines[i] = abilityIcons[i].gameObject.AddComponent<Outline>();
+            abilityIconOutlines[i].useGraphicAlpha = true;
             var label = CreateAbilityText(slotRect, "Status", new Vector2(0f, -24f),
                 new Vector2(abilityIconSize, 22f), 16f);
             label.alignment = TextAlignmentOptions.Center;
@@ -809,6 +815,9 @@ public sealed class PlayerGameplay : MonoBehaviour
         icon.enabled = sprite != null;
         icon.preserveAspect = true;
         icon.color = Color.white; // Preserve the supplied black artwork against the coloured disc.
+        var outline = abilityIconOutlines[index];
+        outline.effectColor = abilityIconOutlineColor;
+        outline.effectDistance = new Vector2(abilityIconOutlineWidth, -abilityIconOutlineWidth);
         var group = abilityBackgrounds[index].GetComponentInParent<CanvasGroup>();
         float opacity = charges > 0 || active ? readyAbilityOpacity : lockedAbilityOpacity;
         group.alpha = abilityFadeDuration <= 0f ? opacity

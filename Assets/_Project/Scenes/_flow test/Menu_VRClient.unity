@@ -4771,8 +4771,10 @@ MonoBehaviour:
   warningPrefab: {fileID: 119855601, guid: 0aabbbff23af4830a9769cb3c0b385f5, type: 3}
   thunderIcon: {fileID: 21300000, guid: 0b484b52cd9a4514a90256196d7b5d15, type: 3}
   shieldIcon: {fileID: 21300000, guid: 2db4caeb0986410687a3aee03c1ed1e0, type: 3}
-  sprintHudColor: {r: 0.95, g: 0.76, b: 0.36, a: 1}
-  shieldHudColor: {r: 0.4, g: 0.74, b: 0.91, a: 1}
+  sprintHudColor: {r: 1, g: 0.9, b: 0.55, a: 1}
+  shieldHudColor: {r: 0.65, g: 0.9, b: 1, a: 1}
+  abilityIconOutlineColor: {r: 1, g: 1, b: 1, a: 1}
+  abilityIconOutlineWidth: 1.5
   abilityIconSize: 64
   abilityIconSpacing: 16
   chargeBadgeSize: 22
@@ -4820,13 +4822,20 @@ MonoBehaviour:
   redFadeInDuration: 0.1
   redHoldDuration: 0.2
   redFadeOutDuration: 0.5
-  riseStartDelay: 0.4
-  riseHeight: 1.5
-  riseDuration: 2.1
-  deathUIShowDelay: 0.3
-  deathUIFadeDuration: 0.2
-  loseUIShowDelay: 1.8
-  loseUIFadeDuration: 0.6
+  retreatDistance: 2.5
+  riseStartDelay: 0.1
+  riseHeight: 0.4
+  riseDuration: 1
+  obstacleLayerMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  obstacleSafetyDistance: 0.1
+  obstacleProbeRadius: 0.15
+  deathUIShowDelay: 1.5
+  deathUIFadeDuration: 0.3
+  loseUIShowDelay: 0.5
+  loseUIFadeDuration: 0.3
+  localDeathEventGraceDuration: 2
   spectatorMaxSpeed: 6
   teleportBehindDistance: 2
   diedClip: {fileID: 8300000, guid: 9d07a3d946d75ef4b8f22f3b9aac94e5, type: 3}
