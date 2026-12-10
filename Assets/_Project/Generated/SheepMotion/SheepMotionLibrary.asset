@@ -63,6 +63,20 @@ MonoBehaviour:
     handClips:
     - {fileID: 7400000, guid: 6b30a29d19ae6ee48845bb4d69f48228, type: 2}
     - {fileID: 7400000, guid: 079a3998b7c01fc45ac857f63b61ec42, type: 2}
+  - name: walkkkkkk
+    weight: 1
+    durationRange: {x: 8, y: 15}
+    headClips:
+    - {fileID: 7400000, guid: f221dd90b58c3c547b2b7f7eb00a4e19, type: 2}
+    handClips:
+    - {fileID: 7400000, guid: 02bb92fb62226a140b00834b42f3c335, type: 2}
+  - name: walkkkk
+    weight: 1
+    durationRange: {x: 8, y: 15}
+    headClips:
+    - {fileID: 7400000, guid: 62d5b8786365e084c99474008a054892, type: 2}
+    handClips:
+    - {fileID: 7400000, guid: b591c27fb55821c40b6125cc024f85c6, type: 2}
   - name: walk
     weight: 1
     durationRange: {x: 8, y: 15}
