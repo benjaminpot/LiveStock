@@ -15,7 +15,7 @@ using UnityEngine.UI;
 /// </summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(ConnectionManager))]
-public sealed class VRSpectatorController : MonoBehaviour
+public sealed partial class VRSpectatorController : MonoBehaviour
 {
     private enum SpectatorState { Playing, DeathPrompt, Spectating, Result }
 
@@ -75,19 +75,29 @@ public sealed class VRSpectatorController : MonoBehaviour
     /// <summary>Called on the eliminated player's client after the server confirms the hit.</summary>
     public void ShowDeathScreen()
     {
-        if (owner == null || owner.IsDesktop || state != SpectatorState.Playing) return;
-        state = SpectatorState.DeathPrompt;
-        BlockLocalInteraction();
+        if (owner == null || owner.IsDesktop || deathStartedAt >= 0f || resultWon || presentationFailed) return;
+        // A private death RPC may arrive after the replicated round result. Keep its death presentation,
+        // but never allow it to replace the result state or open the individual death UI.
+        if (state != SpectatorState.Playing && state != SpectatorState.Result) return;
+        if (state == SpectatorState.Playing)
+        {
+            state = SpectatorState.DeathPrompt;
+            BlockLocalInteraction();
+        }
+        GetComponent<PlayerGameplay>()?.MarkEliminated();
+        GetComponent<NetworkInputSource>()?.Clear();
         EnsureOverlay();
-        if (deathPanel != null) deathPanel.SetActive(true);
+        if (deathPanel != null) deathPanel.SetActive(false);
         if (spectatorPanel != null) spectatorPanel.SetActive(false);
         // The overlay is reused across rounds; never let an earlier round's result show with YOU DIED.
         if (resultPanel != null) resultPanel.SetActive(false);
-        PlayDeathAudio();
+        BeginIndividualDeathPresentation();
     }
 
     public void EndSpectating()
     {
+        ResetLocalPresentation();
+        resultWon = false;
         if (state == SpectatorState.Playing) return;
         state = SpectatorState.Playing;
         if (resultAudioSource != null) resultAudioSource.Stop();
@@ -105,10 +115,12 @@ public sealed class VRSpectatorController : MonoBehaviour
 
     private void OnDisable()
     {
+        EndSpectating();
         if (resultAudioSource != null) resultAudioSource.Stop();
     }
     private void OnDestroy()
     {
+        ResetLocalPresentation();
         SetSpectatorMovement(false);
         RestoreLocalInteraction();
         RestoreResultCamera();
@@ -119,10 +131,19 @@ public sealed class VRSpectatorController : MonoBehaviour
         ShowRoundResult(false);
     }
 
+    public void ShowRoundResultAfterElimination(bool lethalHit)
+    {
+        // This entry point is a confirmed local elimination, including the admin test path.
+        ShowDeathScreen();
+        ShowRoundResult(false);
+    }
+
     private void ShowRoundResult(bool won)
     {
         if (owner == null || owner.IsDesktop || state == SpectatorState.Result) return;
-        if (state == SpectatorState.Playing) BlockLocalInteraction();
+        bool wasPlaying = state == SpectatorState.Playing;
+        if (wasPlaying) BlockLocalInteraction();
+        resultWon = won;
         state = SpectatorState.Result;
         waitForARelease = true;
         target = null;
@@ -131,15 +152,23 @@ public sealed class VRSpectatorController : MonoBehaviour
         EnsureOverlay();
         if (deathPanel != null) deathPanel.SetActive(false);
         if (spectatorPanel != null) spectatorPanel.SetActive(false);
-        if (resultPanel != null) resultPanel.SetActive(true);
+        if (resultPanel != null) resultPanel.SetActive(won);
         if (resultTitle != null)
         {
             resultTitle.text = won ? "YOU WIN" : "YOU LOSE";
             resultTitle.color = won ? WinColor : LoseColor;
         }
-        if (won) HideResultEnvironment();
         MainGameBgm.StopForRoundResult(owner.Runner);
-        PlayResultAudio(won);
+        if (won)
+        {
+            ResetLocalPresentation();
+            HideResultEnvironment();
+            PlayResultAudio(true);
+        }
+        else
+        {
+            BeginLosePresentation(wasPlaying);
+        }
     }
 
     private void PlayResultAudio(bool won)
@@ -175,8 +204,12 @@ public sealed class VRSpectatorController : MonoBehaviour
 
     private void Update()
     {
-        if (owner == null || !owner.IsConnected) return;
+        if (owner == null) return;
+        if (!owner.IsConnected) { EndSpectating(); return; }
         var round = LobbySessionState.For(owner.Runner);
+        // IsDying is authoritative too: it covers a result snapshot arriving before the private RPC.
+        var localAvatar = VRNetworkAvatar.LocalFor(owner.Runner);
+        if (localAvatar != null && localAvatar.IsDying) ShowDeathScreen();
         if (round != null && round.Phase == LobbySessionState.SessionPhase.Ended)
             ShowRoundResult(round.Winner == LobbySessionState.RoundWinner.VRPlayers);
         // The Server started a new round (Lobby / loading / awaiting start); drop the result or spectator screen.
@@ -189,9 +222,11 @@ public sealed class VRSpectatorController : MonoBehaviour
             EndSpectating();
             GetComponent<PlayerGameplay>()?.ResetEliminated();
         }
+        TickLocalPresentation();
         if (state == SpectatorState.Playing) return;
         if (state == SpectatorState.Result)
         {
+            if (losePresentationActive) return;
             if (waitForARelease && !HeldA()) waitForARelease = false;
             if (!waitForARelease && PressedA()) owner.ReturnToMenu();
             return;
@@ -199,7 +234,8 @@ public sealed class VRSpectatorController : MonoBehaviour
         if (deathClock != null) deathClock.text = round != null ? $"剩餘時間 {round.ClockText}" : "";
         if (state == SpectatorState.DeathPrompt)
         {
-            if (PressedA()) EnterSpectating();
+            if (deathPanel != null && deathPanel.activeSelf
+                && (deathFade == null || deathFade.alpha > 0f) && PressedA()) EnterSpectating();
             return;
         }
 
@@ -224,6 +260,7 @@ public sealed class VRSpectatorController : MonoBehaviour
 
     private void EnterSpectating()
     {
+        ReleaseDeathCameraToSpectator();
         state = SpectatorState.Spectating;
         waitForARelease = true;
         if (deathPanel != null) deathPanel.SetActive(false);
@@ -313,7 +350,7 @@ public sealed class VRSpectatorController : MonoBehaviour
             .OrderBy(avatar => avatar.Player.ToString()));
     }
 
-    private static bool IsValid(VRNetworkAvatar avatar) => avatar != null && avatar.Object != null && avatar.Object.IsValid;
+    private static bool IsValid(VRNetworkAvatar avatar) => avatar != null && avatar.Object != null && avatar.Object.IsValid && !avatar.IsDying;
 
     private void BlockLocalInteraction()
     {
@@ -374,6 +411,8 @@ public sealed class VRSpectatorController : MonoBehaviour
         root.GetComponent<RectTransform>().sizeDelta = new Vector2(3000, 3000);
 
         deathPanel = CreatePanel(root.transform, "Death Panel");
+        deathFade = deathPanel.AddComponent<CanvasGroup>();
+        deathFade.blocksRaycasts = false;
         var shade = CreateImage(deathPanel.transform, "Black Veil", new Vector2(3000, 3000), Vector2.zero,
             new Color(0f, 0f, 0f, .76f));
         shade.transform.SetAsFirstSibling();
@@ -394,7 +433,9 @@ public sealed class VRSpectatorController : MonoBehaviour
         spectatorPanel.SetActive(false);
 
         resultPanel = CreatePanel(root.transform, "Round Result Panel");
-        CreateImage(resultPanel.transform, "Result Veil", new Vector2(3000, 3000), Vector2.zero,
+        resultFade = resultPanel.AddComponent<CanvasGroup>();
+        resultFade.blocksRaycasts = false;
+        resultVeil = CreateImage(resultPanel.transform, "Result Veil", new Vector2(3000, 3000), Vector2.zero,
             new Color(0f, 0f, 0f, .85f));
         resultTitle = CreateText(resultPanel.transform, "Result Title", "YOU LOSE", 140, LoseColor,
             new Vector2(1200, 220), new Vector2(0, 170));

@@ -25,6 +25,8 @@ public sealed class LobbySessionState : NetworkBehaviour
     [Networked] public float DesktopMoveSpeed { get; private set; }
     [Networked] public TickTimer RoundTimer { get; private set; }
     [Networked] public RoundWinner Winner { get; private set; }
+    [Networked] public int RoundEndTick { get; private set; }
+    [Networked] public NetworkBool HuntersWinByElimination { get; private set; }
     [Networked] public int PlayerCount { get; set; }
     [Networked] public int LoadedPlayers { get; set; }
 
@@ -49,6 +51,8 @@ public sealed class LobbySessionState : NetworkBehaviour
     {
         if (!CanStart) return false;
         Winner = RoundWinner.None;
+        RoundEndTick = 0;
+        HuntersWinByElimination = false;
         RoundTimer = TickTimer.CreateFromSeconds(Runner, RoundLength);
         Phase = SessionPhase.Running;
         return true;
@@ -61,9 +65,13 @@ public sealed class LobbySessionState : NetworkBehaviour
         RoundTimer = TickTimer.CreateFromSeconds(Runner, crazyModeSeconds);
     }
 
-    public void EndHuntersWin()
+    public void EndHuntersWin() => EndHuntersWin(false);
+
+    public void EndHuntersWin(bool byElimination)
     {
         if (!Object.HasStateAuthority || Phase != SessionPhase.Running) return;
+        RoundEndTick = Runner.Tick.Raw;
+        HuntersWinByElimination = byElimination;
         Winner = RoundWinner.Hunters;
         RoundTimer = default;
         Phase = SessionPhase.Ended;
@@ -72,6 +80,8 @@ public sealed class LobbySessionState : NetworkBehaviour
     public void EndVRPlayersWin()
     {
         if (!Object.HasStateAuthority || Phase != SessionPhase.Running) return;
+        RoundEndTick = Runner.Tick.Raw;
+        HuntersWinByElimination = false;
         Winner = RoundWinner.VRPlayers;
         RoundTimer = default;
         Phase = SessionPhase.Ended;
@@ -85,6 +95,8 @@ public sealed class LobbySessionState : NetworkBehaviour
     {
         if (!CanReturnToLobby) return false;
         Winner = RoundWinner.None;
+        RoundEndTick = 0;
+        HuntersWinByElimination = false;
         RoundTimer = default;
         LoadedPlayers = 0;
         loadedStages.Clear(); // Players re-acknowledge stage 1 once their Lobby copy has loaded.

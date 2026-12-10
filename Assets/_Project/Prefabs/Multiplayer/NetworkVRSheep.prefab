@@ -4122,6 +4122,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VRNetworkAvatar
   visualTargets: {fileID: 8934307508588121839}
+  deathAnimationRoot: {fileID: 3882302767402778936}
+  deathSkeletonRoot: {fileID: 8262677620766309276}
   _TrackingValid:
     RawValue: 0
   _IsSpottedByCCTV:

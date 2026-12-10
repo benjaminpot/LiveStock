@@ -43,24 +43,31 @@ public sealed class PlayerGameplay : MonoBehaviour
     [SerializeField, Tooltip("Shield icon. Uses the text symbol when unassigned.")]
     private Sprite shieldIcon;
     [SerializeField, Tooltip("Background colour for sprint and escape sprint.")]
-    private Color sprintHudColor = new Color(0.95f, 0.76f, 0.36f);
+    private Color sprintHudColor = new Color(1f, 0.9f, 0.55f);
     [SerializeField, Tooltip("Background colour for the shield icon.")]
-    private Color shieldHudColor = new Color(0.40f, 0.74f, 0.91f);
+    private Color shieldHudColor = new Color(0.65f, 0.9f, 1f);
+    [SerializeField, Tooltip("Light outline around the existing black skill artwork; no replacement sprite required.")]
+    private Color abilityIconOutlineColor = Color.white;
+    [SerializeField, Range(0f, 4f)] private float abilityIconOutlineWidth = 1.5f;
     [SerializeField, Min(16f)] private float abilityIconSize = 64f;
     [SerializeField, Min(0f)] private float abilityIconSpacing = 16f;
     [SerializeField, Min(12f), Tooltip("Diameter of the remaining-charge badge on each icon.")]
     private float chargeBadgeSize = 22f;
     [SerializeField, Tooltip("Badge centre offset from the icon's lower-right corner.")]
     private Vector2 chargeBadgeOffset = Vector2.zero;
-    [SerializeField, Tooltip("Bottom-left HUD position in the device-free preview (reference pixels).")]
-    private Vector2 previewAbilityHudOffset = new Vector2(32f, 48f);
     [SerializeField, Min(1f)] private float countdownRingThickness = 5f;
     [SerializeField, Min(1f)] private float buttonHintSize = 24f;
     [SerializeField] private Vector2 buttonHintOffset = Vector2.zero;
     [SerializeField] private Vector2 abilityHudOffset = new Vector2(8f, 8f);
-    [SerializeField] private Vector2 abilityHudViewOffset = new Vector2(-0.45f, -0.25f);
-    [SerializeField] private Vector3 abilityHudViewRotation;
-    [SerializeField, Min(0.1f)] private float abilityHudViewingDistance = 1.5f;
+    [Header("Body-following world-space HUD")]
+    [SerializeField, Tooltip("Player body/locomotion root, not the tracked head. Falls back to this client's VR pose root.")]
+    private Transform abilityBodyAnchor;
+    [SerializeField, Tooltip("HUD position in metres relative to the body root, using its upright yaw. Y is height above the root.")]
+    private Vector3 abilityHudBodyOffset = new Vector3(-0.45f, 1.4f, 1.5f);
+    [SerializeField, Tooltip("Extra HUD rotation relative to the body's upright yaw.")]
+    private Vector3 abilityHudBodyRotation;
+    [SerializeField, Min(0.1f), Tooltip("Distance for the separate shield edge glow; this does not position the skill icons.")]
+    private float abilityHudViewingDistance = 1.5f;
     [SerializeField, Min(0.01f)] private float abilityHudScale = 0.1f;
     [SerializeField, Range(0f, 1f)] private float lockedAbilityOpacity = 0.35f;
     [SerializeField, Range(0f, 1f)] private float readyAbilityOpacity = 1f;
@@ -81,8 +88,9 @@ public sealed class PlayerGameplay : MonoBehaviour
     private readonly Image[] abilityBackgrounds = new Image[3];
     private readonly TMP_Text[] abilityCounts = new TMP_Text[2];
     private readonly RectTransform[] abilityBadges = new RectTransform[2];
-    private Canvas previewAbilityCanvas;
+    private Canvas abilityWorldCanvas;
     private readonly Image[] abilityIcons = new Image[3];
+    private readonly Outline[] abilityIconOutlines = new Outline[3];
     private readonly Image[] abilityRings = new Image[3];
     private readonly Image[] abilityRingCenters = new Image[3];
     private readonly TMP_Text[] abilityLabels = new TMP_Text[3];
@@ -250,8 +258,8 @@ public sealed class PlayerGameplay : MonoBehaviour
             ResetLocalAbilities();
             if (abilityHud != null) abilityHud.gameObject.SetActive(false);
         }
-        if (previewAbilityCanvas != null)
-            previewAbilityCanvas.enabled = inBuffGame && owner.ViewSelected && !eliminated && !roundResultHidden;
+        if (abilityWorldCanvas != null)
+            abilityWorldCanvas.enabled = inBuffGame && owner.ViewSelected && !eliminated && !roundResultHidden;
         UpdateAbilityHud();
         if (world != previousWorld)
         {
@@ -496,32 +504,36 @@ public sealed class PlayerGameplay : MonoBehaviour
             abilityHud.gameObject.SetActive(true);
             return;
         }
-        if (owner.IsVRPreview)
+        if (abilityBodyAnchor == null)
         {
-            // The preview deliberately disables the tracking rig. Its HUD needs an active parent.
-            var canvasRoot = new GameObject("AbilityPreviewCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
-            canvasRoot.layer = 5;
-            canvasRoot.transform.SetParent(transform, false);
-            previewAbilityCanvas = canvasRoot.GetComponent<Canvas>();
-            previewAbilityCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            previewAbilityCanvas.sortingOrder = 10;
-            var scaler = canvasRoot.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1280f, 720f);
-            abilityCanvas = previewAbilityCanvas;
+            abilityBodyAnchor = GetComponent<VRClientPoseSource>()?.RigRoot;
+            if (abilityBodyAnchor == null && owner.LocalVRRig != null)
+                abilityBodyAnchor = owner.LocalVRRig.transform;
         }
-        else
+        if (abilityBodyAnchor == null) return;
+        // Keep the HUD under an active owner root, independent of both the tracked head and preview's inactive rig.
+        var canvasRoot = new GameObject("AbilityWorldCanvas", typeof(RectTransform), typeof(Canvas));
+        canvasRoot.layer = 5;
+        canvasRoot.transform.SetParent(transform, false);
+        abilityWorldCanvas = canvasRoot.GetComponent<Canvas>();
+        abilityWorldCanvas.renderMode = RenderMode.WorldSpace;
+        abilityWorldCanvas.sortingOrder = 10;
+        var canvasRect = (RectTransform)canvasRoot.transform;
+        canvasRect.sizeDelta = new Vector2(abilityIconSize * 3f + abilityIconSpacing * 2f, abilityIconSize);
+        canvasRect.pivot = Vector2.zero;
+        // Match the previous Player_UI canvas scale, preserving the existing HUD size multiplier.
+        canvasRect.localScale = Vector3.one * 0.03f;
+        if (!owner.IsVRPreview && owner.LocalVRRig != null)
         {
-            if (owner.LocalVRRig == null) return;
             foreach (var candidate in owner.LocalVRRig.GetComponentsInChildren<Canvas>(true))
                 if (candidate.gameObject.name == "Player_UI") { abilityCanvas = candidate; break; }
-            if (abilityCanvas == null) abilityCanvas = owner.LocalVRRig.GetComponentInChildren<Canvas>(true);
         }
-        if (abilityCanvas == null) return;
+        // The edge glow remains on Player_UI in VR; it is separate from the body-following icons.
+        if (abilityCanvas == null) abilityCanvas = abilityWorldCanvas;
         EnsureShieldGlow();
         var root = new GameObject("AbilityHUD", typeof(RectTransform), typeof(CanvasGroup));
         abilityHud = root.GetComponent<RectTransform>();
-        abilityHud.SetParent(abilityCanvas.transform, false);
+        abilityHud.SetParent(abilityWorldCanvas.transform, false);
         root.layer = abilityCanvas.gameObject.layer;
         abilityHud.anchorMin = abilityHud.anchorMax = Vector2.zero;
         abilityHud.pivot = Vector2.zero;
@@ -550,6 +562,8 @@ public sealed class PlayerGameplay : MonoBehaviour
             var ringCenter = CreateAbilityImage(slotRect, "CountdownCenter", Vector2.zero, Vector2.one, Vector2.one * countdownRingThickness);
             abilityRingCenters[i] = ringCenter;
             abilityIcons[i] = CreateAbilityImage(slotRect, "Icon", Vector2.zero, Vector2.one, Vector2.one * abilityIconSize * 0.18f);
+            abilityIconOutlines[i] = abilityIcons[i].gameObject.AddComponent<Outline>();
+            abilityIconOutlines[i].useGraphicAlpha = true;
             var label = CreateAbilityText(slotRect, "Status", new Vector2(0f, -24f),
                 new Vector2(abilityIconSize, 22f), 16f);
             label.alignment = TextAlignmentOptions.Center;
@@ -725,13 +739,15 @@ public sealed class PlayerGameplay : MonoBehaviour
         }
         UpdateShieldGlow(now);
         if (abilityHud == null || !abilityHud.gameObject.activeSelf) return;
-        abilityHud.anchoredPosition = owner.IsVRPreview ? previewAbilityHudOffset : abilityHudOffset;
-        abilityHud.localScale = Vector3.one * (owner.IsVRPreview ? 1f : abilityHudScale);
-        if (!owner.IsVRPreview && localHeadAnchor != null)
+        abilityHud.anchoredPosition = abilityHudOffset;
+        abilityHud.localScale = Vector3.one * abilityHudScale;
+        if (abilityWorldCanvas != null && abilityBodyAnchor != null)
         {
-            Vector3 viewOffset = new Vector3(abilityHudViewOffset.x, abilityHudViewOffset.y, abilityHudViewingDistance);
-            abilityHud.SetPositionAndRotation(localHeadAnchor.TransformPoint(viewOffset),
-                localHeadAnchor.rotation * Quaternion.Euler(abilityHudViewRotation));
+            // Follow locomotion/body translation and yaw. Looking up/down or sideways cannot move these icons.
+            Quaternion bodyYaw = Quaternion.Euler(0f, abilityBodyAnchor.eulerAngles.y, 0f);
+            abilityWorldCanvas.transform.SetPositionAndRotation(
+                abilityBodyAnchor.position + bodyYaw * abilityHudBodyOffset,
+                bodyYaw * Quaternion.Euler(abilityHudBodyRotation));
         }
         abilityHud.sizeDelta = new Vector2(abilityIconSize * 3f + abilityIconSpacing * 2f, abilityIconSize);
         for (int i = 0; i < 3; i++)
@@ -799,6 +815,9 @@ public sealed class PlayerGameplay : MonoBehaviour
         icon.enabled = sprite != null;
         icon.preserveAspect = true;
         icon.color = Color.white; // Preserve the supplied black artwork against the coloured disc.
+        var outline = abilityIconOutlines[index];
+        outline.effectColor = abilityIconOutlineColor;
+        outline.effectDistance = new Vector2(abilityIconOutlineWidth, -abilityIconOutlineWidth);
         var group = abilityBackgrounds[index].GetComponentInParent<CanvasGroup>();
         float opacity = charges > 0 || active ? readyAbilityOpacity : lockedAbilityOpacity;
         group.alpha = abilityFadeDuration <= 0f ? opacity
@@ -829,14 +848,14 @@ public sealed class PlayerGameplay : MonoBehaviour
         ResetLocalAbilities();
         if (abilityHud != null) abilityHud.gameObject.SetActive(false);
         if (shieldGlowFrame != null) shieldGlowFrame.gameObject.SetActive(false);
-        if (previewAbilityCanvas != null) previewAbilityCanvas.enabled = false;
+        if (abilityWorldCanvas != null) abilityWorldCanvas.enabled = false;
     }
 
     void OnDestroy()
     {
         if (abilityHud != null) Destroy(abilityHud.gameObject);
         if (shieldGlowFrame != null) Destroy(shieldGlowFrame.gameObject);
-        if (previewAbilityCanvas != null) Destroy(previewAbilityCanvas.gameObject);
+        if (abilityWorldCanvas != null) Destroy(abilityWorldCanvas.gameObject);
     }
 
     void PlayShieldBreakFeedback()

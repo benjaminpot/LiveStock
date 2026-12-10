@@ -4928,19 +4928,21 @@ MonoBehaviour:
   warningPrefab: {fileID: 119855601, guid: 0aabbbff23af4830a9769cb3c0b385f5, type: 3}
   thunderIcon: {fileID: 21300000, guid: 0b484b52cd9a4514a90256196d7b5d15, type: 3}
   shieldIcon: {fileID: 21300000, guid: 2db4caeb0986410687a3aee03c1ed1e0, type: 3}
-  sprintHudColor: {r: 0.95, g: 0.76, b: 0.36, a: 1}
-  shieldHudColor: {r: 0.4, g: 0.74, b: 0.91, a: 1}
+  sprintHudColor: {r: 1, g: 0.9, b: 0.55, a: 1}
+  shieldHudColor: {r: 0.65, g: 0.9, b: 1, a: 1}
+  abilityIconOutlineColor: {r: 1, g: 1, b: 1, a: 1}
+  abilityIconOutlineWidth: 1.5
   abilityIconSize: 64
   abilityIconSpacing: 16
   chargeBadgeSize: 22
   chargeBadgeOffset: {x: 0, y: 0}
-  previewAbilityHudOffset: {x: 32, y: 48}
   countdownRingThickness: 5
   buttonHintSize: 24
   buttonHintOffset: {x: 0, y: 0}
   abilityHudOffset: {x: 8, y: 8}
-  abilityHudViewOffset: {x: -0.45, y: -0.25}
-  abilityHudViewRotation: {x: 0, y: 0, z: 0}
+  abilityBodyAnchor: {fileID: 1681867941}
+  abilityHudBodyOffset: {x: -0.45, y: 1.4, z: 1.5}
+  abilityHudBodyRotation: {x: 0, y: 0, z: 0}
   abilityHudViewingDistance: 1.5
   abilityHudScale: 0.1
   lockedAbilityOpacity: 0.35
@@ -4972,6 +4974,25 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9e5680c841fa4171a466a22977de12bb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VRSpectatorController
+  overlayColor: {r: 0.8156863, g: 0, b: 0, a: 1}
+  maxOverlayAlpha: 0.6
+  redFadeInDuration: 0.1
+  redHoldDuration: 0.2
+  redFadeOutDuration: 0.5
+  retreatDistance: 2.5
+  riseStartDelay: 0.1
+  riseHeight: 0.4
+  riseDuration: 1
+  obstacleLayerMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  obstacleSafetyDistance: 0.1
+  obstacleProbeRadius: 0.15
+  deathUIShowDelay: 1.5
+  deathUIFadeDuration: 0.3
+  loseUIShowDelay: 0.5
+  loseUIFadeDuration: 0.3
+  localDeathEventGraceDuration: 2
   spectatorMaxSpeed: 6
   teleportBehindDistance: 2
   diedClip: {fileID: 8300000, guid: 9d07a3d946d75ef4b8f22f3b9aac94e5, type: 3}
