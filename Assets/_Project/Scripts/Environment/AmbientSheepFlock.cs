@@ -3,11 +3,13 @@ using UnityEngine;
 /// <summary>
 /// Spawns a few local, non-networked sheep that wander inside this object's box (X/Z size, centred here) so
 /// players have something to watch in the Menu and Lobby. Every peer simulates its own copies; nothing is synced.
+/// Use AmbientNPC_sheep: the in-game NPC sheep without networking/AI, so its SheepNpcMotionPlayer and
+/// SheepRandomMotionDirector play the same random head/hands motion groups on top of the idle/walk base layer.
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class AmbientSheepFlock : MonoBehaviour
 {
-    [SerializeField, Tooltip("Visual sheep model with an Animator that has 'idle' and 'walk_forward' states.")]
+    [SerializeField, Tooltip("AmbientNPC_sheep (Animator base layer needs 'idle' and 'walk_forward' states).")]
     GameObject sheepPrefab;
     [SerializeField, Range(0, 12)] int count = 3;
     [SerializeField, Tooltip("Wander area (X/Z, metres) around this object.")]
@@ -20,11 +22,17 @@ public sealed class AmbientSheepFlock : MonoBehaviour
     {
         if (sheepPrefab == null) return;
         var physics = gameObject.scene.GetPhysicsScene();
+        // Skins are drawn with the same per-skin NPC weights as the in-game NPCs.
+        var catalog = LiveStock.Skins.SheepSkinCatalog.Load();
+        float[] weights = catalog != null ? catalog.ResolveNpcWeights(null, this) : null;
+        var skinRandom = new System.Random();
         for (int i = 0; i < count; i++)
         {
             if (!TryFindSpot(physics, out var spot)) continue;
             var sheep = Instantiate(sheepPrefab, spot, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), transform);
             sheep.name = $"Ambient Sheep {i + 1}";
+            if (catalog != null && sheep.TryGetComponent<LiveStock.Skins.SheepSkinApplier>(out var skin))
+                skin.Apply(catalog.PickWeighted(skinRandom, weights));
             var wander = sheep.AddComponent<AmbientWanderingSheep>();
             wander.Init(this);
         }

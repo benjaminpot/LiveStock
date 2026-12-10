@@ -80,7 +80,7 @@ npc:
 
 economy:                        # 獵人（網頁觀眾）的錢
   initialBalance: default       # 目前 0；開局金額
-  incomePerSecond: default      # 目前 10000；每秒收入
+  incomePerSecond: 2459      # 目前 10000；每秒收入
 
 items:
   crazyShotCost: default        # 目前 100；連發槍每發扣款（會同步到網頁）
@@ -94,31 +94,31 @@ audience:                       # 觀眾投票
   events:                       # 每個投票事件的名稱（name）與說明（desc）；顯示為「名稱（說明）」。
                                 #   default = 用括號裡的預設文字；desc 寫 none = 只顯示名稱
     cameraObstruction:
-      name: default             # 監視器停電
-      desc: default             # 遮擋所有監視器畫面
+      name: 主播我送訂閱會擋住你畫面嗎 # 監視器停電
+      desc: ?            # 遮擋所有監視器畫面
     extraApple:
-      name: default             # 加點蘋果
+      name: 多吃一點             # 加點蘋果
       desc: default             # 蘋果需求 +1
     shuffle:
-      name: default             # 羊群大風吹
-      desc: default             # 所有玩家隨機傳到重生點
+      name: 上課了回位子坐好      # 羊群大風吹
+      desc: 玩家傳回重生點             # 所有玩家隨機傳到重生點
     npcFrenzy:
       name: default             # 羊群暴走
       desc: default             # NPC 速度 x2，10 秒
     playerSlow:
-      name: default             # 踩到口香糖
+      name: 腳麻了             # 踩到口香糖
       desc: default             # 玩家減速 50%，5 秒
     poopRain:
-      name: default             # 天降黃金雨
-      desc: default             # 全場下大便雨，10 秒
+      name: 天屎降臨             # 天降黃金雨
+      desc: ?             # 全場下大便雨，10 秒
     appleInflation:
-      name: default             # 蘋果通膨
+      name: 6000塊怎麼夠吃       # 蘋果通膨
       desc: default             # 蘋果需求 +2
     giantNpc:
-      name: default             # 巨羊降臨
+      name: 6000塊吃太飽了       # 巨羊降臨
       desc: default             # 一半 NPC 變大兩倍，10 秒
     cctvLowRes:
-      name: default             # 訊號剩一格
+      name: 4K畫質             # 訊號剩一格
       desc: default             # 監視器畫質變 144p，10 秒
     cctvFlip:
       name: default             # 澳洲視角

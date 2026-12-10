@@ -842,7 +842,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c12d59926df2b81459271310c0f5c71f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AmbientSheepFlock
-  sheepPrefab: {fileID: 8826841630949444407, guid: cb7205390841ab84489efc26fbb34328, type: 3}
+  sheepPrefab: {fileID: 2852419281636346766, guid: 88a02b3513b70cb499abc1dee791c7a6, type: 3}
   count: 3
   areaSize: {x: 28, y: 28}
   keepClearOf: 2.5
