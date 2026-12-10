@@ -4981,13 +4981,14 @@ MonoBehaviour:
   redFadeOutDuration: 0.5
   retreatDistance: 2.5
   riseStartDelay: 0.1
-  riseHeight: 0.4
+  riseHeight: 0.6
   riseDuration: 1
   obstacleLayerMask:
     serializedVersion: 2
     m_Bits: 4294967295
   obstacleSafetyDistance: 0.1
   obstacleProbeRadius: 0.15
+  winBackgroundAlpha: 0.35
   deathUIShowDelay: 1.5
   deathUIFadeDuration: 0.3
   loseUIShowDelay: 0.5

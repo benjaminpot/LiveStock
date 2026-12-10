@@ -51,10 +51,6 @@ public sealed partial class VRSpectatorController : MonoBehaviour
     private TMP_Text resultTitle;
     private static readonly Color WinColor = new Color(.2f, .9f, .3f);
     private static readonly Color LoseColor = new Color(.64f, .015f, .025f);
-    private Camera resultCamera;
-    private int resultCameraMask;
-    private CameraClearFlags resultCameraClearFlags;
-    private Color resultCameraBackground;
 
     public string TargetLabel
     {
@@ -105,7 +101,6 @@ public sealed partial class VRSpectatorController : MonoBehaviour
         waitForARelease = false;
         SetSpectatorMovement(false);
         RestoreLocalInteraction();
-        RestoreResultCamera();
         GetComponent<PlayerGameplay>()?.RestoreRoundResult();
         if (deathPanel != null) deathPanel.SetActive(false);
         if (spectatorPanel != null) spectatorPanel.SetActive(false);
@@ -123,7 +118,6 @@ public sealed partial class VRSpectatorController : MonoBehaviour
         ResetLocalPresentation();
         SetSpectatorMovement(false);
         RestoreLocalInteraction();
-        RestoreResultCamera();
     }
 
     public void ShowRoundResult()
@@ -161,8 +155,7 @@ public sealed partial class VRSpectatorController : MonoBehaviour
         MainGameBgm.StopForRoundResult(owner.Runner);
         if (won)
         {
-            ResetLocalPresentation();
-            HideResultEnvironment();
+            BeginWinPresentation();
             PlayResultAudio(true);
         }
         else
@@ -226,7 +219,7 @@ public sealed partial class VRSpectatorController : MonoBehaviour
         if (state == SpectatorState.Playing) return;
         if (state == SpectatorState.Result)
         {
-            if (losePresentationActive) return;
+            if (losePresentationActive || LocalCameraRetreatActive) return;
             if (waitForARelease && !HeldA()) waitForARelease = false;
             if (!waitForARelease && PressedA()) owner.ReturnToMenu();
             return;
@@ -444,29 +437,6 @@ public sealed partial class VRSpectatorController : MonoBehaviour
         CreateText(resultPanel.transform, "Result Caption", "本局結束", 52, Color.white,
             new Vector2(900, 100), new Vector2(0, -340));
         resultPanel.SetActive(false);
-    }
-
-    private void HideResultEnvironment()
-    {
-        if (overlay == null || resultCamera != null) return;
-        resultCamera = overlay.GetComponentInParent<Camera>();
-        if (resultCamera == null) return;
-        resultCameraMask = resultCamera.cullingMask;
-        resultCameraClearFlags = resultCamera.clearFlags;
-        resultCameraBackground = resultCamera.backgroundColor;
-        foreach (var child in overlay.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 5;
-        resultCamera.cullingMask = 1 << 5;
-        resultCamera.clearFlags = CameraClearFlags.SolidColor;
-        resultCamera.backgroundColor = Color.black;
-    }
-
-    private void RestoreResultCamera()
-    {
-        if (resultCamera == null) return;
-        resultCamera.cullingMask = resultCameraMask;
-        resultCamera.clearFlags = resultCameraClearFlags;
-        resultCamera.backgroundColor = resultCameraBackground;
-        resultCamera = null;
     }
 
     private static GameObject CreatePanel(Transform parent, string name)
